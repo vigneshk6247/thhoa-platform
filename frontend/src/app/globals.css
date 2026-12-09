@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+:root {
+  --tnhoa-navy: #101e32;
+  --tnhoa-navy-secondary: #182c45;
+  --tnhoa-teal: #147d78;
+  --tnhoa-gold: #d6a94f;
+  --tnhoa-bg: #f4f2ed;
+  --tnhoa-white: #ffffff;
+  --tnhoa-text-primary: #172b43;
+  --tnhoa-text-secondary: #687586;
+  --tnhoa-border: #e5e7eb;
+}
+
+@theme inline {
+  --color-background: var(--tnhoa-bg);
+  --color-foreground: var(--tnhoa-text-primary);
+  --color-navy: var(--tnhoa-navy);
+  --color-navy-secondary: var(--tnhoa-navy-secondary);
+  --color-teal: var(--tnhoa-teal);
+  --color-gold: var(--tnhoa-gold);
+  --color-surface: var(--tnhoa-white);
+  --color-muted-text: var(--tnhoa-text-secondary);
+  --color-border-subtle: var(--tnhoa-border);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--tnhoa-bg);
+    color: var(--tnhoa-text-primary);
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+.animate-accordion-down {
+  animation: accordion-down 0.22s ease-out;
+}
+
+.animate-accordion-up {
+  animation: accordion-up 0.2s ease-out;
+}
+
+.bg-institutional-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.bg-paper-grid {
+  background-image:
+    linear-gradient(to right, rgba(16, 30, 50, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 30, 50, 0.04) 1px, transparent 1px);
+  background-size: 44px 44px;
+}

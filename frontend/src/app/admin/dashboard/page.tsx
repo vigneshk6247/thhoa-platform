@@ -1,0 +1,225 @@
+"use client";
+
+import Link from "next/link";
+import {
+  ArrowRight,
+  Award,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  UserCog,
+  Users,
+} from "lucide-react";
+import { isMemberApproved } from "@/lib/portalHelpers";
+import { usePortal } from "@/components/providers/PortalProvider";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
+import { SafeImage } from "@/components/shared/SafeImage";
+import { Button } from "@/components/ui/button";
+
+export default function SuperAdminDashboardPage() {
+  const {
+    members,
+    districts,
+    areas,
+    areaAdmins,
+    meetings,
+    notifications,
+    resetDemoState,
+  } = usePortal();
+
+  const pendingMembers = members.filter(
+    (m) => m.applicationStatus === "PENDING_APPROVAL"
+  );
+  const approvedMembers = members.filter(isMemberApproved);
+  const upcomingMeetings = meetings.filter((m) => m.status === "Upcoming");
+
+  return (
+    <AdminShell
+      requiredRole="SUPER_ADMIN"
+      title="Super Admin — Statewide Overview"
+      subtitle="Monitor membership approvals, districts, areas, Area Executive Admins, certificates, and statewide meetings."
+    >
+      <div className="space-y-6">
+        {/* Live Statistics Grid */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-bold uppercase text-[#687586]">
+              <span>Total Members</span>
+              <Users className="h-4 w-4 text-[#147D78]" />
+            </div>
+            <p className="mt-3 font-heading text-3xl font-extrabold text-[#101E32]">
+              {members.length}
+            </p>
+            <p className="mt-1 text-xs text-[#687586]">
+              {approvedMembers.length} approved • {pendingMembers.length} pending
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-bold uppercase text-[#687586]">
+              <span>Pending Approvals</span>
+              <Clock className="h-4 w-4 text-[#D6A94F]" />
+            </div>
+            <p className="mt-3 font-heading text-3xl font-extrabold text-[#101E32]">
+              {pendingMembers.length}
+            </p>
+            <Link
+              href="/admin/approvals"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#147D78] hover:underline"
+            >
+              <span>Review queue</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-bold uppercase text-[#687586]">
+              <span>Districts &amp; Areas</span>
+              <MapPin className="h-4 w-4 text-[#147D78]" />
+            </div>
+            <p className="mt-3 font-heading text-3xl font-extrabold text-[#101E32]">
+              {districts.length} / {areas.length}
+            </p>
+            <p className="mt-1 text-xs text-[#687586]">
+              {areaAdmins.filter((a) => a.active).length} active Area Admins
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-bold uppercase text-[#687586]">
+              <span>Upcoming Meetings</span>
+              <Calendar className="h-4 w-4 text-[#147D78]" />
+            </div>
+            <p className="mt-3 font-heading text-3xl font-extrabold text-[#101E32]">
+              {upcomingMeetings.length}
+            </p>
+            <p className="mt-1 text-xs text-[#687586]">
+              {notifications.length} notifications sent
+            </p>
+          </div>
+        </div>
+
+        {/* Pending Approvals Quick Queue */}
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Pending Membership Applications ({pendingMembers.length})
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Review applications, generate membership numbers, and unlock
+                digital certificates &amp; ID cards.
+              </p>
+            </div>
+            <Button asChild variant="gold" size="sm">
+              <Link href="/admin/approvals">
+                <span>Open Approvals Console</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+
+          {pendingMembers.length === 0 ? (
+            <div className="py-10 text-center text-sm text-[#687586]">
+              <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-[#147D78]" />
+              All applications have been reviewed.
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {pendingMembers.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                      <SafeImage
+                        src={member.ownerPhoto || "/images/user-icon.webp"}
+                        alt={member.ownerName}
+                        fill
+                        sizes="48px"
+                        className="object-cover object-top"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-heading text-sm font-extrabold text-[#101E32]">
+                          {member.ownerName}
+                        </span>
+                        <MembershipStatusBadge status={member.membershipStatus} />
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#687586]">
+                        {member.hostelName} • {member.district} ({member.area}) •
+                        ID: {member.applicationRef}
+                      </p>
+                    </div>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/admin/approvals">Review Application</Link>
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Module Shortcuts */}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Link
+            href="/admin/areas"
+            className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
+          >
+            <MapPin className="h-6 w-6 text-[#147D78]" />
+            <h3 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+              District &amp; Area Management
+            </h3>
+            <p className="mt-1 text-xs text-[#687586]">
+              Add districts, manage areas, and inspect area-wise member counts.
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/executives"
+            className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
+          >
+            <UserCog className="h-6 w-6 text-[#147D78]" />
+            <h3 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+              Area Executive Admins
+            </h3>
+            <p className="mt-1 text-xs text-[#687586]">
+              Assign, reassign, or remove area executives across Tamil Nadu.
+            </p>
+          </Link>
+
+          <Link
+            href="/admin/certificates"
+            className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
+          >
+            <Award className="h-6 w-6 text-[#D6A94F]" />
+            <h3 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+              Certificates &amp; ID Cards
+            </h3>
+            <p className="mt-1 text-xs text-[#687586]">
+              Preview, download, and print certificates &amp; QR ID cards for{" "}
+              {approvedMembers.length} approved members.
+            </p>
+          </Link>
+        </div>
+
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={resetDemoState}
+            className="text-xs text-[#687586]"
+          >
+            Reset Demo Data to Initial Defaults
+          </Button>
+        </div>
+      </div>
+    </AdminShell>
+  );
+}

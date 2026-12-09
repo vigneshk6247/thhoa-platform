@@ -1,0 +1,35 @@
+import type { MetadataRoute } from "next";
+import { associationConfig } from "@/data/association";
+import { newsArticles } from "@/data/news";
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const baseUrl = associationConfig.siteUrl;
+  const staticRoutes = [
+    "",
+    "/about",
+    "/membership",
+    "/events",
+    "/news",
+    "/gallery",
+    "/committee",
+    "/regulations",
+    "/contact",
+    "/membership-coming-soon",
+  ];
+
+  const staticEntries: MetadataRoute.Sitemap = staticRoutes.map((route) => ({
+    url: `${baseUrl}${route}`,
+    lastModified: new Date("2026-02-01"),
+    changeFrequency: route === "" || route === "/news" ? "weekly" : "monthly",
+    priority: route === "" ? 1.0 : 0.8,
+  }));
+
+  const newsEntries: MetadataRoute.Sitemap = newsArticles.map((article) => ({
+    url: `${baseUrl}/news/${article.slug}`,
+    lastModified: new Date(article.publishedISO),
+    changeFrequency: "monthly",
+    priority: 0.7,
+  }));
+
+  return [...staticEntries, ...newsEntries];
+}
