@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { BrandPageLoader } from "@/components/shared/BrandPageLoader";
 
 interface SiteChromeProps {
   header: React.ReactNode;
@@ -27,6 +28,7 @@ export function SiteChrome({ header, footer, children }: SiteChromeProps) {
 
   return (
     <>
+      <BrandPageLoader />
       {header}
       <main id="main-content" className="flex-1">
         {children}

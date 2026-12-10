@@ -98,29 +98,39 @@ export function MobileNavigation({
 
             <div data-lenis-prevent className="flex-1 overflow-y-auto px-5 py-6">
               <div className="space-y-1.5">
-                {mainNavigation.map((item) => {
+                {mainNavigation.map((item, idx) => {
                   const isActive =
                     item.href === "/"
                       ? pathname === "/"
                       : pathname.startsWith(item.href);
 
                   return (
-                    <Link
+                    <motion.div
                       key={item.href}
-                      href={item.href}
-                      onClick={onClose}
-                      className={cn(
-                        "flex items-center justify-between rounded-xl px-4 py-3 text-base font-semibold transition-colors",
-                        isActive
-                          ? "bg-[#101E32] text-white"
-                          : "text-[#172B43] hover:bg-[#F4F2ED]"
-                      )}
+                      initial={{ opacity: 0, x: 14 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        duration: 0.25,
+                        delay: 0.05 + idx * 0.03,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
                     >
-                      <span>{item.label}</span>
-                      {isActive && (
-                        <span className="h-2 w-2 rounded-full bg-[#D6A94F]" />
-                      )}
-                    </Link>
+                      <Link
+                        href={item.href}
+                        onClick={onClose}
+                        className={cn(
+                          "flex items-center justify-between rounded-xl px-4 py-3 text-base font-semibold transition-all duration-200",
+                          isActive
+                            ? "bg-[#101E32] text-white"
+                            : "text-[#172B43] hover:bg-[#F4F2ED] hover:translate-x-0.5"
+                        )}
+                      >
+                        <span>{item.label}</span>
+                        {isActive && (
+                          <span className="h-2 w-2 rounded-full bg-[#D6A94F]" />
+                        )}
+                      </Link>
+                    </motion.div>
                   );
                 })}
               </div>

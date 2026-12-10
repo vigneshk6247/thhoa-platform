@@ -17,15 +17,16 @@ import {
 } from "@/data/navigation";
 import { formatPhoneHref } from "@/lib/utils";
 import { Container } from "@/components/shared/Container";
+import { StaggerGroup, StaggerItem } from "@/components/home/HomeMotion";
 
 export function Footer() {
   return (
     <footer className="border-t border-white/10 bg-[#101E32] text-slate-300">
       <Container className="py-16">
-        <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-5">
-            <Link href="/" className="inline-flex items-center gap-3.5">
-              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
+        <StaggerGroup className="grid gap-12 lg:grid-cols-12" staggerDelay={0.08}>
+          <StaggerItem className="lg:col-span-4 space-y-5">
+            <Link href="/" className="group inline-flex items-center gap-3.5">
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm transition-transform duration-300 group-hover:scale-105">
                 <Image
                   src={associationConfig.logo.src}
                   alt={associationConfig.logo.alt}
@@ -35,7 +36,7 @@ export function Footer() {
                 />
               </div>
               <div>
-                <span className="block font-heading text-base font-extrabold text-white">
+                <span className="block font-heading text-base font-extrabold text-white transition-colors group-hover:text-[#D6A94F]">
                   {associationConfig.shortName}
                 </span>
                 <span className="block text-xs font-medium text-[#D6A94F]">
@@ -54,7 +55,7 @@ export function Footer() {
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Link
                 href={BECOME_A_MEMBER_HREF}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#D6A94F] px-4 py-2 text-xs font-bold text-[#101E32] transition-colors hover:bg-[#c89a3e]"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#D6A94F] px-4 py-2 text-xs font-bold text-[#101E32] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#c89a3e] hover:shadow-md active:scale-[0.98]"
               >
                 <ShieldCheck className="h-4 w-4" />
                 <span>Become a Member</span>
@@ -63,15 +64,15 @@ export function Footer() {
                 href={associationConfig.contact.whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/10 active:scale-[0.98]"
               >
                 <MessageCircle className="h-4 w-4 text-[#147D78]" />
                 <span>WhatsApp Helpline</span>
               </a>
             </div>
-          </div>
+          </StaggerItem>
 
-          <div className="grid gap-8 sm:grid-cols-2 lg:col-span-4">
+          <StaggerItem className="grid gap-8 sm:grid-cols-2 lg:col-span-4">
             <div>
               <h3 className="font-heading text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                 Quick Links
@@ -81,7 +82,7 @@ export function Footer() {
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-slate-300 transition-colors hover:text-white"
+                      className="inline-block text-slate-300 transition-all duration-200 hover:translate-x-1 hover:text-white"
                     >
                       {link.label}
                     </Link>
@@ -99,7 +100,7 @@ export function Footer() {
                   <li key={link.href + link.label}>
                     <Link
                       href={link.href}
-                      className="text-slate-300 transition-colors hover:text-white"
+                      className="inline-block text-slate-300 transition-all duration-200 hover:translate-x-1 hover:text-white"
                     >
                       {link.label}
                     </Link>
@@ -107,9 +108,9 @@ export function Footer() {
                 ))}
               </ul>
             </div>
-          </div>
+          </StaggerItem>
 
-          <div className="lg:col-span-4">
+          <StaggerItem className="lg:col-span-4">
             <h3 className="font-heading text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
               Registered Office &amp; Helpline
             </h3>
@@ -120,11 +121,11 @@ export function Footer() {
                   href={associationConfig.contact.googleMapsLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="leading-relaxed text-slate-300 transition-colors hover:text-white"
+                  className="group leading-relaxed text-slate-300 transition-colors hover:text-white"
                 >
                   {associationConfig.contact.addressLine1}{" "}
                   {associationConfig.contact.addressLine2}
-                  <ArrowUpRight className="ml-1 inline h-3.5 w-3.5 text-[#D6A94F]" />
+                  <ArrowUpRight className="ml-1 inline h-3.5 w-3.5 text-[#D6A94F] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </a>
               </li>
               <li className="flex items-center gap-3">
@@ -150,8 +151,8 @@ export function Footer() {
                 <span>Office Hours: {associationConfig.contact.officeHours}</span>
               </li>
             </ul>
-          </div>
-        </div>
+          </StaggerItem>
+        </StaggerGroup>
       </Container>
 
       <div className="border-t border-white/10 bg-[#0b1625]">

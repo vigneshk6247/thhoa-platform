@@ -1,9 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { ReactLenis, useLenis } from "lenis/react";
 import "lenis/dist/lenis.css";
+
+function subscribeReducedMotion(callback: () => void) {
+  const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mql.addEventListener("change", callback);
+  return () => mql.removeEventListener("change", callback);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
 
 function LenisRouteReset() {
   const pathname = usePathname();
@@ -23,15 +37,11 @@ export function SmoothScrollProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updatePreference = () => setPrefersReducedMotion(mediaQuery.matches);
-    updatePreference();
-    mediaQuery.addEventListener("change", updatePreference);
-    return () => mediaQuery.removeEventListener("change", updatePreference);
-  }, []);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot
+  );
 
   if (prefersReducedMotion) {
     return <>{children}</>;
@@ -40,22 +50,13 @@ export function SmoothScrollProvider({
   return (
     <ReactLenis
       root
-      // options={{
-      //   lerp: 0.09,
-      //   duration: 1.15,
-      //   smoothWheel: true,
-      //   autoRaf: true,
-      //   anchors: {
-      //     offset: -92,
-      //   },
-      //   allowNestedScroll: true,
-      // }}
       options={{
-        duration: 1.5,
-        wheelMultiplier: 0.85,
+        lerp: 0.16,
+        wheelMultiplier: 1,
+        touchMultiplier: 1,
         smoothWheel: true,
         autoRaf: true,
-        anchors: { offset: -92 },
+        anchors: { offset: -84 },
         allowNestedScroll: true,
       }}
     >

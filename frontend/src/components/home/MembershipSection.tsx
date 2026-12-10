@@ -7,40 +7,67 @@ import {
 import { BECOME_A_MEMBER_HREF } from "@/data/navigation";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { AnimatedSection } from "@/components/shared/AnimatedSection";
+import {
+  MagneticWrap,
+  MaskedTextLine,
+  Reveal,
+  StaggerGroup,
+  StaggerItem,
+  TiltGlowCard,
+} from "@/components/home/HomeMotion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export function MembershipSection() {
   return (
-    <section className="bg-white py-20 sm:py-24">
+    <section className="bg-white py-14 sm:py-16">
       <Container>
         <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
-          <SectionHeading
-            eyebrow="Membership Categories"
-            title="Choose the Membership Built for Your Hostel Operations"
-            description="Both categories provide access to association guidance, local body assistance, and collective representation across Tamil Nadu."
-          />
-          <Button asChild variant="outline" size="default">
-            <Link href="/membership">
-              <span>Compare Benefits &amp; FAQs</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Button>
+          <MaskedTextLine>
+            <SectionHeading
+              eyebrow="Membership Categories"
+              title="Choose the Membership Built for Your Hostel Operations"
+              description="Both categories provide access to association guidance, local body assistance, and collective representation across Tamil Nadu."
+            />
+          </MaskedTextLine>
+          <Reveal variant="slide-right" delay={0.08}>
+            <MagneticWrap>
+              <Button
+                asChild
+                variant="outline"
+                size="default"
+                className="group transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
+              >
+                <Link href="/membership">
+                  <span>Compare Benefits &amp; FAQs</span>
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                </Link>
+              </Button>
+            </MagneticWrap>
+          </Reveal>
         </div>
 
-        <div className="mt-14 grid gap-8 lg:grid-cols-2">
-          {membershipTiers.map((tier, idx) => {
+        <StaggerGroup staggerDelay={0.1} className="mt-9 grid gap-6 lg:grid-cols-2">
+          {membershipTiers.map((tier) => {
             const isElite = tier.id === "elite";
             return (
-              <AnimatedSection key={tier.id} delay={idx * 0.08}>
-                <div
-                  className={`relative flex h-full flex-col justify-between rounded-3xl border p-8 sm:p-10 transition-all ${
+              <StaggerItem key={tier.id}>
+                <TiltGlowCard
+                  maxTilt={2.8}
+                  glowColor={
                     isElite
-                      ? "border-[#D6A94F]/70 bg-[#101E32] text-white shadow-2xl shadow-[#101E32]/15"
-                      : "border-[#E5E7EB] bg-[#F4F2ED]/60 text-[#172B43]"
-                  }`}
+                      ? "rgba(214, 169, 79, 0.2)"
+                      : "rgba(20, 125, 120, 0.14)"
+                  }
+                  className="h-full rounded-3xl"
                 >
+                  <div
+                    className={`group relative flex h-full flex-col justify-between rounded-3xl border p-7 transition-all duration-300 hover:-translate-y-1.5 sm:p-8 ${
+                      isElite
+                        ? "border-[#D6A94F]/70 bg-[#101E32] text-white shadow-2xl shadow-[#101E32]/15 hover:border-[#D6A94F] hover:shadow-[#D6A94F]/20"
+                        : "border-[#E5E7EB] bg-[#F4F2ED]/60 text-[#172B43] hover:border-[#147D78]/40 hover:bg-white hover:shadow-2xl hover:shadow-[#101E32]/8"
+                    }`}
+                  >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="inline-flex items-center gap-2.5">
@@ -156,28 +183,33 @@ export function MembershipSection() {
                   </div>
 
                   <div className="mt-8">
-                    <Button
-                      asChild
-                      variant={isElite ? "gold" : "default"}
-                      size="lg"
-                      className="w-full"
-                    >
-                      <Link href={BECOME_A_MEMBER_HREF}>
-                        <span>Become a Member</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </Button>
+                    <MagneticWrap className="w-full" strength={4}>
+                      <Button
+                        asChild
+                        variant={isElite ? "gold" : "default"}
+                        size="lg"
+                        className="group w-full transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+                      >
+                        <Link href={BECOME_A_MEMBER_HREF}>
+                          <span>Become a Member</span>
+                          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                        </Link>
+                      </Button>
+                    </MagneticWrap>
                   </div>
                 </div>
-              </AnimatedSection>
+                </TiltGlowCard>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGroup>
 
-        <div className="mt-8 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/80 px-5 py-4 text-xs text-[#687586]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
-          <p>{membershipFeeVerificationNotice}</p>
-        </div>
+        <Reveal delay={0.12}>
+          <div className="mt-8 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/80 px-5 py-4 text-xs text-[#687586]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
+            <p>{membershipFeeVerificationNotice}</p>
+          </div>
+        </Reveal>
       </Container>
     </section>
   );

@@ -2,108 +2,168 @@ import { ArrowRight, CheckCircle2, FileCheck } from "lucide-react";
 import { associationConfig } from "@/data/association";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { AnimatedSection } from "@/components/shared/AnimatedSection";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { CTAButton } from "@/components/shared/CTAButton";
+import {
+  ClipReveal,
+  InteractiveMediaFrame,
+  MagneticWrap,
+  MaskedTextLine,
+  ParallaxLayer,
+  Reveal,
+  ScrollDivider,
+  StaggerGroup,
+  StaggerItem,
+} from "@/components/home/HomeMotion";
 
 export function AboutSection() {
   return (
     <section
       id="about-association"
-      className="py-16 sm:py-24 bg-[#F4F2ED]"
+      className="bg-[#F4F2ED] py-12 sm:py-16"
     >
       <Container>
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* Asymmetric Image Composition */}
-          <AnimatedSection className="lg:col-span-6">
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          {/* Asymmetric Image Composition with Clip-Path & Multi-Speed Parallax */}
+          <div className="lg:col-span-6">
             <div className="relative mx-auto max-w-[560px]">
               <div className="grid grid-cols-12 gap-4">
-                <div className="col-span-8">
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-lg">
-                    <SafeImage
-                      src="/images/post3.jpeg"
-                      alt="TNHOA members and community leadership meeting"
-                      fill
-                      sizes="(max-width: 1024px) 70vw, 380px"
-                      className="object-cover transition-transform duration-700 hover:scale-105"
-                    />
-                  </div>
-                </div>
-                <div className="col-span-4 flex flex-col justify-between gap-4 pt-8">
-                  <div className="rounded-2xl border border-[#101E32]/10 bg-[#101E32] p-4 text-white shadow-md">
-                    <FileCheck className="h-6 w-6 text-[#D6A94F]" />
-                    <p className="mt-3 text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
-                      Registered Body
-                    </p>
-                    <p className="mt-1 text-sm font-bold leading-snug">
-                      Act of 1975
-                    </p>
-                    <p className="mt-1 text-xs text-slate-300">
-                      Reg No: {associationConfig.registrationNumber}
-                    </p>
-                  </div>
+                <ParallaxLayer distance={20} className="col-span-8">
+                  <ClipReveal direction="bottom" duration={0.85}>
+                    <div className="group relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-xl">
+                      <InteractiveMediaFrame className="!absolute inset-0">
+                        <SafeImage
+                          src="/images/post3.jpeg"
+                          alt="TNHOA members and community leadership meeting"
+                          fill
+                          sizes="(max-width: 1024px) 70vw, 380px"
+                          className="object-cover"
+                        />
+                      </InteractiveMediaFrame>
+                      <div
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101E32]/75 via-transparent to-transparent opacity-0 transition-opacity duration-400 group-hover:opacity-100"
+                        aria-hidden="true"
+                      />
+                      <div className="pointer-events-none absolute right-4 bottom-4 left-4 translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+                        <span className="inline-block rounded-full bg-[#147D78] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+                          TNHOA Community
+                        </span>
+                        <p className="mt-1 font-heading text-sm font-bold text-white">
+                          Unified Association Leadership
+                        </p>
+                      </div>
+                    </div>
+                  </ClipReveal>
+                </ParallaxLayer>
 
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-md">
-                    <SafeImage
-                      src="/images/post1.jpeg"
-                      alt="TNHOA Executive Committee deliberation"
-                      fill
-                      sizes="(max-width: 1024px) 35vw, 200px"
-                      className="object-cover transition-transform duration-700 hover:scale-105"
-                    />
-                  </div>
-                </div>
+                <ParallaxLayer
+                  distance={-18}
+                  className="col-span-4 flex flex-col justify-between gap-4 pt-3"
+                >
+                  <Reveal variant="scale-in" delay={0.12}>
+                    <div className="rounded-2xl border border-[#101E32]/10 bg-[#101E32] p-4 text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+                      <FileCheck className="h-6 w-6 text-[#D6A94F]" />
+                      <p className="mt-3 text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
+                        Registered Body
+                      </p>
+                      <p className="mt-1 text-sm font-bold leading-snug">
+                        Act of 1975
+                      </p>
+                      <p className="mt-1 text-xs text-slate-300">
+                        Reg No: {associationConfig.registrationNumber}
+                      </p>
+                    </div>
+                  </Reveal>
+
+                  <ClipReveal direction="left" delay={0.18} duration={0.85}>
+                    <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-md">
+                      <InteractiveMediaFrame className="!absolute inset-0">
+                        <SafeImage
+                          src="/images/post1.jpeg"
+                          alt="TNHOA Executive Committee deliberation"
+                          fill
+                          sizes="(max-width: 1024px) 35vw, 200px"
+                          className="object-cover"
+                        />
+                      </InteractiveMediaFrame>
+                    </div>
+                  </ClipReveal>
+                </ParallaxLayer>
               </div>
             </div>
-          </AnimatedSection>
+          </div>
 
           {/* Editorial Story */}
-          <AnimatedSection delay={0.1} className="lg:col-span-6">
-            <SectionHeading
-              eyebrow="About the Association"
-              title="One Association. One Community. One Strong Voice."
-            />
+          <div className="lg:col-span-6">
+            <MaskedTextLine>
+              <SectionHeading
+                eyebrow="About the Association"
+                title="One Association. One Community. One Strong Voice."
+              />
+            </MaskedTextLine>
 
-            <div className="mt-6 space-y-4 text-base leading-relaxed text-[#687586]">
-              {associationConfig.overviewParagraphs.map((paragraph, idx) => (
-                <p key={idx}>{paragraph}</p>
-              ))}
-            </div>
-
-            <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-white p-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#147D78]">
-                Six Founding Members (2020)
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-                {associationConfig.foundingMembers.map((member) => (
-                  <div
-                    key={member}
-                    className="flex items-center gap-2 text-sm font-semibold text-[#172B43]"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#147D78]" />
-                    <span>{member}</span>
-                  </div>
+            <Reveal delay={0.1}>
+              <div className="mt-6 space-y-4 text-base leading-relaxed text-[#687586]">
+                {associationConfig.overviewParagraphs.map((paragraph, idx) => (
+                  <p key={idx}>{paragraph}</p>
                 ))}
               </div>
-            </div>
+            </Reveal>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <CTAButton href="/about" variant="default" size="lg">
-                Read Full Story
-              </CTAButton>
-              <CTAButton
-                href="/committee"
-                variant="outline"
-                size="lg"
-                showArrow={false}
-              >
-                <span>Meet Leadership</span>
-                <ArrowRight className="h-4 w-4" />
-              </CTAButton>
-            </div>
-          </AnimatedSection>
+            <Reveal delay={0.14} className="mt-7">
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all duration-300 hover:border-[#147D78]/35 hover:shadow-md">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#147D78]">
+                  Six Founding Members (2020)
+                </p>
+                <StaggerGroup
+                  staggerDelay={0.04}
+                  className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3"
+                >
+                  {associationConfig.foundingMembers.map((member) => (
+                    <StaggerItem key={member}>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-[#172B43]">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#147D78]" />
+                        <span>{member}</span>
+                      </div>
+                    </StaggerItem>
+                  ))}
+                </StaggerGroup>
+              </div>
+            </Reveal>
+
+            <Reveal delay={0.2}>
+              <div className="mt-8 flex flex-wrap items-center gap-4">
+                <MagneticWrap>
+                  <CTAButton
+                    href="/about"
+                    variant="default"
+                    size="lg"
+                    className="hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+                  >
+                    Read Full Story
+                  </CTAButton>
+                </MagneticWrap>
+                <MagneticWrap>
+                  <CTAButton
+                    href="/committee"
+                    variant="outline"
+                    size="lg"
+                    showArrow={false}
+                    className="hover:-translate-y-0.5 active:scale-[0.98]"
+                  >
+                    <span>Meet Leadership</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </CTAButton>
+                </MagneticWrap>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </Container>
+
+      <div className="mt-10 sm:mt-12">
+        <ScrollDivider />
+      </div>
     </section>
   );
 }

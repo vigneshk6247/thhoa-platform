@@ -60,8 +60,8 @@ export const committeeMembers: CommitteeMember[] = [
     name: "M. N. Subbarayan",
     designation: "Joint Secretary",
     image: "/images/Subbarayan.jpeg",
-    isFoundingMember: false,
+    isFoundingMember: true,
     roleOrder: 7,
-    verifiedNotes: "Executive Committee",
+    verifiedNotes: "Founding Member",
   },
 ];
