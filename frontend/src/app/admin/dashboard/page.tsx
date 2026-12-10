@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
   Calendar,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
   MapPin,
   UserCog,
   Users,
 } from "lucide-react";
+import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -34,6 +37,7 @@ export default function SuperAdminDashboardPage() {
   );
   const approvedMembers = members.filter(isMemberApproved);
   const upcomingMeetings = meetings.filter((m) => m.status === "Upcoming");
+  const licenseStats = computeMemberLicenseStats(members);
 
   return (
     <AdminShell
@@ -166,6 +170,109 @@ export default function SuperAdminDashboardPage() {
         </div>
 
         {/* Module Shortcuts */}
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Statewide Statutory License Compliance
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Total Licenses: {licenseStats.totalLicenses} • First-time
+                approvals by Super Admin • Renewals by Area Executive
+              </p>
+            </div>
+            <Button asChild variant="teal" size="sm">
+              <Link href="/admin/licenses">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>Open License Management</span>
+              </Link>
+            </Button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                Approved
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#147D78]">
+                {licenseStats.approvedLicenses}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                1st-Time Pending
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">
+                {licenseStats.pendingFirstTimeApprovals}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                Renewal Pending
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-indigo-800">
+                {licenseStats.pendingRenewalApprovals}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-orange-800">
+                Expiring &le; 30d
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-orange-700">
+                {licenseStats.expiringWithin30Days}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-red-700">
+                Expired
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-red-700">
+                {licenseStats.expiredLicenses}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                Not Uploaded
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#687586]">
+                {licenseStats.notUploadedLicenses}
+              </p>
+            </div>
+          </div>
+
+          {/* District Breakdown */}
+          <div className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+            {licenseStats.byDistrict.map((d) => (
+              <div
+                key={d.district}
+                className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] px-4 py-3 text-xs"
+              >
+                <div>
+                  <p className="font-heading font-extrabold text-[#101E32]">
+                    {d.district}
+                  </p>
+                  <p className="text-[11px] text-[#687586]">
+                    {d.members} members • Pending: {d.pending}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] font-bold">
+                  {d.expired > 0 && (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-red-700">
+                      {d.expired} Exp
+                    </span>
+                  )}
+                  {d.expiringSoon > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-50 px-2 py-0.5 text-orange-700">
+                      <AlertTriangle className="h-3 w-3" />
+                      {d.expiringSoon} Soon
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-3">
           <Link
             href="/admin/areas"

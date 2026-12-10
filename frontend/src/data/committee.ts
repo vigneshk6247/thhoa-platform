@@ -5,7 +5,7 @@ export const committeeMembers: CommitteeMember[] = [
     id: "a-seetharaman",
     name: "A. Seetharaman",
     designation: "State President",
-    image: "/images/Seetharaman.jpeg",
+    image: "/images/Seetharaman.png",
     isFoundingMember: true,
     roleOrder: 1,
     verifiedNotes: "Founding Member",

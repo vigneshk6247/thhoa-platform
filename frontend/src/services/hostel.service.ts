@@ -13,6 +13,9 @@ export const hostelService = {
     payment?: {
       paymentRef?: string;
       feePaid?: number;
+      district?: string;
+      certificateNumber?: string;
+      isPrimaryBranch?: boolean;
     }
   ): HostelRecord {
     const now = new Date().toISOString();
@@ -21,6 +24,7 @@ export const hostelService = {
       ownerId,
       name: data.name,
       bedCapacity: data.bedCapacity,
+      district: payment?.district,
       area: data.area,
       address: data.address,
       pinCode: data.pinCode,
@@ -31,6 +35,10 @@ export const hostelService = {
       nameBoardPhotoUrl: media.nameBoardPhotoUrl ?? "/images/post1.jpeg",
       paymentRef: payment?.paymentRef,
       feePaid: payment?.feePaid ?? 0,
+      registrationStatus: "ACTIVE",
+      certificateNumber: payment?.certificateNumber,
+      registeredDate: now.slice(0, 10),
+      isPrimaryBranch: payment?.isPrimaryBranch ?? false,
       createdAt: now,
       updatedAt: now,
     };

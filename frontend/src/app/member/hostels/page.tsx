@@ -26,7 +26,10 @@ import { hostelFormSchema, type HostelFormInput } from "@/schemas/membership";
 import { ANNUAL_DEMO_MEMBERSHIP_FEE } from "@/data/portalMockData";
 import { paymentService } from "@/services/payment.service";
 import type { HostelRecord, UploadedDocumentMeta } from "@/types/portal";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import {
+  isMemberApproved,
+  resolveDistrictForArea,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
@@ -282,9 +285,22 @@ export default function MemberHostelsPage() {
               className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-lg sm:p-8 space-y-6"
             >
               <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
-                <h3 className="font-heading text-xl font-extrabold text-[#101E32]">
-                  {editingHostel ? `Edit: ${editingHostel.name}` : "Add Hostel Branch"}
-                </h3>
+                <div>
+                  <h3 className="font-heading text-xl font-extrabold text-[#101E32]">
+                    {editingHostel
+                      ? `Edit: ${editingHostel.name}`
+                      : "Register Additional Hostel Branch"}
+                  </h3>
+                  {!editingHostel && activeMember && (
+                    <p className="mt-1 text-xs text-[#687586]">
+                      Under existing membership{" "}
+                      <strong className="text-[#101E32]">
+                        {activeMember.membershipNumber ?? activeMember.applicationRef}
+                      </strong>{" "}
+                      ({activeMember.ownerName})
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
@@ -294,6 +310,47 @@ export default function MemberHostelsPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
+
+              {!editingHostel && activeMember && (
+                <div className="grid gap-3 rounded-2xl border border-[#147D78]/30 bg-[#FAF8F4] p-4 text-xs sm:grid-cols-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase text-[#687586]">
+                      Existing Account
+                    </p>
+                    <p className="mt-0.5 font-bold text-[#101E32]">
+                      {activeMember.ownerName} (
+                      {activeMember.membershipNumber ?? activeMember.applicationRef})
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase text-[#687586]">
+                      Primary Registered Area
+                    </p>
+                    <p className="mt-0.5 font-semibold text-[#147D78]">
+                      {activeMember.area}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase text-[#687586]">
+                      Selected District
+                    </p>
+                    <p className="mt-0.5 font-semibold text-[#101E32]">
+                      {resolveDistrictForArea(
+                        watchedArea || activeMember.area,
+                        areas,
+                        activeMember.district
+                      )}{" "}
+                      • Additional Branch
+                    </p>
+                  </div>
+                  <p className="sm:col-span-3 border-t border-[#E5E7EB] pt-2 text-[11px] leading-relaxed text-[#687586]">
+                    This hostel will be registered as an additional branch under
+                    your active membership. Registering a branch in a new area
+                    unlocks a separate Area Certificate and Digital ID Card while
+                    keeping all your existing area certificates active.
+                  </p>
+                </div>
+              )}
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -517,8 +574,16 @@ export default function MemberHostelsPage() {
                     )}
                     <div className="absolute top-3.5 left-3.5 flex flex-wrap gap-1.5">
                       <Badge variant="goldSolid">{hostel.area}</Badge>
+                      <Badge variant="teal">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>
+                          {hostel.registrationStatus === "APPROVED"
+                            ? "Approved Branch"
+                            : "Additional Branch Active"}
+                        </span>
+                      </Badge>
                       {hostel.feePaid && hostel.feePaid > 0 ? (
-                        <Badge variant="teal">
+                        <Badge variant="gold">
                           Paid ₹{hostel.feePaid.toLocaleString("en-IN")}
                         </Badge>
                       ) : (
@@ -528,10 +593,34 @@ export default function MemberHostelsPage() {
                   </div>
 
                   <div className="p-6">
-                    <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
-                      {hostel.name}
-                    </h3>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                        {hostel.name}
+                      </h3>
+                      {hostel.certificateNumber && (
+                        <span className="rounded-lg bg-[#F4F2ED] px-2 py-0.5 font-heading text-[11px] font-bold text-[#147D78]">
+                          Cert: {hostel.certificateNumber}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-3 space-y-1.5 text-xs text-[#687586]">
+                      <p className="flex items-center gap-2">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#147D78]" />
+                        <span>
+                          Membership:{" "}
+                          <strong className="text-[#101E32]">
+                            {activeMember?.membershipNumber ??
+                              activeMember?.applicationRef}
+                          </strong>{" "}
+                          • District:{" "}
+                          {hostel.district ??
+                            resolveDistrictForArea(
+                              hostel.area,
+                              areas,
+                              activeMember?.district
+                            )}
+                        </span>
+                      </p>
                       <p className="flex items-center gap-2">
                         <Users className="h-3.5 w-3.5 text-[#147D78]" />
                         <span>{hostel.bedCapacity} beds</span>
@@ -548,7 +637,7 @@ export default function MemberHostelsPage() {
                       </p>
                     </div>
 
-                    <div className="mt-5 flex gap-2.5 border-t border-[#E5E7EB] pt-4">
+                    <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-[#E5E7EB] pt-4">
                       <Button
                         type="button"
                         variant="outline"
@@ -566,6 +655,11 @@ export default function MemberHostelsPage() {
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                         <span>Edit</span>
+                      </Button>
+                      <Button asChild type="button" variant="ghost" size="sm">
+                        <Link href="/member/membership">
+                          Area Certificate &amp; ID
+                        </Link>
                       </Button>
                     </div>
                   </div>

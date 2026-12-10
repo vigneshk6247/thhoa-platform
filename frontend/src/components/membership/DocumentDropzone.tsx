@@ -9,6 +9,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
+import { saveOriginalFileToIdb } from "@/lib/indexedDbFiles";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -70,21 +71,6 @@ async function createCompactDataUrl(file: File): Promise<string> {
   });
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("FileReader returned non-string result"));
-      }
-    };
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function DocumentDropzone({
   kind,
   label,
@@ -127,7 +113,7 @@ export function DocumentDropzone({
     }
 
     let previewUrl = URL.createObjectURL(file);
-    // Store compact data URLs for images and small PDFs so previews work across tabs & reloads
+    // Keep compact image data URLs for thumbnails; store full original PDFs/images in IndexedDB via fileKey
     if (IMAGE_TYPES.includes(file.type)) {
       try {
         const compact = await createCompactDataUrl(file);
@@ -136,15 +122,10 @@ export function DocumentDropzone({
       } catch {
         // Fall back to in-memory blob URL
       }
-    } else if (PDF_TYPES.includes(file.type) && file.size <= 1.2 * 1024 * 1024) {
-      try {
-        const dataUrl = await readFileAsDataUrl(file);
-        URL.revokeObjectURL(previewUrl);
-        previewUrl = dataUrl;
-      } catch {
-        // Fall back to in-memory blob URL
-      }
     }
+
+    const fileKey = `doc-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await saveOriginalFileToIdb(fileKey, file, file.name, file.type);
 
     onChange({
       kind,
@@ -155,6 +136,7 @@ export function DocumentDropzone({
       uploadedAt: new Date().toISOString(),
       required,
       expiryDate: value?.expiryDate,
+      fileKey,
       previewUrl,
     });
   };

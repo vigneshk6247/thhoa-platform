@@ -40,7 +40,7 @@ export function CommitteeSection() {
                     alt={`${member.name} — ${member.designation}`}
                     fill
                     loading={
-                      member.image === "/images/Seetharaman.jpeg"
+                      member.image === "/images/Seetharaman.png"
                         ? "eager"
                         : undefined
                     }

@@ -2,6 +2,8 @@ import { generateNextMemberId } from "@/lib/portalHelpers";
 import { mockAreas } from "@/data/mockAreas";
 import type {
   DocumentKind,
+  HostelLicenseRecord,
+  LicenseType,
   MemberAccount,
   OwnerRegistrationDraft,
   UploadedDocumentMeta,
@@ -29,7 +31,8 @@ export const membershipService = {
   createPendingApplication(
     draft: OwnerRegistrationDraft,
     documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>,
-    existingMembers: Pick<MemberAccount, "applicationRef" | "membershipNumber">[] = []
+    existingMembers: Pick<MemberAccount, "applicationRef" | "membershipNumber">[] = [],
+    initialLicenses?: Partial<Record<LicenseType, HostelLicenseRecord>>
   ): MemberAccount {
     const nowIso = new Date().toISOString();
     return {
@@ -41,6 +44,7 @@ export const membershipService = {
       phone: draft.phone,
       email: draft.email,
       hostelName: draft.hostelName,
+      hostelCategory: draft.hostelCategory,
       bedCapacity: draft.bedCapacity,
       district: inferDistrictFromArea(draft.area, draft.district),
       area: draft.area,
@@ -52,6 +56,7 @@ export const membershipService = {
       registrationDate: nowIso.slice(0, 10),
       submittedAt: nowIso,
       documents,
+      licenses: initialLicenses,
     };
   },
 
@@ -74,6 +79,7 @@ export const membershipService = {
         mimeType: doc.mimeType,
         uploadedAt: doc.uploadedAt,
         required: doc.required,
+        ...(doc.fileKey ? { fileKey: doc.fileKey } : {}),
         ...(doc.expiryDate ? { expiryDate: doc.expiryDate } : {}),
         ...(persistablePreview ? { previewUrl: persistablePreview } : {}),
       };

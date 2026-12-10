@@ -7,13 +7,15 @@ import { Award, Download, Eye, Printer, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
 import { generateMockQrData } from "@/lib/portalHelpers";
-import type { MemberAccount } from "@/types/portal";
+import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface DigitalCertificateProps {
   member: MemberAccount;
   compact?: boolean;
+  areaCredential?: AreaCredentialRecord;
+  actionMode?: "full" | "row-actions";
 }
 
 async function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -29,6 +31,11 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
 function CertificateSurface({
   member,
   membershipNo,
+  certificateNo,
+  hostelName,
+  district,
+  area,
+  areaRoleLabel,
   approvalDate,
   validityDate,
   qrValue,
@@ -37,6 +44,11 @@ function CertificateSurface({
 }: {
   member: MemberAccount;
   membershipNo: string;
+  certificateNo: string;
+  hostelName: string;
+  district: string;
+  area: string;
+  areaRoleLabel: string;
   approvalDate: string;
   validityDate: string;
   qrValue: string;
@@ -68,7 +80,7 @@ function CertificateSurface({
           </div>
           <div className="hidden items-center gap-1.5 rounded-full border border-[#D6A94F]/40 bg-[#D6A94F]/15 px-3 py-1 text-[11px] font-bold text-[#D6A94F] sm:inline-flex">
             <Award className="h-3.5 w-3.5" />
-            <span>Official Member</span>
+            <span>{areaRoleLabel}</span>
           </div>
         </div>
 
@@ -87,16 +99,23 @@ function CertificateSurface({
                 representing:
               </p>
               <p className="mt-1.5 font-heading text-lg font-extrabold text-[#101E32] sm:text-xl">
-                {member.hostelName}
+                {hostelName}
               </p>
 
               <dl className="mt-5 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
-                    Membership Number
+                    {certificateNo !== membershipNo
+                      ? "Certificate / Membership No."
+                      : "Membership Number"}
                   </dt>
                   <dd className="mt-0.5 font-heading text-sm font-extrabold text-[#147D78]">
-                    {membershipNo}
+                    {certificateNo}
+                    {certificateNo !== membershipNo && (
+                      <span className="ml-1.5 text-[11px] font-semibold text-[#687586]">
+                        (ID: {membershipNo})
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -104,7 +123,7 @@ function CertificateSurface({
                     District &amp; Area
                   </dt>
                   <dd className="mt-0.5 font-semibold text-[#101E32]">
-                    {member.district} — {member.area}
+                    {district} — {area}
                   </dd>
                 </div>
                 <div>
@@ -204,17 +223,31 @@ function CertificateSurface({
 export function DigitalCertificate({
   member,
   compact = false,
+  areaCredential,
+  actionMode = "full",
 }: DigitalCertificateProps) {
   const qrCanvasWrapRef = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const membershipNo = member.membershipNumber ?? member.applicationRef;
-  const approvalDate = member.approvedAt
-    ? member.approvedAt.slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
-  const validityDate = member.validityDate ?? "2027-12-08";
-  const qrValue = generateMockQrData(member);
+  const certificateNo = areaCredential?.certificateNumber ?? membershipNo;
+  const displayHostelName = areaCredential?.branchName ?? member.hostelName;
+  const displayDistrict = areaCredential?.district ?? member.district;
+  const displayArea = areaCredential?.area ?? member.area;
+  const areaRoleLabel = areaCredential
+    ? areaCredential.isPrimaryArea
+      ? "Primary Area Registration"
+      : "Additional Area Branch"
+    : "Official Member";
+  const approvalDate =
+    areaCredential?.issueDate ??
+    (member.approvedAt
+      ? member.approvedAt.slice(0, 10)
+      : new Date().toISOString().slice(0, 10));
+  const validityDate =
+    areaCredential?.validityDate ?? member.validityDate ?? "2027-12-08";
+  const qrValue = generateMockQrData(member, areaCredential);
   const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
 
   const renderCertificateToPng = async (): Promise<string> => {
@@ -287,7 +320,7 @@ export function DigitalCertificate({
 
     ctx.fillStyle = "#101E32";
     ctx.font = "bold 34px sans-serif";
-    ctx.fillText(member.hostelName, 86, 452);
+    ctx.fillText(displayHostelName, 86, 452);
 
     // Owner photo on top-right of body
     const ownerImg = await loadImage(ownerPhotoSrc);
@@ -316,8 +349,17 @@ export function DigitalCertificate({
       ctx.fillText(val, x, y + 34);
     };
 
-    drawMeta("Membership Number", membershipNo, 118, 558);
-    drawMeta("District & Area", `${member.district} — ${member.area}`, 480, 558);
+    drawMeta(
+      certificateNo !== membershipNo
+        ? "Certificate / Member ID"
+        : "Membership Number",
+      certificateNo !== membershipNo
+        ? `${certificateNo} (${membershipNo})`
+        : membershipNo,
+      118,
+      558
+    );
+    drawMeta("District & Area", `${displayDistrict} — ${displayArea}`, 480, 558);
     drawMeta("Approval Date", approvalDate, 118, 650);
     drawMeta("Valid Until", validityDate, 480, 650);
 
@@ -372,10 +414,10 @@ export function DigitalCertificate({
       setExporting(true);
       const dataUrl = await renderCertificateToPng();
       const link = document.createElement("a");
-      link.download = `TNHOA-Certificate-${membershipNo}.png`;
+      link.download = `TNHOA-Certificate-${certificateNo}.png`;
       link.href = dataUrl;
       link.click();
-      toast.success("Digital Membership Certificate downloaded.");
+      toast.success(`Certificate downloaded (${certificateNo}).`);
     } catch {
       toast.error("Unable to export certificate PNG.");
     } finally {
@@ -402,31 +444,38 @@ export function DigitalCertificate({
   };
 
   return (
-    <div className="space-y-4">
+    <div className={actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"}>
       {/* Hidden QR canvas used for crisp PNG export */}
       <div ref={qrCanvasWrapRef} className="sr-only" aria-hidden="true">
         <QRCodeCanvas value={qrValue} size={180} level="M" fgColor="#101E32" />
       </div>
 
-      <CertificateSurface
-        member={member}
-        membershipNo={membershipNo}
-        approvalDate={approvalDate}
-        validityDate={validityDate}
-        qrValue={qrValue}
-        ownerPhotoSrc={ownerPhotoSrc}
-        compact={compact}
-      />
+      {actionMode === "full" && (
+        <CertificateSurface
+          member={member}
+          membershipNo={membershipNo}
+          certificateNo={certificateNo}
+          hostelName={displayHostelName}
+          district={displayDistrict}
+          area={displayArea}
+          areaRoleLabel={areaRoleLabel}
+          approvalDate={approvalDate}
+          validityDate={validityDate}
+          qrValue={qrValue}
+          ownerPhotoSrc={ownerPhotoSrc}
+          compact={compact}
+        />
+      )}
 
-      <div className="flex flex-wrap gap-2.5">
+      <div className={actionMode === "row-actions" ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2.5"}>
         <Button
           type="button"
           variant="outline"
           size="sm"
           onClick={() => setPreviewOpen(true)}
         >
-          <Eye className="h-4 w-4" />
-          <span>Full Preview</span>
+          <Eye className="h-3.5 w-3.5" />
+          <span>{actionMode === "row-actions" ? "View Certificate" : "Full Preview"}</span>
         </Button>
         <Button
           type="button"
@@ -435,19 +484,21 @@ export function DigitalCertificate({
           disabled={exporting}
           onClick={handleDownload}
         >
-          <Download className="h-4 w-4" />
-          <span>Download Certificate</span>
+          <Download className="h-3.5 w-3.5" />
+          <span>{actionMode === "row-actions" ? "Download Cert" : "Download Certificate"}</span>
         </Button>
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={exporting}
-          onClick={handlePrint}
-        >
-          <Printer className="h-4 w-4" />
-          <span>Print Certificate</span>
-        </Button>
+        {actionMode === "full" && (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={exporting}
+            onClick={handlePrint}
+          >
+            <Printer className="h-4 w-4" />
+            <span>Print Certificate</span>
+          </Button>
+        )}
       </div>
 
       <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
@@ -456,7 +507,7 @@ export function DigitalCertificate({
           <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[95vw] max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-7">
             <div className="mb-4 flex items-center justify-between">
               <Dialog.Title className="font-heading text-lg font-extrabold text-[#101E32]">
-                Membership Certificate Preview — {membershipNo}
+                Membership Certificate Preview — {certificateNo}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
@@ -471,6 +522,11 @@ export function DigitalCertificate({
             <CertificateSurface
               member={member}
               membershipNo={membershipNo}
+              certificateNo={certificateNo}
+              hostelName={displayHostelName}
+              district={displayDistrict}
+              area={displayArea}
+              areaRoleLabel={areaRoleLabel}
               approvalDate={approvalDate}
               validityDate={validityDate}
               qrValue={qrValue}

@@ -129,7 +129,7 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
                   alt={photo.title}
                   fill
                   loading={
-                    photo.image === "/images/Seetharaman.jpeg"
+                    photo.image === "/images/Seetharaman.png"
                       ? "eager"
                       : "lazy"
                   }

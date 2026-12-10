@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Eye, Lock, Search, X } from "lucide-react";
+import { inferHostelCategory } from "@/lib/licenseHelpers";
 import { filterMembersByArea } from "@/lib/portalHelpers";
 import type { MemberAccount } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
@@ -28,6 +29,14 @@ export default function AreaAdminMembersPage() {
     () => filterMembersByArea(members, assignedArea),
     [members, assignedArea]
   );
+
+  useEffect(() => {
+    const paramId = new URLSearchParams(window.location.search).get("memberId");
+    if (!paramId) return;
+    const match = areaMembers.find((m) => m.id === paramId);
+    if (!match) return;
+    Promise.resolve().then(() => setInspectMember(match));
+  }, [areaMembers]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -237,6 +246,26 @@ export default function AreaAdminMembersPage() {
                     </dd>
                   </div>
                   <div>
+                    <dt className="text-[#687586]">Email</dt>
+                    <dd className="mt-0.5 truncate font-semibold text-[#101E32]">
+                      {inspectMember.email}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Hostel Category</dt>
+                    <dd className="mt-0.5 font-semibold text-[#101E32]">
+                      {inferHostelCategory(inspectMember) === "WOMENS"
+                        ? "Women's Hostel"
+                        : "Men's Hostel"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Registration Date</dt>
+                    <dd className="mt-0.5 font-semibold text-[#101E32]">
+                      {inspectMember.registrationDate}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
                     <dt className="text-[#687586]">District &amp; Area</dt>
                     <dd className="mt-0.5 font-semibold text-[#101E32]">
                       {inspectMember.district} • {inspectMember.area}

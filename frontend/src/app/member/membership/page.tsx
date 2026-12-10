@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Award,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -13,8 +12,7 @@ import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
-import { DigitalCertificate } from "@/components/portal/DigitalCertificate";
-import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
+import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { Badge } from "@/components/ui/badge";
 
 export default function MemberMembershipPage() {
@@ -108,25 +106,7 @@ export default function MemberMembershipPage() {
             </div>
           </div>
 
-          {isApproved && (
-            <div className="space-y-6">
-              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
-                <h2 className="mb-4 inline-flex items-center gap-2 font-heading text-lg font-extrabold text-[#101E32]">
-                  <Award className="h-5 w-5 text-[#D6A94F]" />
-                  <span>Digital Membership Certificate</span>
-                </h2>
-                <DigitalCertificate member={activeMember} />
-              </div>
-
-              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
-                <h2 className="mb-4 inline-flex items-center gap-2 font-heading text-lg font-extrabold text-[#101E32]">
-                  <CreditCard className="h-5 w-5 text-[#147D78]" />
-                  <span>Digital Member ID Card</span>
-                </h2>
-                <DigitalIdCard member={activeMember} />
-              </div>
-            </div>
-          )}
+          {isApproved && <AreaCredentialsSection member={activeMember} />}
 
           {/* 5-Stage Lifecycle */}
           <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">

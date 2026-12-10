@@ -60,9 +60,10 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "State President A. Seetharaman and leadership guiding association initiatives and member welfare.",
     category: "Association Meetings",
-    image: "/images/Seetharaman.jpeg",
+    image: "/images/Seetharaman.png",
     aspect: "portrait",
   },
+
   {
     id: "gal-7",
     title: "Hostel & PG Standards Highlight",

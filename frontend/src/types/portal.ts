@@ -30,8 +30,77 @@ export interface UploadedDocumentMeta {
   uploadedAt: string;
   required: boolean;
   expiryDate?: string;
+  fileKey?: string;
   /** Preview URL (compact data URL or session object URL) */
   previewUrl?: string;
+}
+
+export type HostelCategory = "MENS" | "WOMENS";
+
+export type LicenseType =
+  | "FSSAI"
+  | "BUILDING_STABILITY"
+  | "FIRE_SAFETY"
+  | "SANITARY"
+  | "SINGLE_WINDOW";
+
+export type LicenseApprovalStatus =
+  | "NOT_UPLOADED"
+  | "PENDING_APPROVAL"
+  | "PENDING_RENEWAL_APPROVAL"
+  | "APPROVED"
+  | "REJECTED";
+
+export type LicenseEffectiveStatus =
+  | "NOT_UPLOADED"
+  | "PENDING_APPROVAL"
+  | "PENDING_RENEWAL_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "EXPIRING_SOON"
+  | "EXPIRED";
+
+export interface LicenseHistoryEntry {
+  id: string;
+  action:
+    | "UPLOADED"
+    | "RENEWAL_SUBMITTED"
+    | "APPROVED"
+    | "RENEWAL_APPROVED"
+    | "REJECTED";
+  licenseNumber: string;
+  issueDate: string;
+  expiryDate: string;
+  fileName: string;
+  mimeType: string;
+  fileKey?: string;
+  previewUrl?: string;
+  uploadedAt: string;
+  actorName: string;
+  actorRole: "MEMBER" | "SUPER_ADMIN" | "AREA_EXECUTIVE";
+  reviewedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface HostelLicenseRecord {
+  type: LicenseType;
+  label: string;
+  licenseNumber?: string;
+  issueDate?: string;
+  expiryDate?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  fileKey?: string;
+  previewUrl?: string;
+  uploadedAt?: string;
+  approvalStatus: LicenseApprovalStatus;
+  isRenewalSubmission?: boolean;
+  approvedByName?: string;
+  approvedByRole?: "SUPER_ADMIN" | "AREA_EXECUTIVE";
+  approvedAt?: string;
+  rejectionReason?: string;
+  history: LicenseHistoryEntry[];
 }
 
 export interface OwnerRegistrationDraft {
@@ -39,6 +108,7 @@ export interface OwnerRegistrationDraft {
   phone: string;
   email: string;
   hostelName: string;
+  hostelCategory?: HostelCategory;
   bedCapacity: number;
   district?: string;
   area: string;
@@ -56,6 +126,7 @@ export interface MemberAccount {
   phone: string;
   email: string;
   hostelName: string;
+  hostelCategory?: HostelCategory;
   bedCapacity: number;
   district: string;
   area: string;
@@ -72,6 +143,7 @@ export interface MemberAccount {
   rejectionReason?: string;
   amountPaid?: number;
   documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>;
+  licenses?: Partial<Record<LicenseType, HostelLicenseRecord>>;
   isDemoSeed?: boolean;
 }
 
@@ -91,11 +163,17 @@ export interface AreaRecord {
   description?: string;
 }
 
+export type BranchRegistrationStatus =
+  | "APPROVED"
+  | "ACTIVE"
+  | "PENDING_VERIFICATION";
+
 export interface HostelRecord {
   id: string;
   ownerId: string;
   name: string;
   bedCapacity: number;
+  district?: string;
   area: string;
   address: string;
   pinCode: string;
@@ -106,8 +184,30 @@ export interface HostelRecord {
   nameBoardPhotoUrl?: string;
   paymentRef?: string;
   feePaid?: number;
+  registrationStatus?: BranchRegistrationStatus;
+  certificateNumber?: string;
+  registeredDate?: string;
+  isPrimaryBranch?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AreaCredentialRecord {
+  id: string;
+  memberId: string;
+  membershipNumber: string;
+  certificateNumber: string;
+  district: string;
+  area: string;
+  branchName: string;
+  additionalBranchNames: string[];
+  branchCount: number;
+  issueDate: string;
+  validityDate: string;
+  approvalStatus: "APPROVED" | "ACTIVE";
+  isPrimaryArea: boolean;
+  feePaid?: number;
+  paymentRef?: string;
 }
 
 export type PosterTemplateId =
@@ -219,5 +319,25 @@ export interface MemberNotification {
   targetAdminId?: string;
   targetAudience?: MeetingTargetAudience;
   targetRole?: "MEMBER" | "AREA_EXECUTIVE" | "SUPER_ADMIN";
-  category?: "MEETING" | "MEMBERSHIP" | "LICENCE_EXPIRY";
+  category?:
+    | "MEETING"
+    | "MEMBERSHIP"
+    | "REGISTRATION"
+    | "LICENCE_EXPIRY"
+    | "LICENSE_RENEWAL"
+    | "LICENSE_APPROVAL";
+  licenseType?: LicenseType;
+  licenseExpiryDate?: string;
+  remainingDays?: number;
+  memberId?: string;
+  memberName?: string;
+  memberPhoto?: string;
+  hostelName?: string;
+  membershipId?: string;
+  memberPhone?: string;
+  memberEmail?: string;
+  hostelCategory?: HostelCategory;
+  district?: string;
+  registrationDate?: string;
+  membershipStatus?: MembershipStatus;
 }

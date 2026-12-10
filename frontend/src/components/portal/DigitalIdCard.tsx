@@ -16,13 +16,15 @@ import {
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
 import { generateMockQrData } from "@/lib/portalHelpers";
-import type { MemberAccount } from "@/types/portal";
+import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
 import { MembershipStatusBadge } from "./MembershipStatusBadge";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface DigitalIdCardProps {
   member: MemberAccount;
+  areaCredential?: AreaCredentialRecord;
+  actionMode?: "full" | "row-actions";
 }
 
 async function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -39,12 +41,22 @@ function CardBody({
   member,
   side,
   membershipNo,
+  cardNo,
+  hostelName,
+  district,
+  area,
+  validityDate,
   qrValue,
   ownerPhotoSrc,
 }: {
   member: MemberAccount;
   side: "front" | "back";
   membershipNo: string;
+  cardNo: string;
+  hostelName: string;
+  district: string;
+  area: string;
+  validityDate: string;
   qrValue: string;
   ownerPhotoSrc: string;
 }) {
@@ -96,13 +108,18 @@ function CardBody({
                   {member.ownerName}
                 </h4>
                 <p className="truncate text-xs font-bold text-[#147D78]">
-                  {member.hostelName}
+                  {hostelName}
                 </p>
                 <p className="mt-2 font-heading text-xs font-extrabold text-[#101E32]">
-                  ID: {membershipNo}
+                  ID: {cardNo}
+                  {cardNo !== membershipNo && (
+                    <span className="ml-1 font-medium text-[#687586]">
+                      ({membershipNo})
+                    </span>
+                  )}
                 </p>
                 <p className="mt-0.5 text-xs text-[#687586]">
-                  {member.district} • {member.area}
+                  {district} • {area}
                 </p>
               </div>
 
@@ -115,7 +132,7 @@ function CardBody({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
             <span>Reg. No: {associationConfig.registrationNumber}</span>
             <span className="text-[#D6A94F]">
-              Valid Until: {member.validityDate ?? "2027-12-08"}
+              Valid Until: {validityDate}
             </span>
           </div>
         </div>
@@ -156,14 +173,24 @@ function CardBody({
   );
 }
 
-export function DigitalIdCard({ member }: DigitalIdCardProps) {
+export function DigitalIdCard({
+  member,
+  areaCredential,
+  actionMode = "full",
+}: DigitalIdCardProps) {
   const qrCanvasRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const membershipNo = member.membershipNumber ?? member.applicationRef;
-  const qrValue = generateMockQrData(member);
+  const cardNo = areaCredential?.certificateNumber ?? membershipNo;
+  const displayHostelName = areaCredential?.branchName ?? member.hostelName;
+  const displayDistrict = areaCredential?.district ?? member.district;
+  const displayArea = areaCredential?.area ?? member.area;
+  const validityDate =
+    areaCredential?.validityDate ?? member.validityDate ?? "2027-12-08";
+  const qrValue = generateMockQrData(member, areaCredential);
   const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
 
   const renderIdCardPng = async (): Promise<string> => {
@@ -220,7 +247,7 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
 
     ctx.fillStyle = "#147D78";
     ctx.font = "bold 22px sans-serif";
-    ctx.fillText(member.hostelName, 276, 260);
+    ctx.fillText(displayHostelName, 276, 260);
 
     const drawField = (label: string, val: string, x: number, y: number) => {
       ctx.fillStyle = "#687586";
@@ -231,11 +258,16 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
       ctx.fillText(val, x, y + 28);
     };
 
-    drawField("Membership Number", membershipNo, 276, 315);
+    drawField(
+      cardNo !== membershipNo ? "Card / Member ID" : "Membership Number",
+      cardNo !== membershipNo ? `${cardNo} (${membershipNo})` : membershipNo,
+      276,
+      315
+    );
     drawField("Status", member.membershipStatus, 580, 315);
-    drawField("District", member.district, 276, 398);
-    drawField("Area", member.area, 580, 398);
-    drawField("Valid Until", member.validityDate ?? "2027-12-08", 276, 480);
+    drawField("District", displayDistrict, 276, 398);
+    drawField("Area", displayArea, 580, 398);
+    drawField("Valid Until", validityDate, 276, 480);
 
     // QR Code
     const qrCanvas = qrCanvasRef.current?.querySelector("canvas");
@@ -260,10 +292,10 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
       setExporting(true);
       const dataUrl = await renderIdCardPng();
       const link = document.createElement("a");
-      link.download = `TNHOA-ID-Card-${membershipNo}.png`;
+      link.download = `TNHOA-ID-Card-${cardNo}.png`;
       link.href = dataUrl;
       link.click();
-      toast.success("Digital Member ID Card downloaded.");
+      toast.success(`Digital Member ID Card downloaded (${cardNo}).`);
     } catch {
       toast.error("Unable to export ID card PNG.");
     } finally {
@@ -290,29 +322,38 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className={actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"}>
       <div ref={qrCanvasRef} className="sr-only" aria-hidden="true">
         <QRCodeCanvas value={qrValue} size={150} level="M" fgColor="#101E32" />
       </div>
 
-      <CardBody
-        member={member}
-        side={side}
-        membershipNo={membershipNo}
-        qrValue={qrValue}
-        ownerPhotoSrc={ownerPhotoSrc}
-      />
+      {actionMode === "full" && (
+        <CardBody
+          member={member}
+          side={side}
+          membershipNo={membershipNo}
+          cardNo={cardNo}
+          hostelName={displayHostelName}
+          district={displayDistrict}
+          area={displayArea}
+          validityDate={validityDate}
+          qrValue={qrValue}
+          ownerPhotoSrc={ownerPhotoSrc}
+        />
+      )}
 
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setSide((s) => (s === "front" ? "back" : "front"))}
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>{side === "front" ? "View Back Side" : "View Front Side"}</span>
-        </Button>
+      <div className={actionMode === "row-actions" ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2"}>
+        {actionMode === "full" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSide((s) => (s === "front" ? "back" : "front"))}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>{side === "front" ? "View Back Side" : "View Front Side"}</span>
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -320,7 +361,7 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
           onClick={() => setPreviewOpen(true)}
         >
           <Eye className="h-3.5 w-3.5" />
-          <span>Preview</span>
+          <span>{actionMode === "row-actions" ? "View ID Card" : "Preview"}</span>
         </Button>
         <Button
           type="button"
@@ -330,18 +371,20 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
           onClick={handleDownload}
         >
           <Download className="h-3.5 w-3.5" />
-          <span>Download ID Card</span>
+          <span>{actionMode === "row-actions" ? "Download ID" : "Download ID Card"}</span>
         </Button>
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={exporting}
-          onClick={handlePrint}
-        >
-          <Printer className="h-3.5 w-3.5" />
-          <span>Print</span>
-        </Button>
+        {actionMode === "full" && (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={exporting}
+            onClick={handlePrint}
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print</span>
+          </Button>
+        )}
       </div>
 
       <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
@@ -350,7 +393,7 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
           <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[94vw] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <Dialog.Title className="font-heading text-lg font-extrabold text-[#101E32]">
-                Digital Member ID Card — {membershipNo}
+                Digital Member ID Card — {cardNo}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
@@ -366,6 +409,11 @@ export function DigitalIdCard({ member }: DigitalIdCardProps) {
               member={member}
               side={side}
               membershipNo={membershipNo}
+              cardNo={cardNo}
+              hostelName={displayHostelName}
+              district={displayDistrict}
+              area={displayArea}
+              validityDate={validityDate}
               qrValue={qrValue}
               ownerPhotoSrc={ownerPhotoSrc}
             />

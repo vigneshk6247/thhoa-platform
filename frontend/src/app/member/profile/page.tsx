@@ -11,10 +11,12 @@ import {
 } from "@/schemas/membership";
 import { tnHostelAreas } from "@/data/portalMockData";
 import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
+import { inferHostelCategory } from "@/lib/licenseHelpers";
 import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
+import { MemberLicenseSection } from "@/components/licenses/MemberLicenseSection";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +44,9 @@ export default function MemberProfilePage() {
       phone: activeMember?.phone ?? "",
       email: activeMember?.email ?? "",
       hostelName: activeMember?.hostelName ?? "",
+      hostelCategory: activeMember
+        ? inferHostelCategory(activeMember)
+        : "MENS",
       bedCapacity: activeMember?.bedCapacity ?? 50,
       area: activeMember?.area ?? tnHostelAreas[0],
       address: activeMember?.address ?? "",
@@ -56,6 +61,7 @@ export default function MemberProfilePage() {
       phone: activeMember.phone,
       email: activeMember.email,
       hostelName: activeMember.hostelName,
+      hostelCategory: inferHostelCategory(activeMember),
       bedCapacity: activeMember.bedCapacity,
       area: activeMember.area,
       address: activeMember.address,
@@ -157,6 +163,25 @@ export default function MemberProfilePage() {
                     {errors.hostelName.message}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="prof-hostel-category"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+                >
+                  Hostel Category *
+                </label>
+                <select
+                  id="prof-hostel-category"
+                  className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43]"
+                  {...register("hostelCategory")}
+                >
+                  <option value="MENS">Men&apos;s Hostel (4 Licenses)</option>
+                  <option value="WOMENS">
+                    Women&apos;s Hostel (5 Licenses incl. Single Window)
+                  </option>
+                </select>
               </div>
 
               <div>
@@ -268,6 +293,9 @@ export default function MemberProfilePage() {
             </div>
           </form>
 
+          {/* Statutory License Details & Renewal Section */}
+          <MemberLicenseSection member={activeMember} />
+
           {/* Uploaded Document Information */}
           <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
             <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
@@ -276,13 +304,12 @@ export default function MemberProfilePage() {
             <p className="mt-1 text-xs text-[#687586]">
               Sensitive document contents are never persisted to browser storage.
             </p>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
               {(
                 [
                   "passportPhoto",
                   "nameBoardPhoto",
                   "aadhaarCard",
-                  "hostelLicence",
                 ] as DocumentKind[]
               ).map((kind) => {
                 const doc = docsWithPreviews[kind];
@@ -291,21 +318,21 @@ export default function MemberProfilePage() {
                     key={kind}
                     className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 text-xs"
                   >
-                    <div>
+                    <div className="min-w-0 pr-2">
                       <p className="font-bold text-[#101E32]">
                         {doc?.label ?? kind}
                       </p>
-                      <p className="mt-0.5 text-[#687586]">
+                      <p className="mt-0.5 truncate text-[#687586]">
                         {doc ? doc.fileName : "Not uploaded"}
                       </p>
                     </div>
                     {doc ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#147D78]">
+                      <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#147D78]">
                         <CheckCircle2 className="h-4 w-4" />
                         <span>Recorded</span>
                       </span>
                     ) : (
-                      <Badge variant="muted">Optional</Badge>
+                      <Badge variant="muted">Required</Badge>
                     )}
                   </div>
                 );

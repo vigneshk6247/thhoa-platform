@@ -16,9 +16,17 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  FileText,
   ShieldAlert,
+  Trash2,
+  UploadCloud,
   User,
 } from "lucide-react";
+import {
+  getRequiredLicenseTypes,
+  LICENSE_LABELS,
+} from "@/lib/licenseHelpers";
+import { saveOriginalFileToIdb } from "@/lib/indexedDbFiles";
 import {
   hostelStepSchema,
   ownerStepSchema,
@@ -26,7 +34,12 @@ import {
   type OwnerStepInput,
 } from "@/schemas/membership";
 import { tnHostelAreas } from "@/data/portalMockData";
-import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
+import type {
+  DocumentKind,
+  HostelLicenseRecord,
+  LicenseType,
+  UploadedDocumentMeta,
+} from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { Button } from "@/components/ui/button";
@@ -61,6 +74,7 @@ export function RegistrationWizard() {
 
   const [hostelData, setHostelData] = useState<HostelStepInput>({
     hostelName: "",
+    hostelCategory: "MENS",
     bedCapacity: 50,
     area: tnHostelAreas[0],
     address: "",
@@ -73,6 +87,111 @@ export function RegistrationWizard() {
   const [docErrors, setDocErrors] = useState<
     Partial<Record<DocumentKind, string>>
   >({});
+
+  interface DraftStatutoryLicense {
+    licenseNumber: string;
+    issueDate: string;
+    expiryDate: string;
+    fileName?: string;
+    fileSize?: number;
+    mimeType?: string;
+    fileKey?: string;
+    previewUrl?: string;
+    uploadedAt?: string;
+    error?: string;
+  }
+
+  const [statutoryDrafts, setStatutoryDrafts] = useState<
+    Partial<Record<LicenseType, DraftStatutoryLicense>>
+  >({});
+
+  const updateStatutoryDraft = (
+    type: LicenseType,
+    patch: Partial<DraftStatutoryLicense>
+  ) => {
+    setStatutoryDrafts((prev) => ({
+      ...prev,
+      [type]: {
+        licenseNumber: prev[type]?.licenseNumber ?? "",
+        issueDate: prev[type]?.issueDate ?? "",
+        expiryDate: prev[type]?.expiryDate ?? "",
+        ...prev[type],
+        ...patch,
+      },
+    }));
+  };
+
+  const handleStatutoryFilePick = async (
+    type: LicenseType,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    const allowed = [
+      "application/pdf",
+      "image/jpeg",
+      "image/jpg",
+      "image/png",
+      "image/webp",
+    ];
+    if (!allowed.includes(file.type)) {
+      updateStatutoryDraft(type, {
+        error: "Unsupported file format. Upload PDF, JPG, JPEG, PNG, or WEBP.",
+      });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      updateStatutoryDraft(type, {
+        error: "File exceeds the 5 MB limit.",
+      });
+      return;
+    }
+
+    const fileKey = `lic-reg-${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await saveOriginalFileToIdb(fileKey, file, file.name, file.type);
+
+    let previewUrl: string | undefined;
+    if (file.type.startsWith("image/")) {
+      try {
+        previewUrl = await new Promise<string>((resolve, reject) => {
+          const obj = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              URL.revokeObjectURL(obj);
+              reject(new Error("Canvas unavailable"));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const url = canvas.toDataURL("image/jpeg", 0.65);
+            URL.revokeObjectURL(obj);
+            resolve(url);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(obj);
+            reject(new Error("Failed"));
+          };
+          img.src = obj;
+        });
+      } catch {
+        previewUrl = undefined;
+      }
+    }
+
+    updateStatutoryDraft(type, {
+      fileName: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+      fileKey,
+      previewUrl,
+      uploadedAt: new Date().toISOString(),
+      error: undefined,
+    });
+  };
 
   const ownerForm = useForm<OwnerStepInput>({
     resolver: zodResolver(ownerStepSchema),
@@ -108,17 +227,10 @@ export function RegistrationWizard() {
     if (!documents.aadhaarCard) {
       errors.aadhaarCard = "Aadhaar card upload is required for verification preview.";
     }
-    if (documents.hostelLicence && !documents.hostelLicence.expiryDate) {
-      errors.hostelLicence =
-        "Please select the hostel licence renewal / expiry date.";
-    }
 
     setDocErrors(errors);
     if (Object.keys(errors).length > 0) {
-      toast.error(
-        errors.hostelLicence ||
-          "Please upload all 3 required documents to continue."
-      );
+      toast.error("Please upload all 3 required documents to continue.");
       return;
     }
 
@@ -135,19 +247,66 @@ export function RegistrationWizard() {
     }
     setDeclarationError(null);
 
+    const category = hostelData.hostelCategory ?? "MENS";
+    const allowedLicenseTypes = getRequiredLicenseTypes(category);
+    const initialLicenses: Partial<Record<LicenseType, HostelLicenseRecord>> =
+      {};
+    const nowIso = new Date().toISOString();
+
+    for (const type of allowedLicenseTypes) {
+      const d = statutoryDrafts[type];
+      if (!d || !d.fileName) continue;
+      const issueDate = d.issueDate || nowIso.slice(0, 10);
+      const expiryDate = d.expiryDate || "";
+      const licNo = d.licenseNumber.trim() || "Pending Ref";
+      initialLicenses[type] = {
+        type,
+        label: LICENSE_LABELS[type],
+        licenseNumber: licNo,
+        issueDate,
+        expiryDate: expiryDate || undefined,
+        fileName: d.fileName,
+        fileSize: d.fileSize,
+        mimeType: d.mimeType,
+        fileKey: d.fileKey,
+        previewUrl: d.previewUrl,
+        uploadedAt: d.uploadedAt ?? nowIso,
+        approvalStatus: "PENDING_APPROVAL",
+        isRenewalSubmission: false,
+        history: [
+          {
+            id: `hist-reg-${type}-${Date.now()}`,
+            action: "UPLOADED",
+            licenseNumber: licNo,
+            issueDate,
+            expiryDate: expiryDate || "Not specified",
+            fileName: d.fileName,
+            mimeType: d.mimeType ?? "application/octet-stream",
+            fileKey: d.fileKey,
+            previewUrl: d.previewUrl,
+            uploadedAt: d.uploadedAt ?? nowIso,
+            actorName: ownerData.ownerName,
+            actorRole: "MEMBER",
+          },
+        ],
+      };
+    }
+
     const created = submitRegistrationApplication(
       {
         ownerName: ownerData.ownerName,
         phone: ownerData.phone,
         email: ownerData.email,
         hostelName: hostelData.hostelName,
+        hostelCategory: category,
         bedCapacity: hostelData.bedCapacity,
         area: hostelData.area,
         address: hostelData.address,
         pinCode: hostelData.pinCode,
       },
       ownerData.password,
-      documents
+      documents,
+      Object.keys(initialLicenses).length > 0 ? initialLicenses : undefined
     );
 
     toast.success(
@@ -425,6 +584,25 @@ export function RegistrationWizard() {
 
             <div>
               <label
+                htmlFor="reg-hostel-category"
+                className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+              >
+                Hostel Category <span className="text-red-600">*</span>
+              </label>
+              <select
+                id="reg-hostel-category"
+                className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78]"
+                {...hostelForm.register("hostelCategory")}
+              >
+                <option value="MENS">Men&apos;s Hostel (4 Licenses Required)</option>
+                <option value="WOMENS">
+                  Women&apos;s Hostel (5 Licenses incl. Single Window)
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label
                 htmlFor="reg-bed-capacity"
                 className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
               >
@@ -596,51 +774,158 @@ export function RegistrationWizard() {
                 setDocErrors((prev) => ({ ...prev, aadhaarCard: undefined }));
               }}
             />
+          </div>
 
-            <div className="space-y-3">
-              <DocumentDropzone
-                kind="hostelLicence"
-                label="Hostel Licence"
-                helperText="Single Window / Municipal hostel licence if already issued (can also be added/edited later)"
-                acceptPdf
-                value={documents.hostelLicence}
-                error={docErrors.hostelLicence}
-                onChange={(doc) => {
-                  setDocuments((prev) => ({ ...prev, hostelLicence: doc }));
-                  setDocErrors((prev) => ({ ...prev, hostelLicence: undefined }));
-                }}
-              />
-              {documents.hostelLicence && (
-                <div className="rounded-2xl border border-[#147D78]/35 bg-[#F4F2ED]/70 p-4">
-                  <label
-                    htmlFor="reg-licence-expiry"
-                    className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+          {/* Optional Statutory License Details */}
+          <div className="mt-8 rounded-3xl border border-[#147D78]/30 bg-[#FAF8F4] p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                    Statutory License Details (Optional)
+                  </h3>
+                  <Badge
+                    variant={
+                      (hostelData.hostelCategory ?? "MENS") === "WOMENS"
+                        ? "goldSolid"
+                        : "teal"
+                    }
                   >
-                    Hostel Licence Renewal / Expiry Date *
-                  </label>
-                  <Input
-                    id="reg-licence-expiry"
-                    type="date"
-                    value={documents.hostelLicence.expiryDate ?? ""}
-                    onChange={(e) => {
-                      const nextDate = e.target.value;
-                      setDocuments((prev) => ({
-                        ...prev,
-                        hostelLicence: prev.hostelLicence
-                          ? { ...prev.hostelLicence, expiryDate: nextDate }
-                          : undefined,
-                      }));
-                      setDocErrors((prev) => ({
-                        ...prev,
-                        hostelLicence: undefined,
-                      }));
-                    }}
-                  />
-                  <p className="mt-1 text-[11px] text-[#687586]">
-                    When this licence reaches its expiry date, notifications will
-                    alert you, your Area Executive, and Super Admin.
-                  </p>
+                    {(hostelData.hostelCategory ?? "MENS") === "WOMENS"
+                      ? "Women's Hostel — 5 Licenses"
+                      : "Men's Hostel — 4 Licenses"}
+                  </Badge>
                 </div>
+                <p className="mt-1 text-xs font-medium text-[#147D78]">
+                  You can upload your hostel licenses now or complete this step
+                  later from your member dashboard.
+                </p>
+              </div>
+              <Badge variant="muted">All Fields Optional</Badge>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              {getRequiredLicenseTypes(hostelData.hostelCategory ?? "MENS").map(
+                (type) => {
+                  const d = statutoryDrafts[type];
+                  return (
+                    <div
+                      key={type}
+                      className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-heading text-sm font-extrabold text-[#101E32]">
+                          {LICENSE_LABELS[type]}
+                        </span>
+                        <Badge variant={d?.fileName ? "teal" : "muted"}>
+                          {d?.fileName ? "Attached" : "Optional"}
+                        </Badge>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="sm:col-span-2 min-w-0">
+                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
+                            License Number
+                          </label>
+                          <Input
+                            value={d?.licenseNumber ?? ""}
+                            onChange={(e) =>
+                              updateStatutoryDraft(type, {
+                                licenseNumber: e.target.value,
+                              })
+                            }
+                            placeholder="Optional license number"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
+                            Issue Date
+                          </label>
+                          <Input
+                            type="date"
+                            className="px-2.5 sm:px-3 text-xs sm:text-sm"
+                            value={d?.issueDate ?? ""}
+                            onChange={(e) =>
+                              updateStatutoryDraft(type, {
+                                issueDate: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
+                            Expiry Date
+                          </label>
+                          <Input
+                            type="date"
+                            className="px-2.5 sm:px-3 text-xs sm:text-sm"
+                            value={d?.expiryDate ?? ""}
+                            onChange={(e) =>
+                              updateStatutoryDraft(type, {
+                                expiryDate: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[#147D78]/40 bg-[#F4F2ED]/50 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-[#F4F2ED]">
+                          <span className="flex items-center gap-2 min-w-0 font-semibold text-[#101E32]">
+                            <UploadCloud className="h-4 w-4 shrink-0 text-[#147D78]" />
+                            <span className="truncate">
+                              {d?.fileName
+                                ? `${d.fileName} (${Math.max(1, Math.round((d.fileSize ?? 0) / 1024))} KB)`
+                                : "Upload PDF, JPG, JPEG, or PNG"}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-bold text-[#147D78] underline">
+                            {d?.fileName ? "Replace" : "Browse"}
+                          </span>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp"
+                            className="sr-only"
+                            onChange={(e) =>
+                              handleStatutoryFilePick(type, e.target.files?.[0])
+                            }
+                          />
+                        </label>
+
+                        {d?.fileName && (
+                          <div className="flex items-center justify-between text-[11px] text-[#687586]">
+                            <span className="inline-flex items-center gap-1 text-[#147D78] font-medium">
+                              <FileText className="h-3.5 w-3.5" />
+                              Original {d.mimeType} preserved
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateStatutoryDraft(type, {
+                                  fileName: undefined,
+                                  fileSize: undefined,
+                                  mimeType: undefined,
+                                  fileKey: undefined,
+                                  previewUrl: undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 font-semibold text-red-600 hover:underline cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Remove
+                            </button>
+                          </div>
+                        )}
+
+                        {d?.error && (
+                          <p className="text-[11px] font-semibold text-red-600">
+                            {d.error}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
               )}
             </div>
           </div>
@@ -788,13 +1073,12 @@ export function RegistrationWizard() {
                 <span>Edit</span>
               </Button>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               {(
                 [
                   "passportPhoto",
                   "nameBoardPhoto",
                   "aadhaarCard",
-                  "hostelLicence",
                 ] as DocumentKind[]
               ).map((kind) => {
                 const doc = documents[kind];
@@ -803,24 +1087,52 @@ export function RegistrationWizard() {
                     key={kind}
                     className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-xs"
                   >
-                    <div>
-                      <p className="font-bold text-[#101E32]">
-                        {doc?.label ??
-                          (kind === "hostelLicence"
-                            ? "Hostel Licence (Optional)"
-                            : kind)}
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#101E32]">
+                        {doc?.label ?? kind}
                       </p>
-                      <p className="mt-0.5 text-[#687586]">
+                      <p className="mt-0.5 truncate text-[#687586]">
                         {doc ? doc.fileName : "Not uploaded"}
-                        {doc?.expiryDate ? ` • Renew/Expiry: ${doc.expiryDate}` : ""}
                       </p>
                     </div>
-                    <Badge variant={doc ? "teal" : "muted"}>
-                      {doc ? "Attached" : "Optional"}
-                    </Badge>
+                    <Badge variant="teal">Attached</Badge>
                   </div>
                 );
               })}
+            </div>
+
+            {/* Optional Statutory Licenses Attached */}
+            <div className="mt-4 border-t border-[#E5E7EB] pt-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#101E32]">
+                Statutory License Details (Optional)
+              </p>
+              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                {getRequiredLicenseTypes(
+                  hostelData.hostelCategory ?? "MENS"
+                ).map((type) => {
+                  const d = statutoryDrafts[type];
+                  return (
+                    <div
+                      key={type}
+                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#101E32]">
+                          {LICENSE_LABELS[type]}
+                        </p>
+                        <p className="truncate text-[#687586]">
+                          {d?.fileName
+                            ? `${d.fileName}${d.licenseNumber ? ` • ${d.licenseNumber}` : ""}`
+                            : "Can be uploaded later from dashboard"}
+                        </p>
+                      </div>
+                      <Badge variant={d?.fileName ? "teal" : "muted"}>
+                        {d?.fileName ? "Attached" : "Skipped"}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

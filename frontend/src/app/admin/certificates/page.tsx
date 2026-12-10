@@ -1,18 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Award, CreditCard, Search } from "lucide-react";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import { Search } from "lucide-react";
+import {
+  buildAreaCredentialRecords,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { DigitalCertificate } from "@/components/portal/DigitalCertificate";
-import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
+import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminCertificatesPage() {
-  const { members } = usePortal();
+  const { members, hostels, areas } = usePortal();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -40,7 +42,7 @@ export default function AdminCertificatesPage() {
     <AdminShell
       requiredRole="SUPER_ADMIN"
       title="Membership Certificates & Digital ID Cards"
-      subtitle="Preview, download, and print certificates and QR-verified digital ID cards for approved members."
+      subtitle="Preview, download, and print area-wise certificates and QR-verified digital ID cards for approved members."
     >
       <div className="space-y-6">
         <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
@@ -49,8 +51,8 @@ export default function AdminCertificatesPage() {
               Approved Members Eligible ({approvedMembers.length})
             </p>
             <p className="text-xs text-[#687586]">
-              Select a member below to inspect or download their Certificate and
-              ID Card.
+              Select a member below to inspect or download their area-wise
+              Certificates and ID Cards.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
@@ -74,6 +76,15 @@ export default function AdminCertificatesPage() {
             <div className="space-y-2.5 lg:col-span-4">
               {filtered.map((m) => {
                 const isSelected = activeMember?.id === m.id;
+                const memberHostels = hostels.filter(
+                  (h) => h.ownerId === m.id
+                );
+                const credCount = buildAreaCredentialRecords(
+                  m,
+                  memberHostels,
+                  areas
+                ).length;
+
                 return (
                   <button
                     key={m.id}
@@ -89,9 +100,16 @@ export default function AdminCertificatesPage() {
                       <span className="font-heading text-sm font-extrabold">
                         {m.ownerName}
                       </span>
-                      <Badge variant={isSelected ? "goldSolid" : "teal"}>
-                        Approved
-                      </Badge>
+                      <div className="flex items-center gap-1.5">
+                        {credCount > 1 && (
+                          <Badge variant={isSelected ? "gold" : "muted"}>
+                            {credCount} Areas
+                          </Badge>
+                        )}
+                        <Badge variant={isSelected ? "goldSolid" : "teal"}>
+                          Approved
+                        </Badge>
+                      </div>
                     </div>
                     <p
                       className={`mt-1 text-xs font-semibold ${
@@ -113,22 +131,8 @@ export default function AdminCertificatesPage() {
             </div>
 
             {activeMember && (
-              <div className="space-y-8 lg:col-span-8">
-                <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6">
-                  <h2 className="mb-4 inline-flex items-center gap-2 font-heading text-lg font-extrabold text-[#101E32]">
-                    <Award className="h-5 w-5 text-[#D6A94F]" />
-                    <span>Digital Membership Certificate</span>
-                  </h2>
-                  <DigitalCertificate member={activeMember} />
-                </div>
-
-                <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6">
-                  <h2 className="mb-4 inline-flex items-center gap-2 font-heading text-lg font-extrabold text-[#101E32]">
-                    <CreditCard className="h-5 w-5 text-[#147D78]" />
-                    <span>Digital Member ID Card</span>
-                  </h2>
-                  <DigitalIdCard member={activeMember} />
-                </div>
+              <div className="lg:col-span-8">
+                <AreaCredentialsSection member={activeMember} />
               </div>
             )}
           </div>

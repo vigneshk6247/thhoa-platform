@@ -10,6 +10,7 @@ import {
   Bell,
   Calendar,
   CheckSquare,
+  FileSpreadsheet,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -21,6 +22,11 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
+import {
+  filterMembersByArea,
+  getScopedAdminNotifications,
+} from "@/lib/portalHelpers";
 import { associationConfig } from "@/data/association";
 import { seedAdminUsers } from "@/data/portalMockData";
 import type { AdminRole, AdminUser } from "@/types/portal";
@@ -45,12 +51,28 @@ export function AdminShell({
 }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { activeAdmin, areaAdmins, switchDemoAdminRole, signOutAdmin, members } =
-    usePortal();
+  const {
+    activeAdmin,
+    areaAdmins,
+    switchDemoAdminRole,
+    signOutAdmin,
+    members,
+    notifications,
+  } = usePortal();
 
   const pendingCount = members.filter(
     (m) => m.applicationStatus === "PENDING_APPROVAL"
   ).length;
+
+  const scopedNotifs = getScopedAdminNotifications(notifications, activeAdmin);
+  const unreadNotifCount = scopedNotifs.filter((n) => !n.read).length;
+
+  const statewideLicenseStats = computeMemberLicenseStats(members);
+  const areaLicenseStats = computeMemberLicenseStats(
+    activeAdmin?.assignedArea
+      ? filterMembersByArea(members, activeAdmin.assignedArea)
+      : []
+  );
 
   type NavEntry = {
     label: string;
@@ -68,6 +90,15 @@ export function AdminShell({
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
     { label: "All Members", href: "/admin/members", icon: Users },
+    {
+      label: "License Management",
+      href: "/admin/licenses",
+      icon: FileSpreadsheet,
+      badge:
+        statewideLicenseStats.pendingFirstTimeApprovals > 0
+          ? statewideLicenseStats.pendingFirstTimeApprovals
+          : undefined,
+    },
     { label: "District & Area Management", href: "/admin/areas", icon: MapPin },
     {
       label: "Area Executive Admins",
@@ -75,7 +106,12 @@ export function AdminShell({
       icon: UserCog,
     },
     { label: "Meetings", href: "/admin/meetings", icon: Calendar },
-    { label: "Notifications", href: "/admin/notifications", icon: Bell },
+    {
+      label: "Notifications",
+      href: "/admin/notifications",
+      icon: Bell,
+      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+    },
     {
       label: "Membership Certificates",
       href: "/admin/certificates",
@@ -86,11 +122,21 @@ export function AdminShell({
   const areaAdminNav: NavEntry[] = [
     { label: "Dashboard", href: "/admin/area/dashboard", icon: LayoutDashboard },
     { label: "Area Members", href: "/admin/area/members", icon: Users },
+    {
+      label: "License Management",
+      href: "/admin/area/licenses",
+      icon: FileSpreadsheet,
+      badge:
+        areaLicenseStats.pendingRenewalApprovals > 0
+          ? areaLicenseStats.pendingRenewalApprovals
+          : undefined,
+    },
     { label: "Meetings", href: "/admin/area/meetings", icon: Calendar },
     {
       label: "Notifications",
       href: "/admin/area/notifications",
       icon: Bell,
+      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     { label: "Profile", href: "/admin/area/profile", icon: User },
   ];
@@ -193,6 +239,20 @@ export function AdminShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* Admin Notification Bell */}
+            <Link
+              href={isSuper ? "/admin/notifications" : "/admin/area/notifications"}
+              aria-label="Admin notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15"
+            >
+              <Bell className="h-4 w-4 text-[#D6A94F]" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#147D78] px-1 text-[10px] font-bold text-white">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </Link>
+
             {/* Demo Role Switcher */}
             <label className="sr-only" htmlFor="demo-role-switcher">
               Switch Demo Admin Role

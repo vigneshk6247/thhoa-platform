@@ -2,13 +2,24 @@
 
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowRight,
   Calendar,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
+  RefreshCw,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import {
+  computeLicenseEffectiveStatus,
+  computeMemberLicenseStats,
+  getDaysRemaining,
+  getRequiredLicenseTypes,
+  inferHostelCategory,
+  LICENSE_LABELS,
+} from "@/lib/licenseHelpers";
 import { filterMembersByArea, isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -29,6 +40,32 @@ export default function AreaAdminDashboardPage() {
   const completedMeetings = areaMeetings.filter(
     (m) => m.status === "Completed"
   );
+  const areaLicenseStats = computeMemberLicenseStats(areaMembers);
+  const areaExpiryItems = areaMembers.flatMap((member) => {
+    const req = getRequiredLicenseTypes(inferHostelCategory(member));
+    return req
+      .map((type) => {
+        const lic = member.licenses?.[type];
+        const eff = computeLicenseEffectiveStatus(lic);
+        if (
+          eff !== "EXPIRED" &&
+          eff !== "EXPIRING_SOON" &&
+          eff !== "PENDING_RENEWAL_APPROVAL"
+        ) {
+          return null;
+        }
+        return {
+          key: `${member.id}-${type}`,
+          memberName: member.ownerName,
+          hostelName: member.hostelName,
+          licenseLabel: LICENSE_LABELS[type],
+          expiryDate: lic?.expiryDate ?? "-",
+          remaining: getDaysRemaining(lic?.expiryDate),
+          eff,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  });
 
   return (
     <AdminShell
@@ -147,6 +184,118 @@ export default function AreaAdminDashboardPage() {
                   </Button>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+
+        {/* Area Statutory License Compliance & Renewals */}
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Area License Compliance &amp; Expiry Alerts ({assignedArea})
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Total Licenses: {areaLicenseStats.totalLicenses} • Approve renewal
+                applications &amp; export {assignedArea} Excel reports
+              </p>
+            </div>
+            <Button asChild variant="teal" size="sm">
+              <Link href="/admin/area/licenses">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>Manage Area Licenses</span>
+              </Link>
+            </Button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                Approved
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#147D78]">
+                {areaLicenseStats.approvedLicenses}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                1st-Time Pending
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">
+                {areaLicenseStats.pendingFirstTimeApprovals}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-indigo-800">
+                Pending Renewals
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-indigo-800">
+                {areaLicenseStats.pendingRenewalApprovals}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-orange-800">
+                Expiring &le; 30d
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-orange-700">
+                {areaLicenseStats.expiringWithin30Days}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-red-700">
+                Expired
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-red-700">
+                {areaLicenseStats.expiredLicenses}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-3.5">
+              <p className="text-[11px] font-bold uppercase text-[#687586]">
+                Not Uploaded
+              </p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#687586]">
+                {areaLicenseStats.notUploadedLicenses}
+              </p>
+            </div>
+          </div>
+
+          {areaExpiryItems.length > 0 && (
+            <div className="space-y-2.5 pt-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#101E32]">
+                Pending Renewals &amp; Expiry Alerts in {assignedArea}
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {areaExpiryItems.slice(0, 6).map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#101E32]">
+                        {item.hostelName} • {item.licenseLabel}
+                      </p>
+                      <p className="text-[#687586]">
+                        {item.memberName} • Exp: {item.expiryDate}
+                      </p>
+                    </div>
+                    {item.eff === "PENDING_RENEWAL_APPROVAL" ? (
+                      <Badge variant="goldSolid">
+                        <RefreshCw className="h-3 w-3" />
+                        <span>Renewal</span>
+                      </Badge>
+                    ) : item.eff === "EXPIRED" ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700">
+                        Expired
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-700">
+                        <AlertTriangle className="h-3 w-3" />
+                        {item.remaining ?? 0}d left
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

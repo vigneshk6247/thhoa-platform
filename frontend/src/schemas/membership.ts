@@ -38,6 +38,7 @@ export const hostelStepSchema = z.object({
     .string()
     .trim()
     .min(2, "Hostel / PG name must be at least 2 characters."),
+  hostelCategory: z.enum(["MENS", "WOMENS"]).optional(),
   bedCapacity: z
     .number({ error: "Enter a valid bed capacity." })
     .int("Bed capacity must be a whole number.")
@@ -68,6 +69,7 @@ export const memberProfileSchema = z.object({
     .string()
     .trim()
     .min(2, "Hostel name must be at least 2 characters."),
+  hostelCategory: z.enum(["MENS", "WOMENS"]).optional(),
   bedCapacity: z
     .number({ error: "Enter a valid bed capacity." })
     .int("Bed capacity must be a whole number.")

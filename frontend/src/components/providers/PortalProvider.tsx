@@ -21,11 +21,19 @@ import {
   seedNotifications,
 } from "@/data/portalMockData";
 import {
+  build30DayLicenseNotifications,
+  inferHostelCategory,
+  LICENSE_LABELS,
+} from "@/lib/licenseHelpers";
+import {
+  buildAreaCertificateNumber,
   buildLicenceExpiryNotifications,
   createMeetingNotificationsForArea,
+  createRegistrationNotifications,
   filterMembersByArea,
   isLicenceExpired,
   isMemberApproved,
+  resolveDistrictForArea,
   updateMembershipStatusRecord,
 } from "@/lib/portalHelpers";
 import { authService } from "@/services/auth.service";
@@ -48,7 +56,10 @@ import type {
   AttendanceStatus,
   DistrictRecord,
   DocumentKind,
+  HostelLicenseRecord,
   HostelRecord,
+  LicenseHistoryEntry,
+  LicenseType,
   MeetingRecord,
   MemberAccount,
   MemberNotification,
@@ -92,7 +103,8 @@ interface PortalContextValue {
   submitRegistrationApplication: (
     draft: OwnerRegistrationDraft,
     password: string,
-    documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>
+    documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>,
+    initialLicenses?: Partial<Record<LicenseType, HostelLicenseRecord>>
   ) => MemberAccount;
   processDemoPayment: (
     outcome: "SUCCESS" | "FAILED" | "CANCELLED"
@@ -198,6 +210,39 @@ interface PortalContextValue {
   ) => void;
   markNotificationRead: (id: string) => void;
   markAllNotificationsReadForMember: (member: MemberAccount) => void;
+  markAllNotificationsReadForAdmin: (admin: AdminUser) => void;
+  submitMemberLicense: (
+    memberId: string,
+    type: LicenseType,
+    input: {
+      licenseNumber: string;
+      issueDate: string;
+      expiryDate: string;
+      fileName: string;
+      fileSize: number;
+      mimeType: string;
+      fileKey?: string;
+      previewUrl?: string;
+    }
+  ) => { ok: true; isRenewal: boolean } | { ok: false; error: string };
+  approveFirstTimeLicense: (
+    memberId: string,
+    type: LicenseType
+  ) => { ok: true } | { ok: false; error: string };
+  rejectFirstTimeLicense: (
+    memberId: string,
+    type: LicenseType,
+    reason: string
+  ) => { ok: true } | { ok: false; error: string };
+  approveRenewalLicense: (
+    memberId: string,
+    type: LicenseType
+  ) => { ok: true } | { ok: false; error: string };
+  rejectRenewalLicense: (
+    memberId: string,
+    type: LicenseType,
+    reason: string
+  ) => { ok: true } | { ok: false; error: string };
   resetDemoState: () => void;
 }
 
@@ -218,8 +263,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [areaAdmins, setAreaAdmins] =
     useState<AreaAdminAssignment[]>(seedAreaAdmins);
   const [activeAdmin, setActiveAdmin] = useState<AdminUser | null>(null);
-  const [notifications, setNotifications] =
-    useState<MemberNotification[]>(seedNotifications);
+  const [notifications, setNotifications] = useState<MemberNotification[]>(() => [
+    ...build30DayLicenseNotifications(
+      seedDemoMembers,
+      seedAreaAdmins,
+      seedNotifications
+    ),
+    ...seedNotifications,
+  ]);
   const [hydrated, setHydrated] = useState(false);
 
   // Strictly in-memory only — NEVER persisted to localStorage
@@ -236,13 +287,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         const seedById = new Map(seedDemoMembers.map((s) => [s.id, s]));
         const migrated = parsed.members.map((m) => {
           const seed = seedById.get(m.id);
-          if (seed && m.isDemoSeed && m.applicationRef.startsWith("TNHOA-")) {
+          if (seed && m.isDemoSeed) {
             return {
               ...m,
-              applicationRef: seed.applicationRef,
+              applicationRef: m.applicationRef.startsWith("TNHOA-")
+                ? seed.applicationRef
+                : m.applicationRef,
               membershipNumber: m.membershipNumber
-                ? seed.membershipNumber ?? seed.applicationRef
+                ? m.membershipNumber.startsWith("TNHOA-")
+                  ? (seed.membershipNumber ?? seed.applicationRef)
+                  : m.membershipNumber
                 : undefined,
+              hostelCategory: m.hostelCategory ?? seed.hostelCategory,
+              licenses:
+                m.licenses && Object.keys(m.licenses).length > 0
+                  ? m.licenses
+                  : seed.licenses,
             };
           }
           return m;
@@ -267,7 +327,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         setActiveApplicationId(parsed.activeApplicationId);
       }
       if (Array.isArray(parsed.hostels)) {
-        setHostels(parsed.hostels);
+        const existingHostelIds = new Set(parsed.hostels.map((h) => h.id));
+        const missingSeedHostels = seedHostels.filter(
+          (seed) => !existingHostelIds.has(seed.id)
+        );
+        setHostels([...parsed.hostels, ...missingSeedHostels]);
       }
       if (Array.isArray(parsed.meetings)) {
         setMeetings(parsed.meetings);
@@ -292,8 +356,17 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         nextAreaAdmins,
         baseNotifs
       );
-      if (Array.isArray(parsed.notifications) || expiryNotifs.length > 0) {
-        setNotifications([...expiryNotifs, ...baseNotifs]);
+      const lic30Notifs = build30DayLicenseNotifications(
+        nextMembers,
+        nextAreaAdmins,
+        [...expiryNotifs, ...baseNotifs]
+      );
+      if (
+        Array.isArray(parsed.notifications) ||
+        expiryNotifs.length > 0 ||
+        lic30Notifs.length > 0
+      ) {
+        setNotifications([...lic30Notifs, ...expiryNotifs, ...baseNotifs]);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,6 +382,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PersistedDemoState>;
           applyHydratedState(parsed);
+        } else {
+          const initial30 = build30DayLicenseNotifications(
+            seedDemoMembers,
+            seedAreaAdmins,
+            seedNotifications
+          );
+          if (initial30.length > 0) {
+            setNotifications([...initial30, ...seedNotifications]);
+          }
         }
       } catch {
         // Ignore storage read errors
@@ -379,6 +461,27 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 d ? { ...d, previewUrl: undefined } : d,
               ])
             ),
+            licenses: m.licenses
+              ? Object.fromEntries(
+                  Object.entries(m.licenses).map(([k, lic]) => [
+                    k,
+                    lic
+                      ? {
+                          ...lic,
+                          previewUrl: lic.previewUrl?.startsWith("data:")
+                            ? undefined
+                            : lic.previewUrl,
+                          history: lic.history.map((h) => ({
+                            ...h,
+                            previewUrl: h.previewUrl?.startsWith("data:")
+                              ? undefined
+                              : h.previewUrl,
+                          })),
+                        }
+                      : lic,
+                  ])
+                )
+              : m.licenses,
           })),
           hostels: safePayload.hostels.map((h) => ({
             ...h,
@@ -458,12 +561,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     (
       draft: OwnerRegistrationDraft,
       password: string,
-      documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>
+      documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>,
+      initialLicenses?: Partial<Record<LicenseType, HostelLicenseRecord>>
     ) => {
       const created = membershipService.createPendingApplication(
         draft,
         documents,
-        members
+        members,
+        initialLicenses
       );
 
       credentialsRef.current.set(draft.email.trim().toLowerCase(), password);
@@ -483,19 +588,29 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         ),
       ]);
 
-      const expiryAlerts = buildLicenceExpiryNotifications(
-        [created],
-        areaAdmins,
-        notifications
-      );
-      if (expiryAlerts.length > 0) {
-        setNotifications((prev) => [...expiryAlerts, ...prev]);
-      }
+      setNotifications((prev) => {
+        const regNotifs = createRegistrationNotifications(
+          created,
+          areaAdmins,
+          prev
+        );
+        const expiryAlerts = buildLicenceExpiryNotifications(
+          [created],
+          areaAdmins,
+          prev
+        );
+        const licAlerts = build30DayLicenseNotifications(
+          [created],
+          areaAdmins,
+          [...regNotifs, ...expiryAlerts, ...prev]
+        );
+        return [...regNotifs, ...licAlerts, ...expiryAlerts, ...prev];
+      });
 
       setActiveApplicationId(created.id);
       return created;
     },
-    [areaAdmins, members, notifications]
+    [areaAdmins, members]
   );
 
   const processDemoPayment = useCallback(
@@ -527,25 +642,51 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (result.paymentStatus === "SUCCESS" && targetMember) {
-        setNotifications((prev) => [
-          {
-            id: `notif-${Date.now()}`,
-            title: "Application Submitted & Payment Recorded (Demo)",
-            message: `Demo payment reference ${result.paymentRef} received. Your membership application is currently under review.`,
-            timestamp: "Just now",
-            notificationDate: new Date().toISOString().slice(0, 10),
-            read: false,
-            type: "success",
-            area: targetMember.area,
-            targetMemberId: targetMember.id,
-          },
-          ...prev,
-        ]);
+        const updatedSnapshot: MemberAccount = {
+          ...targetMember,
+          paymentRef: result.paymentRef,
+          paymentStatus: "SUCCESS",
+          applicationStatus: "PENDING_APPROVAL",
+          membershipStatus: "PENDING",
+        };
+        setNotifications((prev) => {
+          const updatedReg = prev.map((n) =>
+            n.category === "REGISTRATION" && n.memberId === targetMember.id
+              ? {
+                  ...n,
+                  membershipStatus: "PENDING" as const,
+                  timestamp: "Payment Done • Pending Review",
+                }
+              : n
+          );
+          const missingReg = createRegistrationNotifications(
+            updatedSnapshot,
+            areaAdmins,
+            updatedReg
+          );
+          return [
+            {
+              id: `notif-${Date.now()}`,
+              title: "Application Submitted & Payment Recorded (Demo)",
+              message: `Demo payment reference ${result.paymentRef} received. Your membership application is currently under review.`,
+              timestamp: "Just now",
+              notificationDate: new Date().toISOString().slice(0, 10),
+              read: false,
+              type: "success",
+              area: targetMember.area,
+              targetMemberId: targetMember.id,
+              targetRole: "MEMBER",
+              category: "MEMBERSHIP",
+            },
+            ...missingReg,
+            ...updatedReg,
+          ];
+        });
       }
 
       return result;
     },
-    [activeApplicationId, members]
+    [activeApplicationId, areaAdmins, members]
   );
 
   const signInMember = useCallback(
@@ -594,6 +735,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             phone: data.phone,
             email: data.email,
             hostelName: data.hostelName,
+            hostelCategory: data.hostelCategory ?? m.hostelCategory,
             bedCapacity: data.bedCapacity,
             district: matchedArea?.districtName ?? m.district,
             area: data.area,
@@ -706,24 +848,61 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
 
+      const resolvedArea = isSameArea ? activeMember.area : data.area.trim();
+      const resolvedDistrict = resolveDistrictForArea(
+        resolvedArea,
+        areas,
+        activeMember.district
+      );
+      const existingAreaHostel = hostels.find(
+        (h) =>
+          h.ownerId === activeMember.id &&
+          h.area.trim().toLowerCase() === normalizedTargetArea &&
+          Boolean(h.certificateNumber)
+      );
+      const distinctExistingAreas = new Set(
+        hostels
+          .filter((h) => h.ownerId === activeMember.id)
+          .map((h) => h.area.trim().toLowerCase())
+      );
+      distinctExistingAreas.add(activeMember.area.trim().toLowerCase());
+      const sequenceIndex = existingAreaHostel
+        ? 0
+        : isSameArea
+          ? 0
+          : distinctExistingAreas.size;
+      const baseMemNo =
+        activeMember.membershipNumber ?? activeMember.applicationRef;
+      const certificateNumber =
+        existingAreaHostel?.certificateNumber ??
+        buildAreaCertificateNumber(baseMemNo, resolvedArea, areas, sequenceIndex);
+
       const created = hostelService.createHostelRecord(
         activeMember.id,
         {
           ...data,
-          area: isSameArea ? activeMember.area : data.area.trim(),
+          area: resolvedArea,
         },
         media,
         isAreaFreeOrUnlocked
-          ? { feePaid: 0 }
+          ? {
+              feePaid: 0,
+              district: resolvedDistrict,
+              certificateNumber,
+              isPrimaryBranch: isSameArea,
+            }
           : {
               paymentRef: payment?.paymentRef,
               feePaid: payment?.feePaid ?? 3000,
+              district: resolvedDistrict,
+              certificateNumber,
+              isPrimaryBranch: false,
             }
       );
       setHostels((prev) => [created, ...prev]);
       return created;
     },
-    [activeMember, hostels]
+    [activeMember, areas, hostels]
   );
 
   const updateHostel = useCallback(
@@ -1217,6 +1396,625 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const markAllNotificationsReadForAdmin = useCallback((admin: AdminUser) => {
+    const normalizedArea = admin.assignedArea.trim().toLowerCase();
+    setNotifications((prev) =>
+      prev.map((n) => {
+        if (admin.role === "SUPER_ADMIN") {
+          const isSuper =
+            n.targetRole !== "MEMBER" && n.targetRole !== "AREA_EXECUTIVE";
+          return isSuper ? { ...n, read: true } : n;
+        }
+        if (n.targetRole === "MEMBER" || n.targetRole === "SUPER_ADMIN") {
+          return n;
+        }
+        const belongsToArea =
+          n.targetAdminId === admin.id ||
+          (n.area ?? "").trim().toLowerCase() === normalizedArea ||
+          (n.category !== "REGISTRATION" && n.area === "All Tamil Nadu");
+        return belongsToArea ? { ...n, read: true } : n;
+      })
+    );
+  }, []);
+
+  const submitMemberLicense = useCallback(
+    (
+      memberId: string,
+      type: LicenseType,
+      input: {
+        licenseNumber: string;
+        issueDate: string;
+        expiryDate: string;
+        fileName: string;
+        fileSize: number;
+        mimeType: string;
+        fileKey?: string;
+        previewUrl?: string;
+      }
+    ): { ok: true; isRenewal: boolean } | { ok: false; error: string } => {
+      const target = members.find((m) => m.id === memberId);
+      if (!target) {
+        return { ok: false, error: "Member record not found." };
+      }
+      const category = inferHostelCategory(target);
+      if (type === "SINGLE_WINDOW" && category !== "WOMENS") {
+        return {
+          ok: false,
+          error: "Single Window License is required only for Women's Hostels.",
+        };
+      }
+
+      const existing = target.licenses?.[type];
+      const hasApprovedHistory =
+        existing?.approvalStatus === "APPROVED" ||
+        (existing?.history ?? []).some(
+          (h) => h.action === "APPROVED" || h.action === "RENEWAL_APPROVED"
+        );
+      const isRenewal = Boolean(hasApprovedHistory);
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+
+      const newHistoryEntry: LicenseHistoryEntry = {
+        id: `hist-${type}-${Date.now()}`,
+        action: isRenewal ? "RENEWAL_SUBMITTED" : "UPLOADED",
+        licenseNumber: input.licenseNumber.trim(),
+        issueDate: input.issueDate,
+        expiryDate: input.expiryDate,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        fileKey: input.fileKey,
+        previewUrl: input.previewUrl,
+        uploadedAt: nowIso,
+        actorName: target.ownerName,
+        actorRole: "MEMBER",
+      };
+
+      const nextRecord: HostelLicenseRecord = {
+        type,
+        label: LICENSE_LABELS[type],
+        licenseNumber: input.licenseNumber.trim(),
+        issueDate: input.issueDate,
+        expiryDate: input.expiryDate,
+        fileName: input.fileName,
+        fileSize: input.fileSize,
+        mimeType: input.mimeType,
+        fileKey: input.fileKey,
+        previewUrl: input.previewUrl,
+        uploadedAt: nowIso,
+        approvalStatus: isRenewal
+          ? "PENDING_RENEWAL_APPROVAL"
+          : "PENDING_APPROVAL",
+        isRenewalSubmission: isRenewal,
+        approvedByName: existing?.approvedByName,
+        approvedByRole: existing?.approvedByRole,
+        approvedAt: existing?.approvedAt,
+        rejectionReason: undefined,
+        history: [newHistoryEntry, ...(existing?.history ?? [])],
+      };
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId
+            ? {
+                ...m,
+                licenses: {
+                  ...(m.licenses ?? {}),
+                  [type]: nextRecord,
+                },
+              }
+            : m
+        )
+      );
+
+      const areaExec = areaAdmins.find(
+        (e) =>
+          e.active &&
+          e.assignedArea.trim().toLowerCase() ===
+            target.area.trim().toLowerCase()
+      );
+      const label = LICENSE_LABELS[type];
+      const memberIdDisplay = target.membershipNumber ?? target.applicationRef;
+      const newAlerts: MemberNotification[] = [];
+
+      if (isRenewal) {
+        if (areaExec) {
+          newAlerts.push({
+            id: `notif-lic-ren-exec-${memberId}-${type}-${Date.now()}`,
+            title: `Renewal Application Submitted – ${target.hostelName}`,
+            message: `${target.ownerName} (${memberIdDisplay}) submitted ${label} renewal (No: ${input.licenseNumber.trim()}, Expiry: ${input.expiryDate}) for ${target.area}. Please review and approve/reject.`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "info",
+            area: target.area,
+            targetAdminId: areaExec.id,
+            targetRole: "AREA_EXECUTIVE",
+            category: "LICENSE_RENEWAL",
+            licenseType: type,
+            licenseExpiryDate: input.expiryDate,
+          });
+        }
+        newAlerts.push({
+          id: `notif-lic-ren-super-${memberId}-${type}-${Date.now()}`,
+          title: `Renewal Application Submitted – ${target.hostelName}`,
+          message: `${target.ownerName} (${memberIdDisplay} • ${target.area}) submitted ${label} renewal (No: ${input.licenseNumber.trim()}, Expiry: ${input.expiryDate}). Awaiting Area Executive approval.`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "info",
+          area: target.area,
+          targetRole: "SUPER_ADMIN",
+          category: "LICENSE_RENEWAL",
+          licenseType: type,
+          licenseExpiryDate: input.expiryDate,
+        });
+      } else {
+        newAlerts.push({
+          id: `notif-lic-new-super-${memberId}-${type}-${Date.now()}`,
+          title: `First-Time License Submitted – ${target.hostelName}`,
+          message: `${target.ownerName} (${memberIdDisplay} • ${target.area}) uploaded first-time ${label} (${input.licenseNumber.trim()}). Super Admin approval required.`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "info",
+          area: target.area,
+          targetRole: "SUPER_ADMIN",
+          category: "LICENSE_APPROVAL",
+          licenseType: type,
+          licenseExpiryDate: input.expiryDate,
+        });
+      }
+
+      setNotifications((prev) => [...newAlerts, ...prev]);
+      return { ok: true, isRenewal };
+    },
+    [areaAdmins, members]
+  );
+
+  const approveFirstTimeLicense = useCallback(
+    (
+      memberId: string,
+      type: LicenseType
+    ): { ok: true } | { ok: false; error: string } => {
+      if (activeAdmin?.role !== "SUPER_ADMIN") {
+        return {
+          ok: false,
+          error: "Only Super Admin can approve first-time license submissions.",
+        };
+      }
+      const target = members.find((m) => m.id === memberId);
+      const lic = target?.licenses?.[type];
+      if (!target || !lic || !lic.fileName) {
+        return {
+          ok: false,
+          error: "Cannot approve a license without an uploaded document.",
+        };
+      }
+      if (lic.approvalStatus !== "PENDING_APPROVAL") {
+        return {
+          ok: false,
+          error:
+            "Renewals must be approved by the Area Executive Admin; Super Admin approves first-time uploads only.",
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const approvedEntry: LicenseHistoryEntry = {
+        id: `hist-app-${type}-${Date.now()}`,
+        action: "APPROVED",
+        licenseNumber: lic.licenseNumber ?? "-",
+        issueDate: lic.issueDate ?? today,
+        expiryDate: lic.expiryDate ?? today,
+        fileName: lic.fileName,
+        mimeType: lic.mimeType ?? "application/octet-stream",
+        fileKey: lic.fileKey,
+        previewUrl: lic.previewUrl,
+        uploadedAt: lic.uploadedAt ?? nowIso,
+        actorName: activeAdmin.name,
+        actorRole: "SUPER_ADMIN",
+        reviewedAt: nowIso,
+      };
+
+      const nextRecord: HostelLicenseRecord = {
+        ...lic,
+        approvalStatus: "APPROVED",
+        isRenewalSubmission: false,
+        approvedByName: activeAdmin.name,
+        approvedByRole: "SUPER_ADMIN",
+        approvedAt: nowIso,
+        rejectionReason: undefined,
+        history: [approvedEntry, ...lic.history],
+      };
+
+      const updatedMember: MemberAccount = {
+        ...target,
+        licenses: { ...(target.licenses ?? {}), [type]: nextRecord },
+      };
+
+      setMembers((prev) =>
+        prev.map((m) => (m.id === memberId ? updatedMember : m))
+      );
+
+      setNotifications((prev) => {
+        const cleaned = prev.filter(
+          (n) =>
+            !(
+              n.category === "LICENCE_EXPIRY" &&
+              n.licenseType === type &&
+              n.id.includes(`-${memberId}-${type}-`)
+            )
+        );
+        const expAlerts = build30DayLicenseNotifications(
+          [updatedMember],
+          areaAdmins,
+          cleaned
+        );
+        const memberAlert: MemberNotification = {
+          id: `notif-lic-approved-mem-${memberId}-${type}-${Date.now()}`,
+          title: `License Approved – ${LICENSE_LABELS[type]}`,
+          message: `Your first-time ${LICENSE_LABELS[type]} (${lic.licenseNumber}) has been approved by Super Admin (${activeAdmin.name}).`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "success",
+          area: target.area,
+          targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "LICENSE_APPROVAL",
+          licenseType: type,
+          licenseExpiryDate: lic.expiryDate,
+        };
+        return [memberAlert, ...expAlerts, ...cleaned];
+      });
+
+      return { ok: true };
+    },
+    [activeAdmin, areaAdmins, members]
+  );
+
+  const rejectFirstTimeLicense = useCallback(
+    (
+      memberId: string,
+      type: LicenseType,
+      reason: string
+    ): { ok: true } | { ok: false; error: string } => {
+      if (activeAdmin?.role !== "SUPER_ADMIN") {
+        return {
+          ok: false,
+          error: "Only Super Admin can reject first-time license submissions.",
+        };
+      }
+      const target = members.find((m) => m.id === memberId);
+      const lic = target?.licenses?.[type];
+      if (!target || !lic || lic.approvalStatus !== "PENDING_APPROVAL") {
+        return { ok: false, error: "First-time pending license not found." };
+      }
+
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const cleanReason =
+        reason.trim() || "Document verification failed; please re-upload.";
+      const rejectedEntry: LicenseHistoryEntry = {
+        id: `hist-rej-${type}-${Date.now()}`,
+        action: "REJECTED",
+        licenseNumber: lic.licenseNumber ?? "-",
+        issueDate: lic.issueDate ?? today,
+        expiryDate: lic.expiryDate ?? today,
+        fileName: lic.fileName ?? "",
+        mimeType: lic.mimeType ?? "application/octet-stream",
+        previewUrl: lic.previewUrl,
+        uploadedAt: lic.uploadedAt ?? nowIso,
+        actorName: activeAdmin.name,
+        actorRole: "SUPER_ADMIN",
+        reviewedAt: nowIso,
+        rejectionReason: cleanReason,
+      };
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId
+            ? {
+                ...m,
+                licenses: {
+                  ...(m.licenses ?? {}),
+                  [type]: {
+                    ...lic,
+                    approvalStatus: "REJECTED",
+                    rejectionReason: cleanReason,
+                    history: [rejectedEntry, ...lic.history],
+                  },
+                },
+              }
+            : m
+        )
+      );
+
+      setNotifications((prev) => [
+        {
+          id: `notif-lic-rej-mem-${memberId}-${type}-${Date.now()}`,
+          title: `License Rejected – ${LICENSE_LABELS[type]}`,
+          message: `Your ${LICENSE_LABELS[type]} was rejected by Super Admin: ${cleanReason}`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: target.area,
+          targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "LICENSE_APPROVAL",
+          licenseType: type,
+        },
+        ...prev,
+      ]);
+
+      return { ok: true };
+    },
+    [activeAdmin, members]
+  );
+
+  const approveRenewalLicense = useCallback(
+    (
+      memberId: string,
+      type: LicenseType
+    ): { ok: true } | { ok: false; error: string } => {
+      if (activeAdmin?.role !== "AREA_ADMIN") {
+        return {
+          ok: false,
+          error:
+            "Only the member's assigned Area Executive Admin can approve renewal applications.",
+        };
+      }
+      const target = members.find((m) => m.id === memberId);
+      const lic = target?.licenses?.[type];
+      if (!target || !lic || !lic.fileName) {
+        return {
+          ok: false,
+          error: "Cannot approve renewal without an uploaded license document.",
+        };
+      }
+      if (
+        target.area.trim().toLowerCase() !==
+        activeAdmin.assignedArea.trim().toLowerCase()
+      ) {
+        return {
+          ok: false,
+          error:
+            "Area restriction: You can only approve renewals for members inside your assigned area.",
+        };
+      }
+      if (lic.approvalStatus !== "PENDING_RENEWAL_APPROVAL") {
+        return {
+          ok: false,
+          error:
+            "This license is not awaiting renewal approval (first-time licenses require Super Admin approval).",
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const approvedEntry: LicenseHistoryEntry = {
+        id: `hist-ren-app-${type}-${Date.now()}`,
+        action: "RENEWAL_APPROVED",
+        licenseNumber: lic.licenseNumber ?? "-",
+        issueDate: lic.issueDate ?? today,
+        expiryDate: lic.expiryDate ?? today,
+        fileName: lic.fileName,
+        mimeType: lic.mimeType ?? "application/octet-stream",
+        fileKey: lic.fileKey,
+        previewUrl: lic.previewUrl,
+        uploadedAt: lic.uploadedAt ?? nowIso,
+        actorName: activeAdmin.name,
+        actorRole: "AREA_EXECUTIVE",
+        reviewedAt: nowIso,
+      };
+
+      const nextRecord: HostelLicenseRecord = {
+        ...lic,
+        approvalStatus: "APPROVED",
+        isRenewalSubmission: false,
+        approvedByName: activeAdmin.name,
+        approvedByRole: "AREA_EXECUTIVE",
+        approvedAt: nowIso,
+        rejectionReason: undefined,
+        history: [approvedEntry, ...lic.history],
+      };
+
+      const updatedMember: MemberAccount = {
+        ...target,
+        licenses: { ...(target.licenses ?? {}), [type]: nextRecord },
+      };
+
+      setMembers((prev) =>
+        prev.map((m) => (m.id === memberId ? updatedMember : m))
+      );
+
+      const label = LICENSE_LABELS[type];
+      setNotifications((prev) => {
+        const cleaned = prev.filter(
+          (n) =>
+            !(
+              n.category === "LICENCE_EXPIRY" &&
+              n.id.includes(`-${memberId}-${type}-`)
+            )
+        );
+        const expAlerts = build30DayLicenseNotifications(
+          [updatedMember],
+          areaAdmins,
+          cleaned
+        );
+        const alerts: MemberNotification[] = [
+          {
+            id: `notif-lic-ren-app-mem-${memberId}-${type}-${Date.now()}`,
+            title: `Renewal Approved – ${label}`,
+            message: `Your renewed ${label} (${lic.licenseNumber}, valid until ${lic.expiryDate}) was approved by Area Executive ${activeAdmin.name}.`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "success",
+            area: target.area,
+            targetMemberId: target.id,
+            targetRole: "MEMBER",
+            category: "LICENSE_RENEWAL",
+            licenseType: type,
+            licenseExpiryDate: lic.expiryDate,
+          },
+          {
+            id: `notif-lic-ren-app-exec-${memberId}-${type}-${Date.now()}`,
+            title: `Renewal Approved – ${target.hostelName}`,
+            message: `You approved ${label} renewal (${lic.licenseNumber}) for ${target.ownerName} (${target.area}).`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "success",
+            area: target.area,
+            targetAdminId: activeAdmin.id,
+            targetRole: "AREA_EXECUTIVE",
+            category: "LICENSE_RENEWAL",
+            licenseType: type,
+            licenseExpiryDate: lic.expiryDate,
+          },
+          {
+            id: `notif-lic-ren-app-super-${memberId}-${type}-${Date.now()}`,
+            title: `Renewal Approved – ${target.hostelName}`,
+            message: `Area Executive ${activeAdmin.name} approved ${label} renewal (${lic.licenseNumber}, Expiry: ${lic.expiryDate}) for ${target.ownerName} in ${target.area}.`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "success",
+            area: target.area,
+            targetRole: "SUPER_ADMIN",
+            category: "LICENSE_RENEWAL",
+            licenseType: type,
+            licenseExpiryDate: lic.expiryDate,
+          },
+        ];
+        return [...alerts, ...expAlerts, ...cleaned];
+      });
+
+      return { ok: true };
+    },
+    [activeAdmin, areaAdmins, members]
+  );
+
+  const rejectRenewalLicense = useCallback(
+    (
+      memberId: string,
+      type: LicenseType,
+      reason: string
+    ): { ok: true } | { ok: false; error: string } => {
+      if (activeAdmin?.role !== "AREA_ADMIN") {
+        return {
+          ok: false,
+          error: "Only the assigned Area Executive Admin can reject renewals.",
+        };
+      }
+      const target = members.find((m) => m.id === memberId);
+      const lic = target?.licenses?.[type];
+      if (!target || !lic || lic.approvalStatus !== "PENDING_RENEWAL_APPROVAL") {
+        return { ok: false, error: "Pending renewal application not found." };
+      }
+      if (
+        target.area.trim().toLowerCase() !==
+        activeAdmin.assignedArea.trim().toLowerCase()
+      ) {
+        return {
+          ok: false,
+          error:
+            "Area restriction: You can only review renewals inside your assigned area.",
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const cleanReason =
+        reason.trim() || "Renewal certificate requires re-submission.";
+      const rejectedEntry: LicenseHistoryEntry = {
+        id: `hist-ren-rej-${type}-${Date.now()}`,
+        action: "REJECTED",
+        licenseNumber: lic.licenseNumber ?? "-",
+        issueDate: lic.issueDate ?? today,
+        expiryDate: lic.expiryDate ?? today,
+        fileName: lic.fileName ?? "",
+        mimeType: lic.mimeType ?? "application/octet-stream",
+        previewUrl: lic.previewUrl,
+        uploadedAt: lic.uploadedAt ?? nowIso,
+        actorName: activeAdmin.name,
+        actorRole: "AREA_EXECUTIVE",
+        reviewedAt: nowIso,
+        rejectionReason: cleanReason,
+      };
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId
+            ? {
+                ...m,
+                licenses: {
+                  ...(m.licenses ?? {}),
+                  [type]: {
+                    ...lic,
+                    approvalStatus: "REJECTED",
+                    rejectionReason: cleanReason,
+                    history: [rejectedEntry, ...lic.history],
+                  },
+                },
+              }
+            : m
+        )
+      );
+
+      const label = LICENSE_LABELS[type];
+      setNotifications((prev) => [
+        {
+          id: `notif-lic-ren-rej-mem-${memberId}-${type}-${Date.now()}`,
+          title: `Renewal Rejected – ${label}`,
+          message: `Your ${label} renewal was rejected by Area Executive (${activeAdmin.name}): ${cleanReason}`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: target.area,
+          targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "LICENSE_RENEWAL",
+          licenseType: type,
+        },
+        {
+          id: `notif-lic-ren-rej-exec-${memberId}-${type}-${Date.now()}`,
+          title: `Renewal Rejected – ${target.hostelName}`,
+          message: `You rejected ${label} renewal for ${target.ownerName} (${target.area}): ${cleanReason}`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: target.area,
+          targetAdminId: activeAdmin.id,
+          targetRole: "AREA_EXECUTIVE",
+          category: "LICENSE_RENEWAL",
+          licenseType: type,
+        },
+        {
+          id: `notif-lic-ren-rej-super-${memberId}-${type}-${Date.now()}`,
+          title: `Renewal Rejected – ${target.hostelName}`,
+          message: `Area Executive ${activeAdmin.name} rejected ${label} renewal for ${target.ownerName} (${target.area}): ${cleanReason}`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: target.area,
+          targetRole: "SUPER_ADMIN",
+          category: "LICENSE_RENEWAL",
+          licenseType: type,
+        },
+        ...prev,
+      ]);
+
+      return { ok: true };
+    },
+    [activeAdmin, members]
+  );
+
   const resetDemoState = useCallback(() => {
     setMembers(seedDemoMembers);
     setDistricts(seedDistricts);
@@ -1225,7 +2023,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setMeetings(seedMeetings);
     setAttendance(seedAttendanceRecords);
     setAreaAdmins(seedAreaAdmins);
-    setNotifications(seedNotifications);
+    setNotifications([
+      ...build30DayLicenseNotifications(
+        seedDemoMembers,
+        seedAreaAdmins,
+        seedNotifications
+      ),
+      ...seedNotifications,
+    ]);
     setActiveMemberId(null);
     setActiveApplicationId(null);
     try {
@@ -1279,6 +2084,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       updateAttendanceStatus,
       markNotificationRead,
       markAllNotificationsReadForMember,
+      markAllNotificationsReadForAdmin,
+      submitMemberLicense,
+      approveFirstTimeLicense,
+      rejectFirstTimeLicense,
+      approveRenewalLicense,
+      rejectRenewalLicense,
       resetDemoState,
     }),
     [
@@ -1324,6 +2135,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       updateAttendanceStatus,
       markNotificationRead,
       markAllNotificationsReadForMember,
+      markAllNotificationsReadForAdmin,
+      submitMemberLicense,
+      approveFirstTimeLicense,
+      rejectFirstTimeLicense,
+      approveRenewalLicense,
+      rejectRenewalLicense,
       resetDemoState,
     ]
   );

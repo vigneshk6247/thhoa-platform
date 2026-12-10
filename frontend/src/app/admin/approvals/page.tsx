@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import {
-  Award,
   CheckCircle2,
   CreditCard,
+  Download,
+  ExternalLink,
   Eye,
   FileText,
   Search,
@@ -14,14 +15,30 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { isLicenceExpired, isMemberApproved } from "@/lib/portalHelpers";
-import type { DocumentKind, MemberAccount } from "@/types/portal";
+import { dataUrlToBlob, getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
+import {
+  computeLicenseEffectiveStatus,
+  getDaysRemaining,
+  getMemberLicenseRecord,
+  getRequiredLicenseTypes,
+  inferHostelCategory,
+} from "@/lib/licenseHelpers";
+import { isMemberApproved } from "@/lib/portalHelpers";
+import type {
+  DocumentKind,
+  HostelLicenseRecord,
+  MemberAccount,
+} from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { LicenseStatusBadge } from "@/components/licenses/LicenseStatusBadge";
+import {
+  downloadLicenseArtifact,
+  LicensePreviewModal,
+} from "@/components/licenses/LicensePreviewModal";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
-import { DigitalCertificate } from "@/components/portal/DigitalCertificate";
-import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
+import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +52,6 @@ const APPROVAL_DOC_FIELDS: { kind: DocumentKind; label: string }[] = [
   { kind: "passportPhoto", label: "Owner Passport Photo" },
   { kind: "nameBoardPhoto", label: "Hostel Building Name Board Photo" },
   { kind: "aadhaarCard", label: "Aadhaar Card" },
-  { kind: "hostelLicence", label: "Hostel Licence (Optional)" },
 ];
 
 export default function AdminApprovalsPage() {
@@ -59,8 +75,52 @@ export default function AdminApprovalsPage() {
     label: string;
     fileName: string;
     mimeType: string;
+    fileKey?: string;
     previewUrl: string;
+    isTempObjectUrl?: boolean;
   } | null>(null);
+  const [statutoryPreviewLicense, setStatutoryPreviewLicense] =
+    useState<HostelLicenseRecord | null>(null);
+
+  const handleDownloadVerificationDoc = async (doc: {
+    label: string;
+    fileName: string;
+    mimeType: string;
+    fileKey?: string;
+    previewUrl: string;
+  }) => {
+    const stored = doc.fileKey
+      ? await getOriginalFileFromIdb(doc.fileKey)
+      : null;
+    const blob =
+      stored?.blob ??
+      (doc.previewUrl.startsWith("data:")
+        ? await dataUrlToBlob(doc.previewUrl)
+        : null);
+    if (!blob) {
+      toast.error(
+        `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
+      );
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = stored?.fileName || doc.fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast.success(`Downloaded ${stored?.fileName || doc.fileName}`);
+  };
+
+  useEffect(() => {
+    const paramId = new URLSearchParams(window.location.search).get("memberId");
+    if (!paramId) return;
+    const match = members.find((m) => m.id === paramId);
+    if (!match) return;
+    Promise.resolve().then(() => setSelectedMember(match));
+  }, [members]);
 
   const counts = useMemo(
     () => ({
@@ -455,7 +515,7 @@ export default function AdminApprovalsPage() {
                         </span>
                       </div>
 
-                      <div className="grid gap-3.5 sm:grid-cols-2">
+                      <div className="grid gap-3.5 sm:grid-cols-3">
                         {APPROVAL_DOC_FIELDS.map(({ kind, label }) => {
                           const doc = docs[kind];
                           const isImage = doc?.mimeType.startsWith("image/");
@@ -469,11 +529,7 @@ export default function AdminApprovalsPage() {
                                   {label}
                                 </p>
                                 <Badge variant={doc ? "teal" : "muted"}>
-                                  {doc
-                                    ? "Uploaded"
-                                    : kind === "hostelLicence"
-                                      ? "Optional"
-                                      : "Not Uploaded"}
+                                  {doc ? "Uploaded" : "Not Uploaded"}
                                 </Badge>
                               </div>
 
@@ -487,19 +543,6 @@ export default function AdminApprovalsPage() {
                                     {doc.mimeType} • Uploaded{" "}
                                     {doc.uploadedAt.slice(0, 10)}
                                   </p>
-                                  {doc.expiryDate && (
-                                    <p
-                                      className={`inline-flex items-center gap-1.5 font-semibold ${
-                                        isLicenceExpired(doc.expiryDate)
-                                          ? "text-red-600"
-                                          : "text-[#147D78]"
-                                      }`}
-                                    >
-                                      {isLicenceExpired(doc.expiryDate)
-                                        ? `Expired on ${doc.expiryDate} — Update Required`
-                                        : `Renewal / Expiry: ${doc.expiryDate}`}
-                                    </p>
-                                  )}
                                   {doc.previewUrl && isImage ? (
                                     <div className="space-y-2">
                                       <button
@@ -509,6 +552,7 @@ export default function AdminApprovalsPage() {
                                             label,
                                             fileName: doc.fileName,
                                             mimeType: doc.mimeType,
+                                            fileKey: doc.fileKey,
                                             previewUrl: doc.previewUrl as string,
                                           })
                                         }
@@ -526,19 +570,41 @@ export default function AdminApprovalsPage() {
                                         </span>
                                       </button>
                                     </div>
-                                  ) : doc.previewUrl ? (
+                                  ) : doc.fileKey || doc.previewUrl ? (
                                     <Button
                                       type="button"
                                       variant="outline"
                                       size="sm"
-                                      onClick={() =>
+                                      onClick={async () => {
+                                        let resolvedUrl = doc.previewUrl || "";
+                                        let isTempObjectUrl = false;
+                                        if (doc.fileKey) {
+                                          const stored =
+                                            await getOriginalFileFromIdb(
+                                              doc.fileKey
+                                            );
+                                          if (stored?.blob) {
+                                            resolvedUrl = URL.createObjectURL(
+                                              stored.blob
+                                            );
+                                            isTempObjectUrl = true;
+                                          }
+                                        }
+                                        if (!resolvedUrl) {
+                                          toast.error(
+                                            `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
+                                          );
+                                          return;
+                                        }
                                         setDocPreviewModal({
                                           label,
                                           fileName: doc.fileName,
                                           mimeType: doc.mimeType,
-                                          previewUrl: doc.previewUrl as string,
-                                        })
-                                      }
+                                          fileKey: doc.fileKey,
+                                          previewUrl: resolvedUrl,
+                                          isTempObjectUrl,
+                                        });
+                                      }}
                                     >
                                       <Eye className="h-3.5 w-3.5" />
                                       <span>Open Document Preview</span>
@@ -554,6 +620,117 @@ export default function AdminApprovalsPage() {
                                 <p className="mt-2 text-xs text-[#687586]">
                                   No file attached for this document slot.
                                 </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Statutory Licenses Section */}
+                {(() => {
+                  const category = inferHostelCategory(selectedMember);
+                  const requiredTypes = getRequiredLicenseTypes(category);
+                  return (
+                    <div className="space-y-3 border-t border-[#E5E7EB] pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="inline-flex items-center gap-2 font-heading text-base font-extrabold text-[#101E32]">
+                          <ShieldCheck className="h-4 w-4 text-[#147D78]" />
+                          <span>Statutory Licenses</span>
+                        </h3>
+                        <Badge
+                          variant={category === "WOMENS" ? "goldSolid" : "teal"}
+                        >
+                          {category === "WOMENS"
+                            ? "Women's Hostel — 5 Statutory Docs"
+                            : "Men's Hostel — 4 Statutory Docs"}
+                        </Badge>
+                      </div>
+
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        {requiredTypes.map((type) => {
+                          const lic = getMemberLicenseRecord(selectedMember, type);
+                          const effective = computeLicenseEffectiveStatus(lic);
+                          const remaining = getDaysRemaining(lic.expiryDate);
+                          return (
+                            <div
+                              key={type}
+                              className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4"
+                            >
+                              <div>
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <p className="font-heading text-xs font-extrabold text-[#101E32]">
+                                    {lic.label}
+                                  </p>
+                                  <LicenseStatusBadge
+                                    status={effective}
+                                    remainingDays={remaining}
+                                  />
+                                </div>
+
+                                {lic.fileName ? (
+                                  <div className="mt-2.5 space-y-1.5 text-xs text-[#687586]">
+                                    <p className="truncate font-semibold text-[#172B43]">
+                                      {lic.fileName}
+                                    </p>
+                                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                                      <span>
+                                        Uploaded:{" "}
+                                        <strong className="text-[#101E32]">
+                                          {lic.uploadedAt
+                                            ? lic.uploadedAt.slice(0, 10)
+                                            : "Demo Record"}
+                                        </strong>
+                                      </span>
+                                      {lic.licenseNumber && (
+                                        <span>
+                                          No:{" "}
+                                          <strong className="text-[#101E32]">
+                                            {lic.licenseNumber}
+                                          </strong>
+                                        </span>
+                                      )}
+                                      {lic.expiryDate && (
+                                        <span>
+                                          Expiry:{" "}
+                                          <strong className="text-[#147D78]">
+                                            {lic.expiryDate}
+                                          </strong>
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <p className="mt-2 text-xs text-[#687586]">
+                                    Not uploaded during registration (can be
+                                    uploaded from member dashboard).
+                                  </p>
+                                )}
+                              </div>
+
+                              {lic.fileName && (
+                                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-3">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setStatutoryPreviewLicense(lic)}
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                    <span>Preview</span>
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="gold"
+                                    size="sm"
+                                    onClick={() => downloadLicenseArtifact(lic)}
+                                  >
+                                    <Download className="h-3.5 w-3.5" />
+                                    <span>Download</span>
+                                  </Button>
+                                </div>
                               )}
                             </div>
                           );
@@ -605,15 +782,8 @@ export default function AdminApprovalsPage() {
                 )}
 
                 {isMemberApproved(selectedMember) && (
-                  <div className="space-y-6 border-t border-[#E5E7EB] pt-5">
-                    <h3 className="inline-flex items-center gap-2 font-heading text-base font-extrabold text-[#101E32]">
-                      <Award className="h-5 w-5 text-[#D6A94F]" />
-                      <span>
-                        Generated Digital Membership Certificate &amp; ID Card
-                      </span>
-                    </h3>
-                    <DigitalCertificate member={selectedMember} compact />
-                    <DigitalIdCard member={selectedMember} />
+                  <div className="border-t border-[#E5E7EB] pt-5">
+                    <AreaCredentialsSection member={selectedMember} />
                   </div>
                 )}
               </div>
@@ -670,7 +840,17 @@ export default function AdminApprovalsPage() {
       {/* Full Document Live Preview Modal */}
       <Dialog.Root
         open={Boolean(docPreviewModal)}
-        onOpenChange={(open) => !open && setDocPreviewModal(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (
+              docPreviewModal?.isTempObjectUrl &&
+              docPreviewModal.previewUrl.startsWith("blob:")
+            ) {
+              URL.revokeObjectURL(docPreviewModal.previewUrl);
+            }
+            setDocPreviewModal(null);
+          }
+        }}
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[60] bg-[#0B1728]/85 backdrop-blur-xs" />
@@ -713,11 +893,56 @@ export default function AdminApprovalsPage() {
                     className="h-[70vh] w-full rounded-2xl border border-[#E5E7EB]"
                   />
                 )}
+
+                <div className="flex flex-wrap justify-end gap-2.5 border-t border-[#E5E7EB] pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const stored = docPreviewModal.fileKey
+                        ? await getOriginalFileFromIdb(docPreviewModal.fileKey)
+                        : null;
+                      const blob =
+                        stored?.blob ??
+                        (docPreviewModal.previewUrl.startsWith("data:")
+                          ? await dataUrlToBlob(docPreviewModal.previewUrl)
+                          : null);
+                      if (!blob) {
+                        toast.error("Original document binary unavailable.");
+                        return;
+                      }
+                      const url = URL.createObjectURL(blob);
+                      window.open(url, "_blank", "noopener,noreferrer");
+                      setTimeout(() => URL.revokeObjectURL(url), 60000);
+                    }}
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    <span>Open in New Tab</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="gold"
+                    size="sm"
+                    onClick={() => handleDownloadVerificationDoc(docPreviewModal)}
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download Original</span>
+                  </Button>
+                </div>
               </div>
             )}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+
+      <LicensePreviewModal
+        open={Boolean(statutoryPreviewLicense)}
+        onOpenChange={(open) => !open && setStatutoryPreviewLicense(null)}
+        license={statutoryPreviewLicense}
+        ownerName={selectedMember?.ownerName}
+        hostelName={selectedMember?.hostelName}
+      />
     </AdminShell>
   );
 }

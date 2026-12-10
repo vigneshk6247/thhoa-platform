@@ -19,7 +19,13 @@ import {
   User,
 } from "lucide-react";
 import { associationConfig } from "@/data/association";
-import { isLicenceExpired, isMemberApproved } from "@/lib/portalHelpers";
+import {
+  computeLicenseEffectiveStatus,
+  getMemberLicenseRecord,
+  getRequiredLicenseTypes,
+  inferHostelCategory,
+} from "@/lib/licenseHelpers";
+import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
@@ -253,24 +259,27 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
         </div>
 
         {(() => {
-          const licenceExp = activeMember.documents?.hostelLicence?.expiryDate;
-          if (!licenceExp || !isLicenceExpired(licenceExp)) return null;
+          const category = inferHostelCategory(activeMember);
+          const expiredLic = getRequiredLicenseTypes(category)
+            .map((t) => getMemberLicenseRecord(activeMember, t))
+            .find((rec) => computeLicenseEffectiveStatus(rec) === "EXPIRED");
+          if (!expiredLic) return null;
           return (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-300 bg-red-50 px-5 py-4 text-xs text-red-900">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                 <div>
                   <p className="font-heading text-sm font-extrabold">
-                    Hostel Licence Expired ({licenceExp}) — Action Required
+                    {expiredLic.label} Expired ({expiredLic.expiryDate}) — Action Required
                   </p>
                   <p className="mt-0.5 text-red-800">
-                    Please update your hostel license and set a new renewal date
-                    so administration records remain current.
+                    Please submit a renewal for your expired statutory license so
+                    administration records remain compliant.
                   </p>
                 </div>
               </div>
               <Button asChild variant="gold" size="sm">
-                <Link href="/member/documents">Update Hostel Licence</Link>
+                <Link href="/member/documents#licenses">Renew Statutory License</Link>
               </Button>
             </div>
           );

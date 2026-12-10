@@ -19,7 +19,15 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import {
+  computeLicenseEffectiveStatus,
+  getRequiredLicenseTypes,
+  inferHostelCategory,
+} from "@/lib/licenseHelpers";
+import {
+  buildAreaCredentialRecords,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
@@ -30,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default function MemberDashboardPage() {
-  const { activeMember, activeMemberHostels, meetings, notifications } =
+  const { activeMember, activeMemberHostels, areas, meetings, notifications } =
     usePortal();
 
   const isApproved = activeMember ? isMemberApproved(activeMember) : false;
@@ -39,6 +47,10 @@ export default function MemberDashboardPage() {
   const isPending = !isApproved && !isRejected && !isSuspended;
 
   const hostelCount = isApproved ? activeMemberHostels.length : 0;
+  const areaCredentials =
+    activeMember && isApproved
+      ? buildAreaCredentialRecords(activeMember, activeMemberHostels, areas)
+      : [];
 
   const areaUpcomingMeetings = activeMember
     ? meetings.filter(
@@ -241,9 +253,23 @@ export default function MemberDashboardPage() {
                       Digital Membership Certificate
                     </h2>
                   </div>
-                  <Badge variant="teal">Verified Demo Credential</Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="teal">Verified Demo Credential</Badge>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/member/membership">
+                        <span>
+                          All Area Certificates ({areaCredentials.length})
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
-                <DigitalCertificate member={activeMember} compact />
+                <DigitalCertificate
+                  member={activeMember}
+                  areaCredential={areaCredentials[0]}
+                  compact
+                />
               </div>
 
               <div className="grid gap-6 lg:grid-cols-12">
@@ -254,7 +280,10 @@ export default function MemberDashboardPage() {
                       Digital Member ID Card
                     </h2>
                   </div>
-                  <DigitalIdCard member={activeMember} />
+                  <DigitalIdCard
+                    member={activeMember}
+                    areaCredential={areaCredentials[0]}
+                  />
                 </div>
 
                 <div className="flex flex-col items-center justify-center rounded-3xl border border-[#E5E7EB] bg-white p-6 text-center lg:col-span-4">
@@ -396,6 +425,27 @@ export default function MemberDashboardPage() {
                 </Button>
                 <Button asChild variant="outline" size="sm">
                   <Link href="/member/notifications">View Notifications</Link>
+                </Button>
+                <Button asChild variant="gold" size="sm">
+                  <Link href="/member/profile#licenses">
+                    <FileText className="h-4 w-4" />
+                    <span>
+                      Statutory Licenses (
+                      {(() => {
+                        const req = getRequiredLicenseTypes(
+                          inferHostelCategory(activeMember)
+                        );
+                        const uploaded = req.filter(
+                          (t) =>
+                            computeLicenseEffectiveStatus(
+                              activeMember.licenses?.[t]
+                            ) !== "NOT_UPLOADED"
+                        ).length;
+                        return `${uploaded}/${req.length}`;
+                      })()}
+                      )
+                    </span>
+                  </Link>
                 </Button>
               </div>
             </div>
