@@ -57,7 +57,7 @@ export default function MemberMembershipPage() {
       step: "05",
       title: "Active Membership",
       description:
-        "Full access to Digital Membership Certificate, Digital ID Card, and multi-hostel branch management.",
+        "Full access to Digital Membership Certificate, Common Member ID Card, and multi-hostel branch management.",
       status: isApproved ? "Active" : "Locked Until Approval",
       done: isApproved,
     },
@@ -66,7 +66,7 @@ export default function MemberMembershipPage() {
   return (
     <MemberShell
       title="Membership Status, Certificate & Digital ID"
-      subtitle="Review your lifecycle status, membership number, and downloadable credentials."
+      subtitle="Review your lifecycle status, membership ID, area certificate, and common Digital ID Card."
     >
       {activeMember && (
         <div className="space-y-6">

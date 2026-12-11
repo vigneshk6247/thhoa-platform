@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, ClipboardCheck, Clock, XCircle } from "lucide-react";
+import {
+  filterMembersByAreas,
+  getAdminAssignedAreas,
+  isAreaCoveredByAdmin,
+} from "@/lib/portalHelpers";
 import type { AttendanceStatus } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -19,12 +24,14 @@ export default function AdminAttendancePage() {
   } = usePortal();
 
   const isSuper = activeAdmin?.role === "SUPER_ADMIN";
+  const isStatewide = isSuper || activeAdmin?.role === "ADMIN";
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
 
-  const scopedMeetings = isSuper
+  const scopedMeetings = isStatewide
     ? meetings
     : meetings.filter(
         (m) =>
-          m.area === activeAdmin?.assignedArea || m.area === "All Tamil Nadu"
+          isAreaCoveredByAdmin(m.area, activeAdmin) || m.area === "All Tamil Nadu"
       );
 
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(
@@ -34,9 +41,9 @@ export default function AdminAttendancePage() {
   const activeMeeting =
     scopedMeetings.find((m) => m.id === selectedMeetingId) ?? scopedMeetings[0];
 
-  const scopedMembers = isSuper
+  const scopedMembers = isStatewide
     ? members
-    : members.filter((m) => m.area === activeAdmin?.assignedArea);
+    : filterMembersByAreas(members, getAdminAssignedAreas(activeAdmin));
 
   const meetingRecords = activeMeeting
     ? attendance.filter((a) => a.meetingId === activeMeeting.id)
@@ -178,8 +185,9 @@ export default function AdminAttendancePage() {
                       <button
                         key={opt.value}
                         type="button"
+                        disabled={isReadOnlyAdmin}
                         onClick={() => {
-                          if (!activeMeeting) return;
+                          if (isReadOnlyAdmin || !activeMeeting) return;
                           updateAttendanceStatus(
                             activeMeeting.id,
                             row.memberId,
@@ -190,7 +198,10 @@ export default function AdminAttendancePage() {
                           );
                         }}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                          "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors",
+                          isReadOnlyAdmin
+                            ? "cursor-default opacity-80"
+                            : "cursor-pointer",
                           active
                             ? opt.activeClass
                             : "border-[#E5E7EB] bg-white text-[#687586] hover:text-[#101E32]"

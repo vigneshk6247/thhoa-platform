@@ -34,7 +34,12 @@ import {
   inferHostelCategory,
   LICENSE_LABELS,
 } from "@/lib/licenseHelpers";
-import { filterMembersByArea } from "@/lib/portalHelpers";
+import {
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  isAreaCoveredByAdmin,
+} from "@/lib/portalHelpers";
 import type {
   HostelCategory,
   HostelLicenseRecord,
@@ -77,6 +82,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   const {
     activeAdmin,
     members,
+    hostels,
     districts,
     areas,
     approveFirstTimeLicense,
@@ -85,13 +91,19 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
     rejectRenewalLicense,
   } = usePortal();
 
-  const assignedArea = activeAdmin?.assignedArea ?? "";
+  const assignedAreas = useMemo(
+    () => getAdminAssignedAreas(activeAdmin),
+    [activeAdmin]
+  );
+  const assignedArea =
+    formatAdminAssignedAreas(activeAdmin) || (activeAdmin?.assignedArea ?? "");
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
   const scopedMembers = useMemo(
     () =>
       mode === "AREA_ADMIN"
-        ? filterMembersByArea(members, assignedArea)
+        ? filterMembersByAreas(members, assignedAreas, hostels)
         : members,
-    [mode, members, assignedArea]
+    [mode, members, hostels, assignedAreas]
   );
 
   const [search, setSearch] = useState("");
@@ -592,12 +604,13 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                     const rem = getDaysRemaining(rec.expiryDate);
 
                     const canSuperApproveFirstTime =
-                      mode === "SUPER_ADMIN" && eff === "PENDING_APPROVAL";
+                      mode === "SUPER_ADMIN" &&
+                      !isReadOnlyAdmin &&
+                      eff === "PENDING_APPROVAL";
                     const canAreaApproveRenewal =
                       mode === "AREA_ADMIN" &&
                       eff === "PENDING_RENEWAL_APPROVAL" &&
-                      selectedMember.area.trim().toLowerCase() ===
-                        assignedArea.trim().toLowerCase();
+                      isAreaCoveredByAdmin(selectedMember.area, activeAdmin);
 
                     return (
                       <div

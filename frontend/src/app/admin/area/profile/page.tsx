@@ -1,20 +1,47 @@
 "use client";
 
 import { Mail, MapPin, Phone, Shield, UserCheck } from "lucide-react";
-import { filterMembersByArea } from "@/lib/portalHelpers";
+import {
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  isAreaCoveredByAdmin,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
+import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Badge } from "@/components/ui/badge";
 
 export default function AreaAdminProfilePage() {
-  const { activeAdmin, members, meetings } = usePortal();
+  const { activeAdmin, areaAdmins, members, hostels, meetings } = usePortal();
+
+  const matchingAssignment = activeAdmin
+    ? areaAdmins.find(
+        (e) =>
+          e.id === activeAdmin.id ||
+          e.email.trim().toLowerCase() === activeAdmin.email.trim().toLowerCase()
+      )
+    : undefined;
+
+  const linkedMember = activeAdmin
+    ? members.find(
+        (m) =>
+          (matchingAssignment?.memberId &&
+            m.id === matchingAssignment.memberId) ||
+          m.email.trim().toLowerCase() === activeAdmin.email.trim().toLowerCase()
+      ) ?? null
+    : null;
+
+  const assignedAreas = getAdminAssignedAreas(activeAdmin);
+  const assignedAreaLabel = formatAdminAssignedAreas(activeAdmin);
 
   const areaMemberCount = activeAdmin
-    ? filterMembersByArea(members, activeAdmin.assignedArea).length
+    ? filterMembersByAreas(members, assignedAreas, hostels).length
     : 0;
   const areaMeetingCount = activeAdmin
-    ? meetings.filter((m) => m.area === activeAdmin.assignedArea).length
+    ? meetings.filter((m) => isAreaCoveredByAdmin(m.area, activeAdmin)).length
     : 0;
 
   return (
@@ -54,8 +81,17 @@ export default function AreaAdminProfilePage() {
               </dt>
               <dd className="mt-1 font-bold text-[#101E32]">
                 {activeAdmin.assignedDistrict ?? "Tamil Nadu"} —{" "}
-                {activeAdmin.assignedArea}
+                {assignedAreaLabel || activeAdmin.assignedArea}
               </dd>
+              {assignedAreas.length > 1 && (
+                <dd className="mt-2 flex flex-wrap gap-1.5">
+                  {assignedAreas.map((areaName) => (
+                    <Badge key={areaName} variant="teal">
+                      {areaName}
+                    </Badge>
+                  ))}
+                </dd>
+              )}
             </div>
 
             <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
@@ -96,6 +132,24 @@ export default function AreaAdminProfilePage() {
             </p>
             <p>• Permitted: View area members (read-only), arrange/edit/cancel area meetings, view area notifications.</p>
             <p>• Restricted: Cannot view other areas&apos; members, approve/reject/suspend members, or access Super Admin configuration.</p>
+          </div>
+
+          {linkedMember && (
+            <MemberHostelsList
+              member={linkedMember}
+              areaHighlight={assignedAreas[0] ?? activeAdmin.assignedArea}
+            />
+          )}
+
+          <div className="border-t border-[#E5E7EB] pt-6">
+            <h3 className="mb-4 font-heading text-lg font-extrabold text-[#101E32]">
+              Your TNHOA Digital ID Card
+            </h3>
+            {linkedMember ? (
+              <DigitalIdCard member={linkedMember} />
+            ) : (
+              <DigitalIdCard admin={activeAdmin} />
+            )}
           </div>
         </div>
       )}

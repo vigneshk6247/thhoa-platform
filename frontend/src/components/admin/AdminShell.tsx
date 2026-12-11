@@ -8,8 +8,11 @@ import {
   ArrowUpRight,
   Award,
   Bell,
+  Building2,
   Calendar,
   CheckSquare,
+  Crown,
+  Eye,
   FileSpreadsheet,
   LayoutDashboard,
   Lock,
@@ -24,7 +27,9 @@ import {
 } from "lucide-react";
 import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import {
-  filterMembersByArea,
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
   getScopedAdminNotifications,
 } from "@/lib/portalHelpers";
 import { associationConfig } from "@/data/association";
@@ -39,7 +44,7 @@ import { cn } from "@/lib/utils";
 interface AdminShellProps {
   title: string;
   subtitle: string;
-  requiredRole?: AdminRole;
+  requiredRole?: AdminRole | AdminRole[];
   children: React.ReactNode;
 }
 
@@ -67,10 +72,12 @@ export function AdminShell({
   const scopedNotifs = getScopedAdminNotifications(notifications, activeAdmin);
   const unreadNotifCount = scopedNotifs.filter((n) => !n.read).length;
 
+  const assignedAreas = getAdminAssignedAreas(activeAdmin);
+  const assignedAreaLabel = formatAdminAssignedAreas(activeAdmin);
   const statewideLicenseStats = computeMemberLicenseStats(members);
   const areaLicenseStats = computeMemberLicenseStats(
-    activeAdmin?.assignedArea
-      ? filterMembersByArea(members, activeAdmin.assignedArea)
+    assignedAreas.length > 0
+      ? filterMembersByAreas(members, assignedAreas)
       : []
   );
 
@@ -113,15 +120,17 @@ export function AdminShell({
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
-      label: "Membership Certificates",
+      label: "Certificates & ID Cards",
       href: "/admin/certificates",
       icon: Award,
     },
+    { label: "Subscription", href: "/admin/subscription", icon: Crown },
   ];
 
   const areaAdminNav: NavEntry[] = [
     { label: "Dashboard", href: "/admin/area/dashboard", icon: LayoutDashboard },
     { label: "Area Members", href: "/admin/area/members", icon: Users },
+    { label: "My Hostels", href: "/admin/area/hostels", icon: Building2 },
     {
       label: "License Management",
       href: "/admin/area/licenses",
@@ -138,6 +147,7 @@ export function AdminShell({
       icon: Bell,
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
+    { label: "Subscription", href: "/admin/area/subscription", icon: Crown },
     { label: "Profile", href: "/admin/area/profile", icon: User },
   ];
 
@@ -175,11 +185,13 @@ export function AdminShell({
   }
 
   const isSuper = activeAdmin.role === "SUPER_ADMIN";
-  const navItems = isSuper ? superAdminNav : areaAdminNav;
+  const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
+  const isStatewide = isSuper || isReadOnlyAdmin;
+  const navItems = isStatewide ? superAdminNav : areaAdminNav;
 
-  // Build available demo roles for instant demo switching
+  // Build available demo roles for instant switching
   const demoRoleOptions: AdminUser[] = [
-    seedAdminUsers[0], // Super Admin
+    ...seedAdminUsers, // Super Admin (Treasurer) + Official Admins
     ...areaAdmins
       .filter((a) => a.active)
       .map((exec) => ({
@@ -190,8 +202,11 @@ export function AdminShell({
         photo: exec.photo,
         role: "AREA_ADMIN" as const,
         assignedDistrict: exec.assignedDistrict,
+        assignedDistricts: exec.assignedDistricts,
         assignedArea: exec.assignedArea,
-        title: `Area Executive Admin — ${exec.assignedArea}`,
+        assignedAreas: getAdminAssignedAreas(exec),
+        subscriptionTier: "ELITE_LIFETIME" as const,
+        title: `Area Executive Admin — ${formatAdminAssignedAreas(exec)}`,
       })),
   ];
 
@@ -199,17 +214,22 @@ export function AdminShell({
     const nextAdmin = demoRoleOptions.find((a) => a.id === adminId);
     if (!nextAdmin) return;
     switchDemoAdminRole(nextAdmin);
-    toast.success(`Switched demo view to ${nextAdmin.title}`);
-    if (nextAdmin.role === "SUPER_ADMIN") {
+    toast.success(`Switched view to ${nextAdmin.title}`);
+    if (nextAdmin.role === "SUPER_ADMIN" || nextAdmin.role === "ADMIN") {
       router.push("/admin/dashboard");
     } else {
       router.push("/admin/area/dashboard");
     }
   };
 
-  const roleMismatch =
-    (requiredRole === "SUPER_ADMIN" && !isSuper) ||
-    (requiredRole === "AREA_ADMIN" && isSuper);
+  const allowedRoles = requiredRole
+    ? Array.isArray(requiredRole)
+      ? requiredRole
+      : [requiredRole]
+    : null;
+  const roleMismatch = allowedRoles
+    ? !allowedRoles.includes(activeAdmin.role)
+    : false;
 
   return (
     <div className="min-h-screen bg-[#EEF1F5]">
@@ -233,7 +253,9 @@ export function AdminShell({
               <span className="block text-[11px] text-[#D6A94F]">
                 {isSuper
                   ? "Statewide Super Admin"
-                  : `Area Executive — ${activeAdmin.assignedArea}`}
+                  : isReadOnlyAdmin
+                    ? `${activeAdmin.designation || "Admin"} — Read-Only`
+                    : `Area Executive — ${assignedAreaLabel || activeAdmin.assignedArea}`}
               </span>
             </div>
           </div>
@@ -241,7 +263,9 @@ export function AdminShell({
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Admin Notification Bell */}
             <Link
-              href={isSuper ? "/admin/notifications" : "/admin/area/notifications"}
+              href={
+                isStatewide ? "/admin/notifications" : "/admin/area/notifications"
+              }
               aria-label="Admin notifications"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15"
             >
@@ -266,8 +290,10 @@ export function AdminShell({
               {demoRoleOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.role === "SUPER_ADMIN"
-                    ? "Super Admin (All TN)"
-                    : `Area Admin: ${opt.assignedArea}`}
+                    ? `Super Admin: ${opt.designation || opt.name}`
+                    : opt.role === "ADMIN"
+                      ? `Admin (${opt.designation || opt.name}) — Read-Only`
+                      : `Area Admin: ${opt.name} (${formatAdminAssignedAreas(opt)})`}
                 </option>
               ))}
             </select>
@@ -302,8 +328,20 @@ export function AdminShell({
                   <Shield className="h-3.5 w-3.5" />
                   TNHOA Administration (Demo)
                 </span>
-                <Badge variant={isSuper ? "goldSolid" : "teal"}>
-                  {isSuper ? "SUPER ADMIN" : "AREA EXECUTIVE ADMIN"}
+                <Badge
+                  variant={
+                    isSuper
+                      ? "goldSolid"
+                      : isReadOnlyAdmin
+                        ? "lightOutline"
+                        : "teal"
+                  }
+                >
+                  {isSuper
+                    ? "SUPER ADMIN"
+                    : isReadOnlyAdmin
+                      ? "ADMIN • READ-ONLY"
+                      : "AREA EXECUTIVE ADMIN"}
                 </Badge>
               </div>
               <h1 className="mt-2 font-heading text-2xl font-extrabold sm:text-3xl">
@@ -381,27 +419,42 @@ export function AdminShell({
                     Access Restricted for Current Role
                   </h2>
                   <p className="mt-2 text-sm text-[#687586]">
-                    {isSuper
-                      ? "This route is scoped to Area Executive Admins. Use the Super Admin dashboard or switch demo role above."
+                    {isStatewide
+                      ? "This route is scoped to Area Executive Admins. Use the statewide admin dashboard or switch role above."
                       : "Area Executive Admins only have access to their assigned area's dashboard, area members, meetings, notifications, and profile."}
                   </p>
                   <div className="mt-6">
                     <Button asChild variant="gold">
                       <Link
                         href={
-                          isSuper
+                          isStatewide
                             ? "/admin/dashboard"
                             : "/admin/area/dashboard"
                         }
                       >
-                        Return to {isSuper ? "Super Admin" : "Area Admin"}{" "}
-                        Dashboard
+                        Return to{" "}
+                        {isStatewide ? "Admin" : "Area Admin"} Dashboard
                       </Link>
                     </Button>
                   </div>
                 </div>
               ) : (
-                children
+                <>
+                  {isReadOnlyAdmin && (
+                    <div className="mb-5 flex items-start gap-3 rounded-2xl border border-[#147D78]/30 bg-white px-4 py-3 text-xs text-[#172B43] shadow-2xs">
+                      <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
+                      <div>
+                        <p className="font-bold text-[#101E32]">
+                          Admin Read-Only Access ({activeAdmin.designation || activeAdmin.title})
+                        </p>
+                        <p className="mt-0.5 text-[#687586]">
+                          You have full view access across all TNHOA association records, receive all system notifications, and can schedule meetings. Editing, approving, rejecting, suspending, or deleting records is reserved for the Super Admin (Treasurer).
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {children}
+                </>
               )}
             </div>
           </div>

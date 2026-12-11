@@ -10,6 +10,7 @@ import {
   Bell,
   Building2,
   Calendar,
+  Crown,
   FileText,
   LayoutDashboard,
   Lock,
@@ -25,7 +26,12 @@ import {
   getRequiredLicenseTypes,
   inferHostelCategory,
 } from "@/lib/licenseHelpers";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import {
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  getScopedMemberNotifications,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
@@ -53,8 +59,9 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
     ? areaAdmins.find(
         (e) =>
           e.active &&
-          e.email.trim().toLowerCase() ===
-            activeMember.email.trim().toLowerCase()
+          ((e.memberId && e.memberId === activeMember.id) ||
+            e.email.trim().toLowerCase() ===
+              activeMember.email.trim().toLowerCase())
       )
     : undefined;
 
@@ -67,38 +74,27 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
       phone: assignedAreaExec.phone,
       photo: assignedAreaExec.photo,
       role: "AREA_ADMIN",
+      memberIdNumber:
+        activeMember?.membershipNumber ?? activeMember?.applicationRef,
+      designation: "Area Admin",
       assignedDistrict: assignedAreaExec.assignedDistrict,
+      assignedDistricts: assignedAreaExec.assignedDistricts,
       assignedArea: assignedAreaExec.assignedArea,
-      title: `Area Executive Admin — ${assignedAreaExec.assignedArea}`,
+      assignedAreas: getAdminAssignedAreas(assignedAreaExec),
+      subscriptionTier: "ELITE_LIFETIME",
+      title: `Area Executive Admin — ${formatAdminAssignedAreas(assignedAreaExec)}`,
     });
-    toast.success(`Switched to Area Executive Panel (${assignedAreaExec.assignedArea}).`);
+    toast.success(
+      `Switched to Area Executive Panel (${formatAdminAssignedAreas(assignedAreaExec)}).`
+    );
     router.push("/admin/area/meetings");
   };
 
-  const memberNotifications = activeMember
-    ? notifications.filter((n) => {
-        if (
-          n.targetRole === "AREA_EXECUTIVE" ||
-          n.targetRole === "SUPER_ADMIN"
-        ) {
-          return false;
-        }
-        if (n.targetAudience === "ONLY_AREA_EXECUTIVES") {
-          return Boolean(
-            assignedAreaExec &&
-              (n.targetAdminId === assignedAreaExec.id ||
-                n.targetMemberId === activeMember.id ||
-                n.area === assignedAreaExec.assignedArea)
-          );
-        }
-        return (
-          n.targetMemberId === activeMember.id ||
-          (!n.targetMemberId &&
-            !n.targetAdminId &&
-            n.area === activeMember.area)
-        );
-      })
-    : [];
+  const memberNotifications = getScopedMemberNotifications(
+    notifications,
+    activeMember,
+    assignedAreaExec
+  );
   const unreadCount = memberNotifications.filter((n) => !n.read).length;
 
   const approved = activeMember ? isMemberApproved(activeMember) : false;
@@ -107,6 +103,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
     { label: "Overview", href: "/member/dashboard", icon: LayoutDashboard },
     { label: "My Profile", href: "/member/profile", icon: User },
     { label: "Membership Status", href: "/member/membership", icon: ShieldCheck },
+    { label: "Subscription", href: "/member/subscription", icon: Crown },
     {
       label: "My Hostels",
       href: "/member/hostels",

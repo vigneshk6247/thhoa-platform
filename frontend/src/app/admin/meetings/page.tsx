@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Calendar, CalendarPlus, Edit3, MapPin, Save, Users, X } from "lucide-react";
+import { Calendar, CalendarPlus, Edit3, Lock, MapPin, Save, Users, X } from "lucide-react";
 import { tnHostelAreas } from "@/data/portalMockData";
+import { isMeetingLockedFromEdits } from "@/lib/portalHelpers";
 import type {
   MeetingRecord,
   MeetingTargetAudience,
@@ -39,7 +40,8 @@ export default function AdminMeetingsPage() {
   );
 
   const isSuper = activeAdmin?.role === "SUPER_ADMIN";
-  const visibleMeetings = isSuper
+  const isStatewide = isSuper || activeAdmin?.role === "ADMIN";
+  const visibleMeetings = isStatewide
     ? meetings
     : meetings.filter(
         (m) =>
@@ -47,6 +49,7 @@ export default function AdminMeetingsPage() {
       );
 
   const openEdit = (m: MeetingRecord) => {
+    if (isMeetingLockedFromEdits(m)) return;
     setEditingMeeting(m);
     setTitle(m.title);
     setDate(m.date);
@@ -86,9 +89,9 @@ export default function AdminMeetingsPage() {
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="Meeting Schedules & Posters"
-      subtitle="Manage all meetings across Tamil Nadu and download official PNG/PDF posters."
+      subtitle="View and schedule meetings across Tamil Nadu or specific areas and download official PNG/PDF posters."
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6">
@@ -301,16 +304,31 @@ export default function AdminMeetingsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEdit(m)}
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      <span>Edit</span>
-                    </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isMeetingLockedFromEdits(m) ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
+                        <Lock className="h-3 w-3 text-[#D6A94F]" />
+                        <span>
+                          Locked (
+                          {m.createdByRole === "SUPER_ADMIN"
+                            ? "Super Admin"
+                            : "Admin"}
+                          )
+                        </span>
+                      </span>
+                    ) : (
+                      isSuper && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openEdit(m)}
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </Button>
+                      )
+                    )}
                     <Button
                       type="button"
                       variant={isPreview ? "default" : "teal"}

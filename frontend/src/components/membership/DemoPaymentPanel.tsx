@@ -14,7 +14,10 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { ANNUAL_DEMO_MEMBERSHIP_FEE } from "@/data/portalMockData";
+import {
+  ANNUAL_DEMO_MEMBERSHIP_FEE,
+  ELITE_DEMO_MEMBERSHIP_FEE,
+} from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +26,12 @@ export function DemoPaymentPanel() {
   const router = useRouter();
   const { activeApplication, processDemoPayment } = usePortal();
   const [processing, setProcessing] = useState<string | null>(null);
-  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  const isElite = activeApplication?.subscriptionTier === "ELITE_LIFETIME";
+  const payableAmount = isElite
+    ? ELITE_DEMO_MEMBERSHIP_FEE
+    : ANNUAL_DEMO_MEMBERSHIP_FEE;
 
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const handleAction = async (outcome: "SUCCESS" | "FAILED" | "CANCELLED") => {
     setPaymentMessage(null);
     setProcessing(outcome);
@@ -142,8 +149,10 @@ export function DemoPaymentPanel() {
                   Demo Payment Simulation
                 </p>
                 <h2 className="font-heading text-2xl font-extrabold">
-                  Annual Membership Fee: ₹
-                  {ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                  {isElite
+                    ? "Elite Lifetime Membership Fee"
+                    : "Annual Membership Fee (Year Plan)"}
+                  : ₹{payableAmount.toLocaleString("en-IN")}
                 </h2>
               </div>
             </div>
@@ -186,7 +195,10 @@ export function DemoPaymentPanel() {
               ) : (
                 <>
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>Simulate Successful Payment (₹3,000)</span>
+                  <span>
+                    Simulate Successful Payment (₹
+                    {payableAmount.toLocaleString("en-IN")})
+                  </span>
                 </>
               )}
             </Button>

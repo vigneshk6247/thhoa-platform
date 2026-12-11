@@ -16,7 +16,7 @@ import { CTASection } from "@/components/home/CTASection";
 export const metadata: Metadata = {
   title: "TNHOA | Tamil Nadu IT Hostel & PG Owners Welfare Association",
   description:
-    "A stronger voice for every Hostel & PG owner in Tamil Nadu. Legally registered welfare association representing 2,000+ members and 10,000+ hostels & PGs.",
+    "A stronger voice for every Hostel & PG owner in Tamil Nadu. Legally registered welfare association representing 1,600+ members and 10,000+ hostels & PGs.",
   alternates: {
     canonical: "/",
   },

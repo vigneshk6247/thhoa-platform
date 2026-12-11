@@ -1,12 +1,14 @@
 "use client";
 
+import { formatAdminAssignedAreas } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminLicenseWorkspace } from "@/components/licenses/AdminLicenseWorkspace";
 
 export default function AreaAdminLicensesPage() {
   const { activeAdmin } = usePortal();
-  const area = activeAdmin?.assignedArea ?? "";
+  const area =
+    formatAdminAssignedAreas(activeAdmin) || (activeAdmin?.assignedArea ?? "");
 
   return (
     <AdminShell

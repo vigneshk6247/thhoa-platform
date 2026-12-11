@@ -1,22 +1,32 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Award, Search, Shield } from "lucide-react";
 import {
   buildAreaCredentialRecords,
   isMemberApproved,
 } from "@/lib/portalHelpers";
+import { seedAdminUsers } from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
+import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
-export default function AdminCertificatesPage() {
-  const { members, hostels, areas } = usePortal();
+export default function AdminIdCardsPage() {
+  const { members, hostels, areas, activeAdmin } = usePortal();
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedOfficialId, setSelectedOfficialId] = useState<string>(
+    activeAdmin && seedAdminUsers.some((a) => a.id === activeAdmin.id)
+      ? activeAdmin.id
+      : seedAdminUsers[0].id
+  );
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+
+  const activeOfficial =
+    seedAdminUsers.find((a) => a.id === selectedOfficialId) ?? seedAdminUsers[0];
 
   const approvedMembers = useMemo(
     () => members.filter(isMemberApproved),
@@ -36,107 +46,190 @@ export default function AdminCertificatesPage() {
   }, [approvedMembers, search]);
 
   const activeMember =
-    filtered.find((m) => m.id === selectedId) ?? filtered[0] ?? null;
+    filtered.find((m) => m.id === selectedMemberId) ?? filtered[0] ?? null;
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
-      title="Membership Certificates & Digital ID Cards"
-      subtitle="Preview, download, and print area-wise certificates and QR-verified digital ID cards for approved members."
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
+      title="TNHOA Certificates & Digital ID Cards"
+      subtitle="Official ID Cards for Executive Office Bearers, plus Single-Area Membership Certificates and Common Digital ID Cards for Approved Members."
     >
-      <div className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
-          <div>
-            <p className="font-heading text-base font-extrabold text-[#101E32]">
-              Approved Members Eligible ({approvedMembers.length})
-            </p>
-            <p className="text-xs text-[#687586]">
-              Select a member below to inspect or download their area-wise
-              Certificates and ID Cards.
-            </p>
+      <div className="space-y-8">
+        {/* Official Administrator ID Cards */}
+        <div className="rounded-3xl border border-[#D6A94F]/35 bg-white p-6 shadow-2xs sm:p-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
+                <Shield className="h-3.5 w-3.5" />
+                <span>Executive Office Bearers</span>
+              </p>
+              <h2 className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
+                Super Admin &amp; Admin Digital ID Cards ({seedAdminUsers.length})
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Generated using the unified TNHOA portrait ID layout with each administrator&apos;s official designation and unique TNHOA ID.
+              </p>
+            </div>
+            <Badge variant="goldSolid">TNHOA-001 to TNHOA-007</Badge>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search approved members..."
-              className="pl-10"
-            />
-          </div>
-        </div>
 
-        {filtered.length === 0 ? (
-          <EmptyState
-            title="No approved members found"
-            description="Approve pending membership applications first to generate digital certificates and ID cards."
-          />
-        ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-2.5 lg:col-span-4">
-              {filtered.map((m) => {
-                const isSelected = activeMember?.id === m.id;
-                const memberHostels = hostels.filter(
-                  (h) => h.ownerId === m.id
-                );
-                const credCount = buildAreaCredentialRecords(
-                  m,
-                  memberHostels,
-                  areas
-                ).length;
-
+            <div className="space-y-2.5 lg:col-span-5">
+              {seedAdminUsers.map((admin) => {
+                const isSelected = activeOfficial.id === admin.id;
+                const isSuper = admin.role === "SUPER_ADMIN";
                 return (
                   <button
-                    key={m.id}
+                    key={admin.id}
                     type="button"
-                    onClick={() => setSelectedId(m.id)}
+                    onClick={() => setSelectedOfficialId(admin.id)}
                     className={`w-full rounded-2xl border p-4 text-left transition-all cursor-pointer ${
                       isSelected
                         ? "border-[#101E32] bg-[#101E32] text-white shadow-md"
-                        : "border-[#E5E7EB] bg-white text-[#101E32] hover:border-[#147D78]"
+                        : "border-[#E5E7EB] bg-[#F4F2ED]/40 text-[#101E32] hover:border-[#147D78]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-heading text-sm font-extrabold">
-                        {m.ownerName}
+                        {admin.name}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {credCount > 1 && (
-                          <Badge variant={isSelected ? "gold" : "muted"}>
-                            {credCount} Areas
-                          </Badge>
-                        )}
-                        <Badge variant={isSelected ? "goldSolid" : "teal"}>
-                          Approved
-                        </Badge>
-                      </div>
+                      <Badge
+                        variant={
+                          isSuper
+                            ? "goldSolid"
+                            : isSelected
+                              ? "teal"
+                              : "muted"
+                        }
+                      >
+                        {isSuper ? "SUPER ADMIN" : "ADMIN"}
+                      </Badge>
                     </div>
                     <p
-                      className={`mt-1 text-xs font-semibold ${
+                      className={`mt-1 text-xs font-bold ${
                         isSelected ? "text-[#D6A94F]" : "text-[#147D78]"
                       }`}
                     >
-                      {m.membershipNumber ?? m.applicationRef}
+                      {admin.designation || admin.title} •{" "}
+                      <span className="font-mono">{admin.memberIdNumber}</span>
                     </p>
                     <p
                       className={`mt-0.5 truncate text-xs ${
                         isSelected ? "text-slate-300" : "text-[#687586]"
                       }`}
                     >
-                      {m.hostelName} • {m.area}
+                      {admin.email} • {admin.phone}
                     </p>
                   </button>
                 );
               })}
             </div>
 
-            {activeMember && (
-              <div className="lg:col-span-8">
-                <AreaCredentialsSection member={activeMember} />
+            <div className="lg:col-span-7">
+              <div className="rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-5 sm:p-6">
+                <DigitalIdCard admin={activeOfficial} />
               </div>
-            )}
+            </div>
           </div>
-        )}
+        </div>
+
+        {/* Approved Members Common ID Cards */}
+        <div className="space-y-4">
+          <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
+                <Award className="h-3.5 w-3.5" />
+                <span>Approved Members</span>
+              </p>
+              <p className="mt-0.5 font-heading text-base font-extrabold text-[#101E32]">
+                Member Certificates &amp; Common ID Cards ({approvedMembers.length})
+              </p>
+              <p className="text-xs text-[#687586]">
+                Each member holds one Common ID Card and one Membership Certificate per registered area (no duplicate certificates when adding same-area branches).
+              </p>
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search approved members..."
+                className="pl-10"
+              />
+            </div>
+          </div>
+
+              {filtered.length === 0 ? (
+            <EmptyState
+              title="No approved members yet"
+              description="Approved hostel owner members will appear here with their Area Certificate and unified QR Digital ID Card."
+            />
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-2.5 lg:col-span-4">
+                {filtered.map((m) => {
+                  const isSelected = activeMember?.id === m.id;
+                  const memberHostels = hostels.filter(
+                    (h) => h.ownerId === m.id
+                  );
+                  const areaCertCount = buildAreaCredentialRecords(
+                    m,
+                    memberHostels,
+                    areas
+                  ).length;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSelectedMemberId(m.id)}
+                      className={`w-full rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? "border-[#101E32] bg-[#101E32] text-white shadow-md"
+                          : "border-[#E5E7EB] bg-white text-[#101E32] hover:border-[#147D78]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-heading text-sm font-extrabold">
+                          {m.ownerName}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {areaCertCount > 1 && (
+                            <Badge variant={isSelected ? "gold" : "muted"}>
+                              {areaCertCount} Areas
+                            </Badge>
+                          )}
+                          <Badge variant={isSelected ? "goldSolid" : "teal"}>
+                            Approved
+                          </Badge>
+                        </div>
+                      </div>
+                      <p
+                        className={`mt-1 font-mono text-xs font-semibold ${
+                          isSelected ? "text-[#D6A94F]" : "text-[#147D78]"
+                        }`}
+                      >
+                        {m.membershipNumber ?? m.applicationRef}
+                      </p>
+                      <p
+                        className={`mt-0.5 truncate text-xs ${
+                          isSelected ? "text-slate-300" : "text-[#687586]"
+                        }`}
+                      >
+                        {m.hostelName} • {m.area}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeMember && (
+                <div className="lg:col-span-8">
+                  <AreaCredentialsSection member={activeMember} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </AdminShell>
   );

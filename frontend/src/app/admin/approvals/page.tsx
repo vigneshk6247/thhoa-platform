@@ -39,6 +39,7 @@ import {
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
+import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -56,11 +57,14 @@ const APPROVAL_DOC_FIELDS: { kind: DocumentKind; label: string }[] = [
 
 export default function AdminApprovalsPage() {
   const {
+    activeAdmin,
     members,
     approveMemberApplication,
     rejectMemberApplication,
     getDocumentMetaWithMemoryPreview,
   } = usePortal();
+
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [search, setSearch] = useState("");
@@ -160,9 +164,9 @@ export default function AdminApprovalsPage() {
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="Membership Approvals"
-      subtitle="Review applications, approve memberships with auto-generated membership numbers, or reject with reasons."
+      subtitle="Inspect membership applications, verification documents, and approval statuses across Tamil Nadu."
     >
       <div className="space-y-6">
         {/* Live Summary Strip */}
@@ -330,7 +334,7 @@ export default function AdminApprovalsPage() {
                             <Eye className="h-3.5 w-3.5" />
                             <span>View</span>
                           </Button>
-                          {!approved && (
+                          {!isReadOnlyAdmin && !approved && (
                             <Button
                               type="button"
                               variant="teal"
@@ -341,7 +345,7 @@ export default function AdminApprovalsPage() {
                               <span>Approve</span>
                             </Button>
                           )}
-                          {member.membershipStatus === "PENDING" && (
+                          {!isReadOnlyAdmin && member.membershipStatus === "PENDING" && (
                             <Button
                               type="button"
                               variant="outline"
@@ -499,6 +503,9 @@ export default function AdminApprovalsPage() {
                     )}
                   </div>
                 </dl>
+
+                {/* All Registered Hostels & Branches */}
+                <MemberHostelsList member={selectedMember} />
 
                 {/* Submitted Documents Verification Section */}
                 {(() => {
@@ -747,7 +754,7 @@ export default function AdminApprovalsPage() {
                   </div>
                 )}
 
-                {!isMemberApproved(selectedMember) && (
+                {!isReadOnlyAdmin && !isMemberApproved(selectedMember) && (
                   <div className="flex flex-wrap justify-end gap-3 border-t border-[#E5E7EB] pt-5">
                     {selectedMember.membershipStatus === "PENDING" && (
                       <Button
@@ -799,7 +806,7 @@ export default function AdminApprovalsPage() {
         title="Approve Membership Application"
         description={
           approveTarget
-            ? `Approve ${approveTarget.ownerName} (${approveTarget.hostelName})? A unique TNHOA membership number will be generated and Digital Certificate + ID Card will become available immediately.`
+            ? `Approve ${approveTarget.ownerName} (${approveTarget.hostelName})? A unique TNHOA membership ID will be generated and their Area Certificate + Common Digital ID Card will become available immediately.`
             : ""
         }
         confirmLabel="Approve Membership"
@@ -808,7 +815,7 @@ export default function AdminApprovalsPage() {
           if (!approveTarget) return;
           approveMemberApplication(approveTarget.id);
           toast.success(
-            `Approved ${approveTarget.ownerName}. Certificate and Digital ID Card generated.`
+            `Approved ${approveTarget.ownerName}. Area Certificate and Common Digital ID Card generated.`
           );
           setApproveTarget(null);
         }}

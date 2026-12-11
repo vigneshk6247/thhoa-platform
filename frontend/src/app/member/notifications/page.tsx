@@ -12,6 +12,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getScopedMemberNotifications } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -37,29 +38,11 @@ export default function MemberNotificationsPage() {
       )
     : undefined;
 
-  // Strictly show only notifications for this member/area (and Area Executives Only alerts exclusively to assigned executives)
-  const memberNotifications = activeMember
-    ? notifications.filter((n) => {
-        if (
-          n.targetRole === "AREA_EXECUTIVE" ||
-          n.targetRole === "SUPER_ADMIN"
-        ) {
-          return false;
-        }
-        if (n.targetAudience === "ONLY_AREA_EXECUTIVES") {
-          return Boolean(
-            assignedAreaExec &&
-              (n.targetAdminId === assignedAreaExec.id ||
-                n.targetMemberId === activeMember.id ||
-                n.area === assignedAreaExec.assignedArea)
-          );
-        }
-        return (
-          n.targetMemberId === activeMember.id ||
-          (!n.targetMemberId && !n.targetAdminId && n.area === activeMember.area)
-        );
-      })
-    : [];
+  const memberNotifications = getScopedMemberNotifications(
+    notifications,
+    activeMember,
+    assignedAreaExec
+  );
 
   const unreadCount = memberNotifications.filter((n) => !n.read).length;
 

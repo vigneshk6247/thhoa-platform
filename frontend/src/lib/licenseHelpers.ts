@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { isAreaCoveredByAdmin } from "@/lib/portalHelpers";
 import type {
   AreaAdminAssignment,
   HostelCategory,
@@ -428,11 +429,8 @@ export function build30DayLicenseNotifications(
     const category = inferHostelCategory(member);
     const required = getRequiredLicenseTypes(category);
     const membershipId = member.membershipNumber ?? member.applicationRef;
-    const areaExec = areaAdmins.find(
-      (e) =>
-        e.active &&
-        e.assignedArea.trim().toLowerCase() ===
-          member.area.trim().toLowerCase()
+    const matchingAreaExecs = areaAdmins.filter(
+      (e) => e.active && isAreaCoveredByAdmin(member.area, e)
     );
 
     for (const type of required) {
@@ -450,8 +448,37 @@ export function build30DayLicenseNotifications(
           ? `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) expired ${Math.abs(remaining)} day(s) ago on ${lic.expiryDate}. District: ${member.district}, Area: ${member.area}.`
           : `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) will expire in ${remaining} day(s) on ${lic.expiryDate}. District: ${member.district}, Area: ${member.area}.`;
 
-      if (areaExec) {
-        const execNotifId = `notif-lic-${eff.toLowerCase()}-exec-${member.id}-${type}-${lic.expiryDate}`;
+      // 1. Personal Notification for Hostel Owner Member
+      const memberNotifId = `notif-lic-${eff.toLowerCase()}-mem-${member.id}-${type}-${lic.expiryDate}`;
+      if (!existingIds.has(memberNotifId)) {
+        existingIds.add(memberNotifId);
+        generated.push({
+          id: memberNotifId,
+          title:
+            eff === "EXPIRED"
+              ? `Action Required: ${licenseLabel} Expired`
+              : `License Expiring Soon: ${licenseLabel}`,
+          message:
+            eff === "EXPIRED"
+              ? `Your ${licenseLabel} for ${member.hostelName} expired ${Math.abs(remaining)} day(s) ago on ${lic.expiryDate}. Please upload a renewed license from Documents.`
+              : `Your ${licenseLabel} for ${member.hostelName} will expire in ${remaining} day(s) on ${lic.expiryDate}. Please prepare for renewal.`,
+          timestamp: eff === "EXPIRED" ? "Expired" : `${remaining}d remaining`,
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: member.area,
+          targetMemberId: member.id,
+          targetRole: "MEMBER",
+          category: "LICENCE_EXPIRY",
+          licenseType: type,
+          licenseExpiryDate: lic.expiryDate,
+          remainingDays: remaining,
+        });
+      }
+
+      // 2. Notification for All Active Area Executive Admins Covering This Area
+      for (const areaExec of matchingAreaExecs) {
+        const execNotifId = `notif-lic-${eff.toLowerCase()}-exec-${member.id}-${areaExec.id}-${type}-${lic.expiryDate}`;
         if (!existingIds.has(execNotifId)) {
           existingIds.add(execNotifId);
           generated.push({

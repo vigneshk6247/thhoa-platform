@@ -73,11 +73,13 @@ export default function AdminCreateMeetingPage() {
     .map((line) => line.trim())
     .filter(Boolean);
 
+  const isStatewide =
+    activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN";
+
   const onSubmit = (values: MeetingFormInput) => {
-    const resolvedAudience: MeetingTargetAudience =
-      activeAdmin?.role === "SUPER_ADMIN"
-        ? targetAudience
-        : "ALL_MEMBERS_AND_EXECUTIVES";
+    const resolvedAudience: MeetingTargetAudience = isStatewide
+      ? targetAudience
+      : "ALL_MEMBERS_AND_EXECUTIVES";
     const created = createMeeting(
       { ...values, targetAudience: resolvedAudience },
       template,
@@ -163,7 +165,7 @@ export default function AdminCreateMeetingPage() {
                   className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
                   {...register("area")}
                 >
-                  {activeAdmin?.role === "SUPER_ADMIN" && (
+                  {isStatewide && (
                     <option value="All Tamil Nadu">All Tamil Nadu</option>
                   )}
                   {tnHostelAreas.map((area) => (
@@ -216,7 +218,7 @@ export default function AdminCreateMeetingPage() {
               <Input {...register("additionalDetails")} />
             </div>
 
-            {activeAdmin?.role === "SUPER_ADMIN" && (
+            {isStatewide && (
               <div className="rounded-2xl border border-[#147D78]/30 bg-[#F4F2ED]/60 p-4 space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#101E32]">
                   Meeting Notification &amp; Schedule Audience *

@@ -110,17 +110,25 @@ export interface OwnerRegistrationDraft {
   hostelName: string;
   hostelCategory?: HostelCategory;
   bedCapacity: number;
+  subscriptionTier?: SubscriptionTier;
   district?: string;
   area: string;
   address: string;
   pinCode: string;
 }
 
+export type MemberAssociationRole = "MEMBER" | "AREA_ADMIN";
+export type SubscriptionTier = "ORDINARY_ANNUAL" | "ELITE_LIFETIME";
+
 export interface MemberAccount {
   id: string;
   applicationRef: string;
   membershipNumber?: string;
   paymentRef?: string;
+  role?: MemberAssociationRole;
+  customRoleLabel?: string;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionActivatedAt?: string;
   ownerName: string;
   ownerPhoto?: string;
   phone: string;
@@ -275,28 +283,36 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
 }
 
-export type AdminRole = "AREA_ADMIN" | "SUPER_ADMIN";
+export type AdminRole = "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
 
 export interface AdminUser {
   id: string;
+  memberIdNumber?: string;
+  designation?: string;
   name: string;
   email: string;
   phone?: string;
   photo?: string;
   role: AdminRole;
   assignedDistrict?: string;
+  assignedDistricts?: string[];
   assignedArea: string;
+  assignedAreas?: string[];
+  subscriptionTier?: SubscriptionTier;
   title: string;
 }
 
 export interface AreaAdminAssignment {
   id: string;
+  memberId?: string;
   name: string;
   email: string;
   phone: string;
   photo: string;
   assignedDistrict: string;
+  assignedDistricts?: string[];
   assignedArea: string;
+  assignedAreas?: string[];
   active: boolean;
 }
 
@@ -318,11 +334,12 @@ export interface MemberNotification {
   targetMemberId?: string;
   targetAdminId?: string;
   targetAudience?: MeetingTargetAudience;
-  targetRole?: "MEMBER" | "AREA_EXECUTIVE" | "SUPER_ADMIN";
+  targetRole?: "MEMBER" | "AREA_EXECUTIVE" | "ADMIN" | "SUPER_ADMIN";
   category?:
     | "MEETING"
     | "MEMBERSHIP"
     | "REGISTRATION"
+    | "HOSTEL"
     | "LICENCE_EXPIRY"
     | "LICENSE_RENEWAL"
     | "LICENSE_APPROVAL";

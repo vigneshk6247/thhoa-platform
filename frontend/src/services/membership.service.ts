@@ -46,6 +46,7 @@ export const membershipService = {
       hostelName: draft.hostelName,
       hostelCategory: draft.hostelCategory,
       bedCapacity: draft.bedCapacity,
+      subscriptionTier: draft.subscriptionTier ?? "ORDINARY_ANNUAL",
       district: inferDistrictFromArea(draft.area, draft.district),
       area: draft.area,
       address: draft.address,

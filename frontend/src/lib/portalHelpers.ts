@@ -1,25 +1,39 @@
+import { mockAdminAccounts } from "@/data/mockAreaExecutives";
 import type {
+  AdminRole,
   AreaAdminAssignment,
   AreaCredentialRecord,
   AreaRecord,
   HostelRecord,
   MeetingRecord,
   MemberAccount,
+  MemberAssociationRole,
   MemberNotification,
   MembershipStatus,
 } from "@/types/portal";
 
 /**
- * Generates the next sequential member ID starting from TN001.
+ * Generates the next sequential ID using TNHOA-001, TNHOA-002, ... format,
+ * ensuring zero collision with official administrator IDs and existing members.
  */
 export function generateNextMemberId(
   members: Pick<MemberAccount, "applicationRef" | "membershipNumber">[] = []
 ): string {
   let maxSerial = 0;
+  for (const admin of mockAdminAccounts) {
+    if (!admin.memberIdNumber) continue;
+    const m = /^(?:TNHOA-?|TN)(\d+)$/i.exec(admin.memberIdNumber.trim());
+    if (m) {
+      const parsed = Number.parseInt(m[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxSerial) {
+        maxSerial = parsed;
+      }
+    }
+  }
   for (const m of members) {
     for (const val of [m.applicationRef, m.membershipNumber]) {
       if (!val) continue;
-      const match = /^TN(\d+)$/i.exec(val.trim());
+      const match = /^(?:TNHOA-?|TN)(\d+)$/i.exec(val.trim());
       if (match) {
         const parsed = Number.parseInt(match[1], 10);
         if (Number.isFinite(parsed) && parsed > maxSerial) {
@@ -28,16 +42,16 @@ export function generateNextMemberId(
       }
     }
   }
-  return `TN${String(maxSerial + 1).padStart(3, "0")}`;
+  return `TNHOA-${String(maxSerial + 1).padStart(3, "0")}`;
 }
 
 /**
- * Generates a dummy TNHOA membership ID starting from TN001.
+ * Generates a fallback TNHOA membership ID starting from TNHOA-001.
  */
 export function generateDummyMembershipNumber(district: string): string {
   void district;
   const serial = Math.floor(1 + Math.random() * 999);
-  return `TN${String(serial).padStart(3, "0")}`;
+  return `TNHOA-${String(serial).padStart(3, "0")}`;
 }
 
 /**
@@ -49,18 +63,195 @@ export function computeOneYearValidityDate(fromDate = new Date()): string {
   return nextYear.toISOString().slice(0, 10);
 }
 
+export function normalizeAreaKey(areaName: string): string {
+  return areaName
+    .trim()
+    .toLowerCase()
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ");
+}
+
 /**
- * Filters members strictly by assigned area string.
+ * Returns the deduplicated list of assigned areas for an AdminUser or AreaAdminAssignment.
+ */
+export function getAdminAssignedAreas(
+  target?: { assignedArea?: string; assignedAreas?: string[] } | null
+): string[] {
+  if (!target) return [];
+  const rawList = [
+    ...(target.assignedAreas ?? []),
+    ...(target.assignedArea ? [target.assignedArea] : []),
+  ];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const area of rawList) {
+    const trimmed = area.trim();
+    if (!trimmed) continue;
+    const key = normalizeAreaKey(trimmed);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+/**
+ * Formats an admin's assigned areas cleanly as a readable label.
+ */
+export function formatAdminAssignedAreas(
+  target?: { assignedArea?: string; assignedAreas?: string[] } | null
+): string {
+  const list = getAdminAssignedAreas(target);
+  return list.length > 0 ? list.join(", ") : "Unassigned";
+}
+
+/**
+ * Returns true if the given area matches any area assigned to the Area Admin (or All Tamil Nadu).
+ */
+export function isAreaCoveredByAdmin(
+  targetArea: string,
+  admin?: { assignedArea?: string; assignedAreas?: string[] } | null
+): boolean {
+  if (!targetArea) return false;
+  if (targetArea === "All Tamil Nadu") return true;
+  const targetKey = normalizeAreaKey(targetArea);
+  return getAdminAssignedAreas(admin).some(
+    (a) => normalizeAreaKey(a) === targetKey
+  );
+}
+
+/**
+ * Filters members belonging (via primary area or branch hostels) to ANY of the given areas.
+ */
+export function filterMembersByAreas(
+  members: MemberAccount[],
+  areasList: string[],
+  hostels?: HostelRecord[]
+): MemberAccount[] {
+  if (areasList.length === 0) return [];
+  if (areasList.includes("All Tamil Nadu")) return members;
+  const keySet = new Set(areasList.map(normalizeAreaKey));
+  return members.filter((m) => {
+    if (keySet.has(normalizeAreaKey(m.area))) return true;
+    if (!hostels?.length) return false;
+    return hostels.some(
+      (h) => h.ownerId === m.id && keySet.has(normalizeAreaKey(h.area))
+    );
+  });
+}
+
+/**
+ * Resolves the linked MemberAccount for a signed-in Admin / Area Executive Admin.
+ */
+export function resolveLinkedMemberForAdmin(
+  admin: Pick<import("@/types/portal").AdminUser, "id" | "email"> | null,
+  areaAdmins: AreaAdminAssignment[],
+  members: MemberAccount[]
+): MemberAccount | null {
+  if (!admin) return null;
+  const normEmail = admin.email.trim().toLowerCase();
+  const assignment = areaAdmins.find(
+    (e) =>
+      e.id === admin.id ||
+      e.email.trim().toLowerCase() === normEmail
+  );
+  return (
+    members.find(
+      (m) =>
+        (assignment?.memberId && m.id === assignment.memberId) ||
+        m.email.trim().toLowerCase() === normEmail
+    ) ?? null
+  );
+}
+
+/**
+ * Returns true if the user is eligible for the TNHOA Elite Lifetime Subscription
+ * (Super Admin, Admins, active Area Executive Admins, or promoted members).
+ */
+export function isLifetimeSubscriptionEligible(params: {
+  adminRole?: AdminRole | null;
+  member?: Pick<MemberAccount, "id" | "email" | "role"> | null;
+  areaAdmins?: AreaAdminAssignment[];
+}): boolean {
+  if (
+    params.adminRole === "SUPER_ADMIN" ||
+    params.adminRole === "ADMIN" ||
+    params.adminRole === "AREA_ADMIN"
+  ) {
+    return true;
+  }
+  if (params.member) {
+    return (
+      resolveMemberAssociationRole(params.member, params.areaAdmins ?? []) ===
+      "AREA_ADMIN"
+    );
+  }
+  return false;
+}
+
+/**
+ * Filters members strictly by assigned area string (and optional branch hostels).
  */
 export function filterMembersByArea(
   members: MemberAccount[],
-  area: string
+  area: string,
+  hostels?: HostelRecord[]
 ): MemberAccount[] {
   if (!area || area === "All Tamil Nadu") return members;
-  const normalized = area.trim().toLowerCase();
-  return members.filter(
-    (m) => m.area.trim().toLowerCase() === normalized
+  const normalized = normalizeAreaKey(area);
+  return members.filter((m) => {
+    if (normalizeAreaKey(m.area) === normalized) return true;
+    if (!hostels?.length) return false;
+    return hostels.some(
+      (h) => h.ownerId === m.id && normalizeAreaKey(h.area) === normalized
+    );
+  });
+}
+
+/**
+ * Returns ALL hostels owned by a member (primary registration + all added branches),
+ * ensuring primary registration hostel details are never omitted.
+ */
+export function getMemberAllHostels(
+  member: MemberAccount,
+  hostels: HostelRecord[]
+): HostelRecord[] {
+  const owned = hostels.filter((h) => h.ownerId === member.id);
+  const norm = (s: string) => s.trim().toLowerCase();
+  const hasPrimary = owned.some(
+    (h) =>
+      h.isPrimaryBranch ||
+      h.id === `hst-${member.id}` ||
+      (norm(h.name) === norm(member.hostelName) &&
+        normalizeAreaKey(h.area) === normalizeAreaKey(member.area))
   );
+  if (hasPrimary) {
+    return [...owned].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  const baseDate = member.approvedAt ?? member.submittedAt ?? member.registrationDate;
+  const primaryRecord: HostelRecord = {
+    id: `primary-${member.id}`,
+    ownerId: member.id,
+    name: member.hostelName,
+    bedCapacity: member.bedCapacity,
+    district: member.district,
+    area: member.area,
+    address: member.address,
+    pinCode: member.pinCode,
+    contactNumber: member.phone,
+    additionalInfo: "Primary Registered Hostel",
+    registrationStatus: isMemberApproved(member)
+      ? "APPROVED"
+      : "PENDING_VERIFICATION",
+    registeredDate: member.registrationDate,
+    isPrimaryBranch: true,
+    createdAt: baseDate,
+    updatedAt: baseDate,
+  };
+  return [
+    primaryRecord,
+    ...[...owned].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+  ];
 }
 
 /**
@@ -74,7 +265,50 @@ export function isMemberApproved(member: Pick<MemberAccount, "membershipStatus">
 }
 
 /**
- * Generates a mock verification payload / URL for QR codes.
+ * Resolves a member's current association role ("MEMBER" | "AREA_ADMIN")
+ * from live Area Executive assignments so promotions/demotions reflect immediately
+ * across the unified Member ID card without re-issuing a card.
+ */
+export function resolveMemberAssociationRole(
+  member: Pick<MemberAccount, "id" | "email" | "role">,
+  areaAdmins: AreaAdminAssignment[] = []
+): MemberAssociationRole {
+  const normalizedEmail = member.email.trim().toLowerCase();
+  const activeAssignment = areaAdmins.find(
+    (exec) =>
+      exec.active &&
+      ((exec.memberId && exec.memberId === member.id) ||
+        exec.email.trim().toLowerCase() === normalizedEmail)
+  );
+  if (activeAssignment) return "AREA_ADMIN";
+  if (areaAdmins.length === 0 && member.role === "AREA_ADMIN") {
+    return "AREA_ADMIN";
+  }
+  return "MEMBER";
+}
+
+export function formatMemberAssociationRole(
+  role: MemberAssociationRole,
+  customRoleLabel?: string
+): string {
+  if (customRoleLabel?.trim()) return customRoleLabel.trim();
+  return role === "AREA_ADMIN" ? "Area Admin" : "Member";
+}
+
+/**
+ * Generates common verification QR payload for a member's or admin's unified ID card.
+ */
+export function generateCommonIdCardQrData(
+  member: MemberAccount,
+  role: MemberAssociationRole
+): string {
+  const memNo = member.membershipNumber ?? member.applicationRef;
+  const roleLabel = formatMemberAssociationRole(role, member.customRoleLabel);
+  return `https://tnhoa.in/verify?id=${encodeURIComponent(memNo)}&name=${encodeURIComponent(member.ownerName)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(member.phone)}&status=${encodeURIComponent(member.membershipStatus)}`;
+}
+
+/**
+ * Generates a mock verification payload / URL for QR codes (area certificates).
  */
 export function generateMockQrData(
   member: MemberAccount,
@@ -133,11 +367,6 @@ export function buildAreaCertificateNumber(
   return `${baseMembershipNo}-${code}-${suffix}`;
 }
 
-/**
- * Builds distinct area-wise Certificates & ID Cards for an approved member.
- * Always keeps the primary registered area first and appends newly registered areas
- * chronologically so existing certificates are never overwritten or lost.
- */
 export function buildAreaCredentialRecords(
   member: MemberAccount,
   memberHostels: HostelRecord[],
@@ -157,10 +386,10 @@ export function buildAreaCredentialRecords(
   );
 
   const areaBuckets = new Map<string, HostelRecord[]>();
-  const primaryKey = member.area.trim().toLowerCase();
+  const primaryKey = normalizeAreaKey(member.area);
 
   for (const h of sortedBranches) {
-    const key = h.area.trim().toLowerCase();
+    const key = normalizeAreaKey(h.area);
     const list = areaBuckets.get(key) ?? [];
     list.push(h);
     areaBuckets.set(key, list);
@@ -230,18 +459,28 @@ export function buildAreaCredentialRecords(
 }
 
 /**
- * Creates targeted mock notifications for a meeting lifecycle event.
- * Supports Area Executives-only vs All Members (including Area Executives).
+ * Creates deduplicated notifications for a meeting lifecycle event.
+ * - Sends at most ONE notification per recipient (no cross-role duplicates).
+ * - Sends ONE confirmation notification specifically to the meeting creator.
+ * - Ensures Admin roles (President, Secretary, Vice President, Joint Secretary, Super Admin)
+ *   and respective Area Admins receive exactly 1 notification each when in scope.
  */
 export function createMeetingNotificationsForArea(
   meeting: MeetingRecord,
   action: "CREATED" | "UPDATED" | "CANCELLED",
   approvedAreaMembers: MemberAccount[],
   areaExecutives: AreaAdminAssignment[] = [],
-  allMembers: MemberAccount[] = []
+  allMembers: MemberAccount[] = [],
+  officialAdmins: Pick<
+    import("@/types/portal").AdminUser,
+    "id" | "name" | "role" | "designation"
+  >[] = mockAdminAccounts,
+  creator?: { id?: string; role: AdminRole | "HOSTEL_OWNER"; name: string }
 ): MemberNotification[] {
+  void allMembers;
   const targetAudience = meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES";
   const today = new Date().toISOString().slice(0, 10);
+  const stamp = action === "CREATED" ? "created" : `${action.toLowerCase()}-${Date.now()}`;
   const titlePrefix =
     action === "CREATED"
       ? "New Meeting Scheduled"
@@ -251,122 +490,107 @@ export function createMeetingNotificationsForArea(
 
   const message =
     action === "CREATED"
-      ? `${meeting.title} scheduled on ${meeting.date} (${meeting.time}) at ${meeting.venue}.`
+      ? `${meeting.title} scheduled on ${meeting.date} (${meeting.time}) at ${meeting.venue} (${meeting.area}).`
       : action === "UPDATED"
-        ? `Updated details for "${meeting.title}" on ${meeting.date} (${meeting.time}) at ${meeting.venue}.`
+        ? `Updated details for "${meeting.title}" on ${meeting.date} (${meeting.time}) at ${meeting.venue} (${meeting.area}).`
         : `"${meeting.title}" scheduled for ${meeting.date} in ${meeting.area} has been cancelled.`;
 
   const isAreaWide = !meeting.area || meeting.area === "All Tamil Nadu";
   const targetExecutives = areaExecutives.filter(
-    (exec) =>
-      exec.active &&
-      (isAreaWide ||
-        exec.assignedArea.trim().toLowerCase() ===
-          meeting.area.trim().toLowerCase())
+    (exec) => exec.active && (isAreaWide || isAreaCoveredByAdmin(meeting.area, exec))
   );
 
   const notifications: MemberNotification[] = [];
   const notifiedMemberIds = new Set<string>();
+  const notifiedAdminIds = new Set<string>();
 
-  if (targetAudience === "ONLY_AREA_EXECUTIVES") {
-    for (const exec of targetExecutives) {
-      const matchedMember = allMembers.find(
-        (m) => m.email.trim().toLowerCase() === exec.email.trim().toLowerCase()
-      );
-      if (matchedMember) {
-        notifiedMemberIds.add(matchedMember.id);
-      }
-      notifications.push({
-        id: `notif-${meeting.id}-exec-${exec.id}-${Date.now()}`,
-        title: `[Area Executives Only] ${titlePrefix}: ${meeting.title}`,
-        message,
-        timestamp: "Just now",
-        notificationDate: today,
-        read: false,
-        type: action === "CANCELLED" ? "warning" : "info",
-        area: exec.assignedArea,
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        meetingDescription: meeting.description,
-        meetingDate: meeting.date,
-        meetingTime: meeting.time,
-        meetingVenue: `${meeting.venue}, ${meeting.address}`,
-        targetAdminId: exec.id,
-        targetMemberId: matchedMember?.id,
-        targetAudience,
-      });
-    }
+  const baseMeetingFields = {
+    timestamp: "Just now",
+    notificationDate: today,
+    read: false,
+    type: (action === "CANCELLED" ? "warning" : "info") as "info" | "warning",
+    meetingId: meeting.id,
+    meetingTitle: meeting.title,
+    meetingDescription: meeting.description,
+    meetingDate: meeting.date,
+    meetingTime: meeting.time,
+    meetingVenue: `${meeting.venue}, ${meeting.address}`,
+    targetAudience,
+    category: "MEETING" as const,
+  };
 
-    if (notifications.length === 0) {
-      notifications.push({
-        id: `notif-${meeting.id}-exec-fallback-${Date.now()}`,
-        title: `[Area Executives Only] ${titlePrefix}: ${meeting.title}`,
-        message,
-        timestamp: "Just now",
-        notificationDate: today,
-        read: false,
-        type: action === "CANCELLED" ? "warning" : "info",
-        area: meeting.area,
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        meetingDescription: meeting.description,
-        meetingDate: meeting.date,
-        meetingTime: meeting.time,
-        meetingVenue: `${meeting.venue}, ${meeting.address}`,
-        targetAudience,
-      });
-    }
-
-    return notifications;
-  }
-
-  for (const member of approvedAreaMembers) {
-    notifiedMemberIds.add(member.id);
+  // 1. Creator confirmation notification (exactly 1 notification for the scheduler)
+  if (action === "CREATED" && creator?.id) {
+    notifiedAdminIds.add(creator.id);
+    const creatorTargetRole =
+      creator.role === "AREA_ADMIN"
+        ? ("AREA_EXECUTIVE" as const)
+        : creator.role === "SUPER_ADMIN"
+          ? ("SUPER_ADMIN" as const)
+          : ("ADMIN" as const);
     notifications.push({
-      id: `notif-${meeting.id}-${member.id}-${Date.now()}`,
-      title: `${titlePrefix}: ${meeting.title}`,
-      message,
-      timestamp: "Just now",
-      notificationDate: today,
-      read: false,
-      type: action === "CANCELLED" ? "warning" : "info",
+      ...baseMeetingFields,
+      id: `notif-${meeting.id}-${stamp}-creator-${creator.id}`,
+      title: `Meeting Scheduled (Confirmation): ${meeting.title}`,
+      message: `Your meeting "${meeting.title}" (${meeting.area}) is scheduled on ${meeting.date} (${meeting.time}) at ${meeting.venue}. Notifications dispatched to intended recipients.`,
+      type: "info",
       area: meeting.area,
-      meetingId: meeting.id,
-      meetingTitle: meeting.title,
-      meetingDescription: meeting.description,
-      meetingDate: meeting.date,
-      meetingTime: meeting.time,
-      meetingVenue: `${meeting.venue}, ${meeting.address}`,
-      targetMemberId: member.id,
-      targetAudience,
+      targetAdminId: creator.id,
+      targetRole: creatorTargetRole,
     });
   }
 
-  for (const exec of targetExecutives) {
-    const matchedMember = allMembers.find(
-      (m) => m.email.trim().toLowerCase() === exec.email.trim().toLowerCase()
-    );
-    if (matchedMember && notifiedMemberIds.has(matchedMember.id)) {
-      continue;
-    }
+  // 2. Official Statewide Admins (President, Secretary, Treasurer, VPs, Joint Secretaries)
+  for (const official of officialAdmins) {
+    if (notifiedAdminIds.has(official.id)) continue;
+    notifiedAdminIds.add(official.id);
     notifications.push({
-      id: `notif-${meeting.id}-exec-${exec.id}-${Date.now()}`,
-      title: `${titlePrefix}: ${meeting.title}`,
+      ...baseMeetingFields,
+      id: `notif-${meeting.id}-${stamp}-admin-${official.id}`,
+      title:
+        targetAudience === "ONLY_AREA_EXECUTIVES"
+          ? `[Area Executives Only] ${titlePrefix}: ${meeting.title}`
+          : `${titlePrefix}: ${meeting.title} (${meeting.area})`,
       message,
-      timestamp: "Just now",
-      notificationDate: today,
-      read: false,
-      type: action === "CANCELLED" ? "warning" : "info",
-      area: exec.assignedArea,
-      meetingId: meeting.id,
-      meetingTitle: meeting.title,
-      meetingDescription: meeting.description,
-      meetingDate: meeting.date,
-      meetingTime: meeting.time,
-      meetingVenue: `${meeting.venue}, ${meeting.address}`,
-      targetAdminId: exec.id,
-      targetAudience,
+      area: meeting.area,
+      targetAdminId: official.id,
+      targetRole: official.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ADMIN",
     });
+  }
+
+  // 3. Matching Area Executive Admins (each gets exactly 1 notification; skipped if creator already confirmed)
+  for (const exec of targetExecutives) {
+    if (notifiedAdminIds.has(exec.id)) continue;
+    notifiedAdminIds.add(exec.id);
+    notifications.push({
+      ...baseMeetingFields,
+      id: `notif-${meeting.id}-${stamp}-exec-${exec.id}`,
+      title:
+        targetAudience === "ONLY_AREA_EXECUTIVES"
+          ? `[Area Executives Only] ${titlePrefix}: ${meeting.title}`
+          : `${titlePrefix}: ${meeting.title}`,
+      message,
+      area: exec.assignedArea,
+      targetAdminId: exec.id,
+      targetRole: "AREA_EXECUTIVE",
+    });
+  }
+
+  // 4. Approved Members (1 notification per member; skipped when meeting is Area Executives only)
+  if (targetAudience !== "ONLY_AREA_EXECUTIVES") {
+    for (const member of approvedAreaMembers) {
+      if (notifiedMemberIds.has(member.id)) continue;
+      notifiedMemberIds.add(member.id);
+      notifications.push({
+        ...baseMeetingFields,
+        id: `notif-${meeting.id}-${stamp}-mem-${member.id}`,
+        title: `${titlePrefix}: ${meeting.title}`,
+        message,
+        area: meeting.area,
+        targetMemberId: member.id,
+        targetRole: "MEMBER",
+      });
+    }
   }
 
   return notifications;
@@ -467,14 +691,11 @@ export function buildLicenceExpiryNotifications(
       });
     }
 
-    const areaExec = areaAdmins.find(
-      (e) =>
-        e.active &&
-        e.assignedArea.trim().toLowerCase() ===
-          member.area.trim().toLowerCase()
+    const matchingExecs = areaAdmins.filter(
+      (e) => e.active && isAreaCoveredByAdmin(member.area, e)
     );
-    if (areaExec) {
-      const execNotifId = `notif-licence-exp-exec-${member.id}-${expDate}`;
+    for (const areaExec of matchingExecs) {
+      const execNotifId = `notif-licence-exp-exec-${member.id}-${areaExec.id}-${expDate}`;
       if (!existingIds.has(execNotifId)) {
         existingIds.add(execNotifId);
         generated.push({
@@ -566,12 +787,10 @@ export function createRegistrationNotifications(
     });
   }
 
-  const areaExec = areaAdmins.find(
-    (e) =>
-      e.active &&
-      e.assignedArea.trim().toLowerCase() === member.area.trim().toLowerCase()
+  const matchingExecs = areaAdmins.filter(
+    (e) => e.active && isAreaCoveredByAdmin(member.area, e)
   );
-  if (areaExec) {
+  for (const areaExec of matchingExecs) {
     const execId = `notif-reg-exec-${member.id}-${areaExec.id}`;
     if (!existingIds.has(execId)) {
       created.push({
@@ -589,33 +808,172 @@ export function createRegistrationNotifications(
 }
 
 /**
- * Strictly filters notifications visible to Super Admin vs a specific Area Executive Admin.
+ * Strictly filters notifications visible to Super Admin, Statewide Admins
+ * (President, Secretary, VPs, JSs), and Area Executive Admins without duplicates
+ * or cross-role leakage.
  */
 export function getScopedAdminNotifications(
   notifications: MemberNotification[],
-  admin: { id: string; role: "SUPER_ADMIN" | "AREA_ADMIN"; assignedArea: string } | null
+  admin: {
+    id: string;
+    role: AdminRole;
+    assignedArea: string;
+    assignedAreas?: string[];
+  } | null
 ): MemberNotification[] {
   if (!admin) return [];
-  if (admin.role === "SUPER_ADMIN") {
-    return notifications.filter(
-      (n) => n.targetRole !== "MEMBER" && n.targetRole !== "AREA_EXECUTIVE"
-    );
-  }
-  const normalizedArea = admin.assignedArea.trim().toLowerCase();
+  const seenIds = new Set<string>();
+
   return notifications.filter((n) => {
-    if (n.targetRole === "MEMBER" || n.targetRole === "SUPER_ADMIN") {
+    if (seenIds.has(n.id)) return false;
+
+    // Never show member-scoped notifications inside admin notification inboxes
+    if (n.targetRole === "MEMBER") return false;
+    if (n.targetMemberId && !n.targetAdminId) return false;
+
+    // If explicitly targeted at a specific admin account, ONLY that admin sees it
+    if (n.targetAdminId) {
+      const match = n.targetAdminId === admin.id;
+      if (match) seenIds.add(n.id);
+      return match;
+    }
+
+    // Shared statewide notifications (registrations, expiry alerts, hostel updates)
+    if (admin.role === "SUPER_ADMIN" || admin.role === "ADMIN") {
+      const match = n.targetRole === "SUPER_ADMIN" || n.targetRole === "ADMIN";
+      if (match) seenIds.add(n.id);
+      return match;
+    }
+
+    // Area Executive Admin shared broadcasts for any of their assigned areas
+    if (n.targetRole === "SUPER_ADMIN" || n.targetRole === "ADMIN") {
       return false;
     }
-    if (n.category === "REGISTRATION") {
-      return (
-        n.targetAdminId === admin.id ||
-        (n.area ?? "").trim().toLowerCase() === normalizedArea
-      );
+
+    const nArea = (n.area ?? "").trim();
+    const areaMatches =
+      isAreaCoveredByAdmin(nArea, admin) &&
+      (nArea !== "All Tamil Nadu" || n.category !== "REGISTRATION");
+
+    if (areaMatches) {
+      seenIds.add(n.id);
     }
-    return (
-      (n.area ?? "").trim().toLowerCase() === normalizedArea ||
-      n.targetAdminId === admin.id ||
-      n.area === "All Tamil Nadu"
-    );
+    return areaMatches;
   });
+}
+
+/**
+ * Strictly filters personal notifications visible to a hostel owner member
+ * without leaking admin-only or cross-member notifications.
+ */
+export function getScopedMemberNotifications(
+  notifications: MemberNotification[],
+  member: Pick<MemberAccount, "id" | "area"> | null,
+  assignedAreaExec?: Pick<AreaAdminAssignment, "id" | "assignedArea">
+): MemberNotification[] {
+  if (!member) return [];
+  const seenIds = new Set<string>();
+  const memberAreaKey = normalizeAreaKey(member.area ?? "");
+
+  return notifications.filter((n) => {
+    if (seenIds.has(n.id)) return false;
+
+    if (
+      n.targetRole === "AREA_EXECUTIVE" ||
+      n.targetRole === "SUPER_ADMIN" ||
+      n.targetRole === "ADMIN"
+    ) {
+      return false;
+    }
+    if (n.targetAdminId && !n.targetMemberId) {
+      return false;
+    }
+
+    if (n.targetAudience === "ONLY_AREA_EXECUTIVES") {
+      const allowed = Boolean(
+        assignedAreaExec &&
+          (n.targetMemberId === member.id ||
+            normalizeAreaKey(n.area ?? "") ===
+              normalizeAreaKey(assignedAreaExec.assignedArea))
+      );
+      if (allowed) seenIds.add(n.id);
+      return allowed;
+    }
+
+    const match =
+      n.targetMemberId === member.id ||
+      (!n.targetMemberId &&
+        !n.targetAdminId &&
+        (normalizeAreaKey(n.area ?? "") === memberAreaKey ||
+          n.area === "All Tamil Nadu"));
+
+    if (match) seenIds.add(n.id);
+    return match;
+  });
+}
+
+/**
+ * Meetings scheduled by Super Admin or Admins (President, Secretary, VP, Joint Secretary)
+ * are locked against editing, updating, cancelling, or deleting by anyone.
+ */
+export function isMeetingLockedFromEdits(
+  meeting: Pick<MeetingRecord, "createdByRole">
+): boolean {
+  return (
+    meeting.createdByRole === "SUPER_ADMIN" ||
+    meeting.createdByRole === "ADMIN"
+  );
+}
+
+/**
+ * Generates non-duplicating Area Assignment Update notifications for ALL
+ * official Admins (President, Secretary, Vice Presidents, Joint Secretaries)
+ * and Super Admin when Super Admin updates an area executive assignment.
+ */
+export function createAreaAssignmentAdminNotifications(params: {
+  eventId: string;
+  title: string;
+  message: string;
+  area: string;
+  district?: string;
+  type?: "info" | "success" | "warning";
+  memberId?: string;
+  memberName?: string;
+  membershipId?: string;
+  officialAdmins?: Pick<
+    import("@/types/portal").AdminUser,
+    "id" | "role"
+  >[];
+}): MemberNotification[] {
+  const {
+    eventId,
+    title,
+    message,
+    area,
+    district,
+    type = "info",
+    memberId,
+    memberName,
+    membershipId,
+    officialAdmins = mockAdminAccounts,
+  } = params;
+  const today = new Date().toISOString().slice(0, 10);
+
+  return officialAdmins.map((official) => ({
+    id: `notif-area-assign-${eventId}-admin-${official.id}`,
+    title,
+    message,
+    timestamp: "Just now",
+    notificationDate: today,
+    read: false,
+    type,
+    area,
+    district,
+    targetAdminId: official.id,
+    targetRole: official.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ADMIN",
+    category: "MEMBERSHIP",
+    memberId,
+    memberName,
+    membershipId,
+  }));
 }

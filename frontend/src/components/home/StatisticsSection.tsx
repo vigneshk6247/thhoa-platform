@@ -26,7 +26,7 @@ const BOTTOM_STRIP_ITEMS = [
   `ESTABLISHED ${associationConfig.establishedYear}`,
   associationConfig.registrationAct.toUpperCase(),
   `REG. NO: ${associationConfig.registrationNumber}`,
-  "2,000+ MEMBERS ACROSS TAMIL NADU",
+  "1,600+ MEMBERS ACROSS TAMIL NADU",
   "10,000+ HOSTELS & PGs",
 ];
 
@@ -40,7 +40,7 @@ const QUICK_HUB_CHIPS = [
 ];
 
 const HUB_POINT_LOOKUP = new Map<string, [number, number]>(
-  tnMapData.hubs.map((h) => [h.id, [h.point[0], h.point[1]]])
+  tnMapData.hubs.map((h) => [h.id, [h.point[0], h.point[1]]]),
 );
 
 interface OrbitConfig {
@@ -97,7 +97,7 @@ function computeEllipsePoint(
   rx: number,
   ry: number,
   tiltRad: number,
-  theta: number
+  theta: number,
 ): [number, number] {
   const lx = rx * Math.cos(theta);
   const ly = ry * Math.sin(theta);
@@ -172,26 +172,26 @@ const STAT_VISUAL_CONFIG: Record<
     footerNote: string;
   }
 > = {
+  established: {
+    icon: Award,
+    tag: "01 / Registered Seal",
+    accentText: "text-[#D6A94F]",
+    iconBg: "bg-[#D6A94F] text-[#101E32] border-[#D6A94F]",
+    footerNote: `Reg. No: ${associationConfig.registrationNumber} • State Office`,
+  },
   members: {
     icon: Users,
-    tag: "01 / Owner Network",
+    tag: "02 / Owner Network",
     accentText: "text-[#1FA19B]",
     iconBg: "bg-[#147D78]/20 text-[#2FD1C8] border-[#147D78]/45",
     footerNote: "Chennai • Kanchipuram • Chengalpattu • Thiruvallur",
   },
   hostels: {
     icon: Building2,
-    tag: "02 / IT Corridors",
+    tag: "03 / IT Corridors",
     accentText: "text-[#D6A94F]",
     iconBg: "bg-[#D6A94F]/18 text-[#D6A94F] border-[#D6A94F]/45",
     footerNote: "Men's & Women's Hostels & PGs Statewide",
-  },
-  established: {
-    icon: Award,
-    tag: "03 / Registered Seal",
-    accentText: "text-[#D6A94F]",
-    iconBg: "bg-[#D6A94F] text-[#101E32] border-[#D6A94F]",
-    footerNote: `Reg. No: ${associationConfig.registrationNumber} • State Office`,
   },
 };
 
@@ -247,7 +247,7 @@ export function StatisticsSection() {
   const isPausedRef = useRef(false);
 
   const isOrbitPaused = Boolean(
-    manualPaused || hoveredStat || lockedStat || selectedHub
+    manualPaused || hoveredStat || lockedStat || selectedHub,
   );
 
   useEffect(() => {
@@ -311,12 +311,12 @@ export function StatisticsSection() {
           rx,
           ry,
           tiltRad,
-          theta
+          theta,
         );
 
         // Closest satellite to telemetry spotlight illuminates its corresponding map region
         const closeness = Math.cos(
-          normalizeAngleDiff(theta, SPOTLIGHT_ANGLE_RAD)
+          normalizeAngleDiff(theta, SPOTLIGHT_ANGLE_RAD),
         );
         if (closeness > bestCos) {
           bestCos = closeness;
@@ -340,7 +340,7 @@ export function StatisticsSection() {
         const dist = Math.hypot(dx, dy) || 1;
         const edgeInset = Math.min(
           dist * 0.34,
-          Math.abs(dx) > Math.abs(dy) ? cardHalfW * 0.72 : cardHalfH * 0.78
+          Math.abs(dx) > Math.abs(dy) ? cardHalfW * 0.72 : cardHalfH * 0.78,
         );
         const anchorX = cardX - (dx / dist) * edgeInset;
         const anchorY = cardY - (dy / dist) * edgeInset;
@@ -376,15 +376,10 @@ export function StatisticsSection() {
         for (let p = 0; p < 2; p++) {
           const pIdx = idx * 2 + p;
           const pTheta =
-            theta + (p === 0 ? Math.PI * 0.55 : -Math.PI * 0.45) + particleAngle * (p === 0 ? 1.35 : -0.95);
-          const [px, py] = computeEllipsePoint(
-            cx,
-            cy,
-            rx,
-            ry,
-            tiltRad,
-            pTheta
-          );
+            theta +
+            (p === 0 ? Math.PI * 0.55 : -Math.PI * 0.45) +
+            particleAngle * (p === 0 ? 1.35 : -0.95);
+          const [px, py] = computeEllipsePoint(cx, cy, rx, ry, tiltRad, pTheta);
 
           const core = particleRefs.current[pIdx];
           if (core) {
@@ -674,7 +669,7 @@ export function StatisticsSection() {
                         />
                       </g>
                     );
-                  })
+                  }),
                 )}
             </svg>
 
@@ -738,15 +733,13 @@ export function StatisticsSection() {
                     onFocus={() => setHoveredStat(statId)}
                     onBlur={() => setHoveredStat(null)}
                     onClick={() =>
-                      setLockedStat((prev) =>
-                        prev === statId ? null : statId
-                      )
+                      setLockedStat((prev) => (prev === statId ? null : statId))
                     }
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         setLockedStat((prev) =>
-                          prev === statId ? null : statId
+                          prev === statId ? null : statId,
                         );
                       }
                     }}
@@ -874,9 +867,7 @@ export function StatisticsSection() {
                       ease: HOME_EASE,
                     }}
                     onClick={() =>
-                      setLockedStat((prev) =>
-                        prev === statId ? null : statId
-                      )
+                      setLockedStat((prev) => (prev === statId ? null : statId))
                     }
                     className={`cursor-pointer rounded-2xl border p-4 transition-colors ${
                       isHighlighted

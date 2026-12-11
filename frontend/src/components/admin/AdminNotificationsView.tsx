@@ -80,6 +80,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
       );
       return;
     }
+    if ((n.category === "HOSTEL" || n.category === "MEMBERSHIP") && n.memberId) {
+      router.push(
+        mode === "SUPER_ADMIN"
+          ? `/admin/members?memberId=${encodeURIComponent(n.memberId)}`
+          : `/admin/area/members?memberId=${encodeURIComponent(n.memberId)}`
+      );
+      return;
+    }
     if (
       n.category === "LICENCE_EXPIRY" ||
       n.category === "LICENSE_RENEWAL" ||
@@ -159,6 +167,9 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
           {[
             { id: "ALL", label: "All Categories" },
             { id: "REGISTRATION", label: "Registrations" },
+            { id: "HOSTEL", label: "Hostel Branches" },
+            { id: "MEMBERSHIP", label: "Approvals & Roles" },
+            { id: "LICENSE_APPROVAL", label: "First-Time Licenses" },
             { id: "LICENCE_EXPIRY", label: "Expiry Alerts" },
             { id: "LICENSE_RENEWAL", label: "Renewals" },
             { id: "MEETING", label: "Meetings" },
@@ -362,6 +373,17 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open License Management</span>
+                    </Button>
+                  )}
+                  {!isReg && !isLic && n.memberId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenNotificationTarget(n)}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>View Member &amp; Hostels</span>
                     </Button>
                   )}
                   {!n.read && (

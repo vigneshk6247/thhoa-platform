@@ -75,6 +75,7 @@ export function RegistrationWizard() {
   const [hostelData, setHostelData] = useState<HostelStepInput>({
     hostelName: "",
     hostelCategory: "MENS",
+    subscriptionTier: "ORDINARY_ANNUAL",
     bedCapacity: 50,
     area: tnHostelAreas[0],
     address: "",
@@ -292,6 +293,7 @@ export function RegistrationWizard() {
       };
     }
 
+    const selectedTier = hostelData.subscriptionTier ?? "ORDINARY_ANNUAL";
     const created = submitRegistrationApplication(
       {
         ownerName: ownerData.ownerName,
@@ -300,6 +302,7 @@ export function RegistrationWizard() {
         hostelName: hostelData.hostelName,
         hostelCategory: category,
         bedCapacity: hostelData.bedCapacity,
+        subscriptionTier: selectedTier,
         area: hostelData.area,
         address: hostelData.address,
         pinCode: hostelData.pinCode,
@@ -310,7 +313,9 @@ export function RegistrationWizard() {
     );
 
     toast.success(
-      `Application ${created.applicationRef} prepared. Proceed to ₹3,000 demo fee.`
+      `Application ${created.applicationRef} prepared. Proceed to ${
+        selectedTier === "ELITE_LIFETIME" ? "₹20,000 Lifetime" : "₹3,000 Annual"
+      } demo fee.`
     );
     router.push("/membership/payment");
   };
@@ -685,6 +690,55 @@ export function RegistrationWizard() {
                 </p>
               )}
             </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#101E32]">
+                Select Subscription Plan <span className="text-red-600">*</span>
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 transition-colors has-[:checked]:border-[#147D78] has-[:checked]:bg-[#147D78]/8">
+                  <input
+                    type="radio"
+                    value="ORDINARY_ANNUAL"
+                    {...hostelForm.register("subscriptionTier")}
+                    className="mt-1 h-4 w-4 accent-[#147D78]"
+                  />
+                  <div>
+                    <p className="font-heading text-sm font-extrabold text-[#101E32]">
+                      Ordinary Year Plan (Annual)
+                    </p>
+                    <p className="text-xs font-bold text-[#147D78]">
+                      ₹3,000 / year (Demo Registration Fee)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#687586]">
+                      Annual renewable membership. You can upgrade to Lifetime
+                      anytime from the Subscription menu.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 transition-colors has-[:checked]:border-[#D6A94F] has-[:checked]:bg-[#D6A94F]/10">
+                  <input
+                    type="radio"
+                    value="ELITE_LIFETIME"
+                    {...hostelForm.register("subscriptionTier")}
+                    className="mt-1 h-4 w-4 accent-[#D6A94F]"
+                  />
+                  <div>
+                    <p className="font-heading text-sm font-extrabold text-[#101E32]">
+                      Elite Lifetime Plan
+                    </p>
+                    <p className="text-xs font-bold text-[#9B721D]">
+                      ₹20,000 (Lifetime Validity)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#687586]">
+                      One-time lifetime membership without annual renewals, plus
+                      priority association support.
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </div>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-6">
@@ -1052,6 +1106,14 @@ export function RegistrationWizard() {
                 <dt className="text-xs text-[#687586]">PIN Code</dt>
                 <dd className="mt-0.5 font-semibold text-[#101E32]">
                   {hostelData.pinCode}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#687586]">Subscription Plan</dt>
+                <dd className="mt-0.5 font-semibold text-[#101E32]">
+                  {hostelData.subscriptionTier === "ELITE_LIFETIME"
+                    ? "Elite Lifetime Plan (₹20,000 Lifetime)"
+                    : "Ordinary Year Plan (₹3,000 / year)"}
                 </dd>
               </div>
             </dl>

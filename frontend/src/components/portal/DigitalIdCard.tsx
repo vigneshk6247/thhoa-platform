@@ -11,19 +11,42 @@ import {
   Phone,
   Printer,
   RefreshCw,
+  ShieldCheck,
+  UserCheck,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
-import { generateMockQrData } from "@/lib/portalHelpers";
-import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
+import {
+  formatMemberAssociationRole,
+  generateCommonIdCardQrData,
+  resolveMemberAssociationRole,
+} from "@/lib/portalHelpers";
+import type {
+  AdminUser,
+  MemberAccount,
+  MembershipStatus,
+} from "@/types/portal";
+import { usePortal } from "@/components/providers/PortalProvider";
 import { MembershipStatusBadge } from "./MembershipStatusBadge";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
 
+interface IdCardSubject {
+  idNumber: string;
+  name: string;
+  roleLabel: string;
+  roleTone: "super" | "admin" | "area-admin" | "member";
+  phone: string;
+  photo: string;
+  validityLabel: string;
+  status?: MembershipStatus;
+  qrValue: string;
+}
+
 interface DigitalIdCardProps {
-  member: MemberAccount;
-  areaCredential?: AreaCredentialRecord;
+  member?: MemberAccount;
+  admin?: AdminUser;
   actionMode?: "full" | "row-actions";
 }
 
@@ -37,136 +60,227 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function CardBody({
-  member,
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  alignTop = true
+) {
+  const srcRatio = img.width / img.height;
+  const dstRatio = dw / dh;
+  let sx = 0;
+  let sy = 0;
+  let sw = img.width;
+  let sh = img.height;
+
+  if (srcRatio > dstRatio) {
+    sw = img.height * dstRatio;
+    sx = (img.width - sw) / 2;
+  } else {
+    sh = img.width / dstRatio;
+    sy = alignTop ? 0 : (img.height - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function PortraitCardBody({
+  subject,
   side,
-  membershipNo,
-  cardNo,
-  hostelName,
-  district,
-  area,
-  validityDate,
-  qrValue,
-  ownerPhotoSrc,
 }: {
-  member: MemberAccount;
+  subject: IdCardSubject;
   side: "front" | "back";
-  membershipNo: string;
-  cardNo: string;
-  hostelName: string;
-  district: string;
-  area: string;
-  validityDate: string;
-  qrValue: string;
-  ownerPhotoSrc: string;
 }) {
+  const isGoldRole =
+    subject.roleTone === "super" ||
+    subject.roleTone === "admin" ||
+    subject.roleTone === "area-admin";
+
   return (
-    <div className="overflow-hidden rounded-3xl border-2 border-[#D6A94F]/60 bg-[#101E32] text-white shadow-xl">
-      <div className="h-2 bg-[#D6A94F]" />
+    <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-[28px] border-2 border-[#D6A94F]/75 bg-gradient-to-b from-[#101E32] via-[#0E1B2E] to-[#0A1423] text-white shadow-2xl">
+      {/* Top Gold-to-Teal Accent Bar */}
+      <div className="h-2.5 bg-gradient-to-r from-[#D6A94F] via-[#F2D184] to-[#147D78]" />
 
       {side === "front" ? (
-        <div className="p-5 sm:p-6">
-          {/* Header */}
-          <div className="flex items-center justify-between gap-3 border-b border-white/15 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1">
-                <SafeImage
-                  src={associationConfig.logo.src}
-                  alt={associationConfig.logo.alt}
-                  width={36}
-                  height={36}
-                  className="h-full w-full object-contain"
-                />
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#D6A94F]">
-                  Digital Member ID Card
-                </p>
-                <p className="font-heading text-xs font-extrabold sm:text-sm">
-                  {associationConfig.shortName} • Tamil Nadu
-                </p>
-              </div>
+        <div className="relative flex flex-col items-center px-6 pt-5 pb-5 text-center">
+          {/* Top Association Header */}
+          <div className="flex w-full items-center gap-3 border-b border-white/12 pb-4 text-left">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-[#D6A94F]/50">
+              <SafeImage
+                src={associationConfig.logo.src}
+                alt={associationConfig.logo.alt}
+                width={42}
+                height={42}
+                className="h-full w-full object-contain"
+              />
             </div>
-            <MembershipStatusBadge status={member.membershipStatus} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#D6A94F]">
+                  {associationConfig.shortName} Official ID
+                </p>
+                {subject.status ? (
+                  <MembershipStatusBadge status={subject.status} />
+                ) : (
+                  <span className="rounded-full bg-[#D6A94F]/20 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#D6A94F]">
+                    Official
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] font-bold leading-snug text-white">
+                {associationConfig.fullName}
+              </p>
+            </div>
           </div>
 
-          {/* Front Content */}
-          <div className="mt-4 rounded-2xl bg-white p-4 text-[#101E32] sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl border-2 border-[#D6A94F] bg-[#F4F2ED]">
+          {/* UPPER SECTION: Centered QR Code with Profile Photo at Center */}
+          <div className="mt-5 inline-flex flex-col items-center rounded-2xl bg-white p-3.5 shadow-lg ring-2 ring-[#D6A94F]/45">
+            <div className="relative flex items-center justify-center">
+              <QRCodeSVG
+                value={subject.qrValue}
+                size={146}
+                level="H"
+                bgColor="#FFFFFF"
+                fgColor="#101E32"
+              />
+              {/* Centered Circular Profile Photograph with Crisp White Border */}
+              <div className="pointer-events-none absolute top-1/2 left-1/2 h-25 w-25 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border-[3px] border-white bg-[#F4F2ED] shadow-sm ring-1 ring-[#D6A94F]/60">
                 <SafeImage
-                  src={ownerPhotoSrc}
-                  alt={member.ownerName}
+                  src={subject.photo}
+                  alt={subject.name}
                   fill
-                  sizes="80px"
+                  sizes="48px"
                   className="object-cover object-top"
                 />
               </div>
+            </div>
+            <p className="mt-2 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#101E32]">
+              Scan to Verify • {subject.idNumber}
+            </p>
+          </div>
 
-              <div className="min-w-0 flex-1">
-                <h4 className="truncate font-heading text-lg font-extrabold text-[#101E32]">
-                  {member.ownerName}
-                </h4>
-                <p className="truncate text-xs font-bold text-[#147D78]">
-                  {hostelName}
-                </p>
-                <p className="mt-2 font-heading text-xs font-extrabold text-[#101E32]">
-                  ID: {cardNo}
-                  {cardNo !== membershipNo && (
-                    <span className="ml-1 font-medium text-[#687586]">
-                      ({membershipNo})
-                    </span>
-                  )}
-                </p>
-                <p className="mt-0.5 text-xs text-[#687586]">
-                  {district} • {area}
-                </p>
+          {/* BELOW QR CODE: Owner Name, Member ID, Role & Phone Number */}
+          <div className="mt-4 w-full space-y-2.5">
+            <div>
+              {/* <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                Owner / Bearer Name
+              </p> */}
+              <h4 className="mt-0.5 truncate font-heading text-xl font-extrabold tracking-tight text-white">
+                {subject.name}
+              </h4>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-white/12 bg-white/[0.05] p-3.5 text-left text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                  Member ID
+                </span>
+                <span className="font-heading text-sm font-extrabold tracking-wider text-[#D6A94F]">
+                  {subject.idNumber}
+                </span>
               </div>
 
-              <div className="shrink-0 self-start rounded-xl border border-[#E5E7EB] bg-white p-2 sm:self-center">
-                <QRCodeSVG value={qrValue} size={76} level="M" fgColor="#101E32" />
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                  Role
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em] ${
+                    isGoldRole
+                      ? "bg-[#D6A94F] text-[#101E32]"
+                      : "border border-[#1FA19B]/60 bg-[#147D78]/25 text-[#5EEAD4]"
+                  }`}
+                >
+                  {isGoldRole ? (
+                    <ShieldCheck className="h-3 w-3" />
+                  ) : (
+                    <UserCheck className="h-3 w-3" />
+                  )}
+                  <span>{subject.roleLabel}</span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                  Phone Number
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-100">
+                  <Phone className="h-3 w-3 text-[#2FD1C8]" />
+                  <span>{subject.phone}</span>
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+          {/* Bottom Institutional Footer */}
+          <div className="mt-4 flex w-full items-center justify-between border-t border-white/12 pt-3 text-[10px] font-semibold text-slate-300">
             <span>Reg. No: {associationConfig.registrationNumber}</span>
-            <span className="text-[#D6A94F]">
-              Valid Until: {validityDate}
-            </span>
+            <span className="text-[#D6A94F]">{subject.validityLabel}</span>
           </div>
         </div>
       ) : (
-        <div className="p-5 sm:p-6">
-          <div className="border-b border-white/15 pb-3">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#D6A94F]">
-              Cardholder &amp; Association Information (Back)
-            </p>
-            <h4 className="mt-1 font-heading text-sm font-extrabold text-white">
-              {associationConfig.fullName}
-            </h4>
+        <div className="flex min-h-[490px] flex-col justify-between p-6 text-left">
+          <div>
+            <div className="border-b border-white/15 pb-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#D6A94F]">
+                Official Association Identity (Back)
+              </p>
+              <h4 className="mt-1.5 font-heading text-sm font-extrabold leading-snug text-white">
+                {associationConfig.fullName}
+              </h4>
+            </div>
+
+            <div className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-xs text-slate-200">
+              <p className="flex items-start gap-2.5">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D6A94F]" />
+                <span>{associationConfig.contact.fullAddress}</span>
+              </p>
+              <p className="flex items-center gap-2.5">
+                <Phone className="h-4 w-4 shrink-0 text-[#2FD1C8]" />
+                <span>Helpline: {associationConfig.contact.phone}</span>
+              </p>
+              <p className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 shrink-0 text-[#2FD1C8]" />
+                <span className="break-all">{associationConfig.contact.email}</span>
+              </p>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-[#D6A94F]/30 bg-[#D6A94F]/10 p-4 text-[11px] leading-relaxed text-slate-200">
+              <p className="font-bold text-[#D6A94F]">Common Association Card</p>
+              <p className="mt-1 text-slate-300">
+                Issued to <strong className="text-white">{subject.name}</strong> (
+                <strong className="text-white">{subject.idNumber}</strong>) in the
+                capacity of{" "}
+                <strong className="text-white">{subject.roleLabel}</strong>. Role
+                updates reflect automatically without re-issuing this card.
+              </p>
+            </div>
           </div>
 
-          <div className="mt-4 space-y-2.5 rounded-2xl bg-white/8 p-4 text-xs text-slate-200">
-            <p className="flex items-start gap-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D6A94F]" />
-              <span>{associationConfig.contact.fullAddress}</span>
-            </p>
-            <p className="flex items-center gap-2.5">
-              <Phone className="h-4 w-4 shrink-0 text-[#147D78]" />
-              <span>Helpline: {associationConfig.contact.phone}</span>
-            </p>
-            <p className="flex items-center gap-2.5">
-              <Mail className="h-4 w-4 shrink-0 text-[#147D78]" />
-              <span>{associationConfig.contact.email}</span>
-            </p>
+          <div className="mt-6 border-t border-white/15 pt-3 text-[10px] leading-relaxed text-slate-400">
+            Scan the front QR code to verify identity details for {subject.idNumber}.
+            Registered under {associationConfig.registrationAct} (Reg. No:{" "}
+            {associationConfig.registrationNumber}).
           </div>
-
-          <p className="mt-4 text-[11px] leading-relaxed text-slate-300">
-            This demo digital ID card identifies an approved member under TNHOA
-            Rules &amp; Regulations. Scan the QR code on the front side to
-            display demo verification metadata.
-          </p>
         </div>
       )}
     </div>
@@ -175,114 +289,287 @@ function CardBody({
 
 export function DigitalIdCard({
   member,
-  areaCredential,
+  admin,
   actionMode = "full",
 }: DigitalIdCardProps) {
+  const { areaAdmins } = usePortal();
   const qrCanvasRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const membershipNo = member.membershipNumber ?? member.applicationRef;
-  const cardNo = areaCredential?.certificateNumber ?? membershipNo;
-  const displayHostelName = areaCredential?.branchName ?? member.hostelName;
-  const displayDistrict = areaCredential?.district ?? member.district;
-  const displayArea = areaCredential?.area ?? member.area;
-  const validityDate =
-    areaCredential?.validityDate ?? member.validityDate ?? "2027-12-08";
-  const qrValue = generateMockQrData(member, areaCredential);
-  const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
+  const subject: IdCardSubject | null = (() => {
+    if (admin) {
+      const idNumber = admin.memberIdNumber ?? "TNHOA-001";
+      const roleLabel =
+        admin.designation ??
+        (admin.role === "SUPER_ADMIN"
+          ? "Treasurer"
+          : admin.role === "AREA_ADMIN"
+            ? "Area Admin"
+            : "Admin");
+      const phone = admin.phone ?? associationConfig.contact.phone;
+      const roleTone =
+        admin.role === "SUPER_ADMIN"
+          ? "super"
+          : admin.role === "AREA_ADMIN"
+            ? "area-admin"
+            : "admin";
+      return {
+        idNumber,
+        name: admin.name,
+        roleLabel,
+        roleTone,
+        phone,
+        photo: admin.photo || "/images/user-icon.webp",
+        validityLabel: "Official Office Bearer",
+        qrValue: `https://tnhoa.in/verify?id=${encodeURIComponent(idNumber)}&name=${encodeURIComponent(admin.name)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(phone)}`,
+      };
+    }
+
+    if (member) {
+      const currentRole = resolveMemberAssociationRole(member, areaAdmins);
+      const roleLabel = formatMemberAssociationRole(
+        currentRole,
+        member.customRoleLabel
+      );
+      const idNumber = member.membershipNumber ?? member.applicationRef;
+      return {
+        idNumber,
+        name: member.ownerName,
+        roleLabel,
+        roleTone: currentRole === "AREA_ADMIN" ? "area-admin" : "member",
+        phone: member.phone,
+        photo: member.ownerPhoto || "/images/user-icon.webp",
+        validityLabel: `Valid: ${member.validityDate ?? "2027-12-08"}`,
+        status: member.membershipStatus,
+        qrValue: generateCommonIdCardQrData(member, currentRole),
+      };
+    }
+
+    return null;
+  })();
+
+  if (!subject) return null;
+
+  const isGoldRole =
+    subject.roleTone === "super" ||
+    subject.roleTone === "admin" ||
+    subject.roleTone === "area-admin";
 
   const renderIdCardPng = async (): Promise<string> => {
-    const width = 1020;
-    const height = 640;
+    const width = 720;
+    const height = 1060;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable");
 
-    // Card Background
-    ctx.fillStyle = "#101E32";
+    // Card Background Gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, "#101E32");
+    bgGrad.addColorStop(0.6, "#0E1B2E");
+    bgGrad.addColorStop(1, "#0A1423");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Gold accent stripe
-    ctx.fillStyle = "#D6A94F";
-    ctx.fillRect(0, 0, width, 14);
+    ctx.strokeStyle = "#D6A94F";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, width - 6, height - 6);
 
-    // Header
+    // Top Accent Bar
+    const barGrad = ctx.createLinearGradient(0, 0, width, 0);
+    barGrad.addColorStop(0, "#D6A94F");
+    barGrad.addColorStop(0.55, "#F2D184");
+    barGrad.addColorStop(1, "#147D78");
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, 0, width, 16);
+
+    // Header Logo & Association Name
     const logoImg = await loadImage(associationConfig.logo.src);
     if (logoImg) {
+      drawRoundedRect(ctx, 48, 46, 86, 86, 16);
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(42, 42, 82, 82);
-      ctx.drawImage(logoImg, 48, 48, 70, 70);
+      ctx.fill();
+      ctx.drawImage(logoImg, 56, 54, 70, 70);
     }
 
+    ctx.textAlign = "left";
     ctx.fillStyle = "#D6A94F";
-    ctx.font = "bold 18px sans-serif";
-    ctx.fillText("TNHOA DIGITAL MEMBER ID CARD", 146, 72);
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("TNHOA OFFICIAL ID CARD", 156, 78);
+
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "bold 22px sans-serif";
-    ctx.fillText("Tamil Nadu IT Hostel & PG Owners Welfare Association", 146, 106);
+    ctx.fillText("Tamil Nadu IT Hostel & PG Owners", 156, 110);
+    ctx.fillText("Welfare Association", 156, 136);
 
-    // Inner light panel
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 162);
+    ctx.lineTo(width - 48, 162);
+    ctx.stroke();
+
+    // UPPER SECTION: Centered QR Code Card with Circular Center Profile Photo
+    const qrBoxW = 350;
+    const qrBoxH = 382;
+    const qrBoxX = (width - qrBoxW) / 2;
+    const qrBoxY = 196;
+    drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 28);
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(36, 150, width - 72, 415);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(214, 169, 79, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
 
-    // Owner Photo
-    const ownerImg = await loadImage(ownerPhotoSrc);
-    ctx.fillStyle = "#F4F2ED";
-    ctx.fillRect(66, 182, 180, 215);
-    ctx.strokeStyle = "#D6A94F";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(66, 182, 180, 215);
-    if (ownerImg) {
-      ctx.drawImage(ownerImg, 70, 186, 172, 207);
-    }
-
-    // Member Fields
-    ctx.fillStyle = "#101E32";
-    ctx.font = "bold 32px sans-serif";
-    ctx.fillText(member.ownerName, 276, 220);
-
-    ctx.fillStyle = "#147D78";
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText(displayHostelName, 276, 260);
-
-    const drawField = (label: string, val: string, x: number, y: number) => {
-      ctx.fillStyle = "#687586";
-      ctx.font = "bold 15px sans-serif";
-      ctx.fillText(label.toUpperCase(), x, y);
-      ctx.fillStyle = "#101E32";
-      ctx.font = "bold 21px sans-serif";
-      ctx.fillText(val, x, y + 28);
-    };
-
-    drawField(
-      cardNo !== membershipNo ? "Card / Member ID" : "Membership Number",
-      cardNo !== membershipNo ? `${cardNo} (${membershipNo})` : membershipNo,
-      276,
-      315
-    );
-    drawField("Status", member.membershipStatus, 580, 315);
-    drawField("District", displayDistrict, 276, 398);
-    drawField("Area", displayArea, 580, 398);
-    drawField("Valid Until", validityDate, 276, 480);
-
-    // QR Code
+    const qrSize = 290;
+    const qrX = (width - qrSize) / 2;
+    const qrY = qrBoxY + 26;
     const qrCanvas = qrCanvasRef.current?.querySelector("canvas");
     if (qrCanvas) {
-      ctx.drawImage(qrCanvas, 800, 392, 145, 145);
+      ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
     }
 
-    // Footer bar
-    ctx.fillStyle = "#D6A94F";
+    const ownerImg = await loadImage(subject.photo);
+    if (ownerImg) {
+      const qrCenterX = width / 2;
+      const qrCenterY = qrY + qrSize / 2;
+      const photoRadius = 47; // ~32% of QR width diameter (~8% area), safely within Level H tolerance
+
+      ctx.beginPath();
+      ctx.arc(qrCenterX, qrCenterY, photoRadius + 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(qrCenterX, qrCenterY, photoRadius, 0, Math.PI * 2);
+      ctx.clip();
+      drawCoverImage(
+        ctx,
+        ownerImg,
+        qrCenterX - photoRadius,
+        qrCenterY - photoRadius,
+        photoRadius * 2,
+        photoRadius * 2,
+        true
+      );
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(qrCenterX, qrCenterY, photoRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(214, 169, 79, 0.75)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#101E32";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(`SCAN TO VERIFY • ${subject.idNumber}`, width / 2, qrBoxY + qrBoxH - 22);
+
+    // BELOW QR CODE: Owner Name
+    ctx.fillStyle = "#94A3B8";
     ctx.font = "bold 16px sans-serif";
-    ctx.fillText(
-      `Reg No: ${associationConfig.registrationNumber}   •   Helpline: ${associationConfig.contact.phone}`,
-      42,
-      606
-    );
+    ctx.fillText("OWNER / BEARER NAME", width / 2, 628);
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "bold 40px sans-serif";
+    ctx.fillText(subject.name, width / 2, 674);
+
+    // Structured Info Panel: Member ID, Role, Phone Number
+    const panelX = 64;
+    const panelY = 710;
+    const panelW = width - 128;
+    const panelH = 232;
+    drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 24);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const drawInfoRow = (
+      label: string,
+      value: string,
+      yPos: number,
+      highlightGold = false
+    ) => {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = "bold 18px sans-serif";
+      ctx.fillText(label.toUpperCase(), panelX + 28, yPos);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = highlightGold ? "#D6A94F" : "#FFFFFF";
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText(value, panelX + panelW - 28, yPos);
+    };
+
+    drawInfoRow("Member ID", subject.idNumber, panelY + 56, true);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 28, panelY + 86);
+    ctx.lineTo(panelX + panelW - 28, panelY + 86);
+    ctx.stroke();
+
+    // Role Row with Pill Badge
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("ROLE", panelX + 28, panelY + 134);
+
+    const roleText = subject.roleLabel.toUpperCase();
+    ctx.font = "bold 19px sans-serif";
+    const textMetrics = ctx.measureText(roleText);
+    const pillW = Math.max(150, textMetrics.width + 44);
+    const pillH = 38;
+    const pillX = panelX + panelW - 28 - pillW;
+    const pillY = panelY + 106;
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 19);
+    if (isGoldRole) {
+      ctx.fillStyle = "#D6A94F";
+      ctx.fill();
+      ctx.fillStyle = "#101E32";
+    } else {
+      ctx.fillStyle = "rgba(20, 125, 120, 0.3)";
+      ctx.fill();
+      ctx.strokeStyle = "#2FD1C8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#5EEAD4";
+    }
+    ctx.textAlign = "center";
+    ctx.fillText(roleText, pillX + pillW / 2, pillY + 26);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.beginPath();
+    ctx.moveTo(panelX + 28, panelY + 162);
+    ctx.lineTo(panelX + panelW - 28, panelY + 162);
+    ctx.stroke();
+
+    drawInfoRow("Phone Number", subject.phone, panelY + 206, false);
+
+    // Footer Institutional Strip
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 982);
+    ctx.lineTo(width - 48, 982);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#CBD5E1";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(`REG. NO: ${associationConfig.registrationNumber}`, 48, 1020);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#D6A94F";
+    ctx.fillText(subject.validityLabel.toUpperCase(), width - 48, 1020);
 
     return canvas.toDataURL("image/png");
   };
@@ -292,10 +579,12 @@ export function DigitalIdCard({
       setExporting(true);
       const dataUrl = await renderIdCardPng();
       const link = document.createElement("a");
-      link.download = `TNHOA-ID-Card-${cardNo}.png`;
+      link.download = `TNHOA-ID-Card-${subject.idNumber}.png`;
       link.href = dataUrl;
       link.click();
-      toast.success(`Digital Member ID Card downloaded (${cardNo}).`);
+      toast.success(
+        `Digital ID Card downloaded (${subject.idNumber} • ${subject.roleLabel}).`
+      );
     } catch {
       toast.error("Unable to export ID card PNG.");
     } finally {
@@ -307,13 +596,13 @@ export function DigitalIdCard({
     try {
       setExporting(true);
       const dataUrl = await renderIdCardPng();
-      const win = window.open("", "_blank", "width=900,height=680");
+      const win = window.open("", "_blank", "width=820,height=920");
       if (!win) {
         toast.info("Allow popups to print or save the ID card.");
         return;
       }
       win.document.write(
-        `<!doctype html><html><head><title>TNHOA ID Card - ${membershipNo}</title><style>body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-width:95%;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA ID Card" onload="window.print()" /></body></html>`
+        `<!doctype html><html><head><title>TNHOA ID Card - ${subject.idNumber}</title><style>body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-height:92vh;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA ID Card" onload="window.print()" /></body></html>`
       );
       win.document.close();
     } finally {
@@ -322,27 +611,32 @@ export function DigitalIdCard({
   };
 
   return (
-    <div className={actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"}>
+    <div
+      className={
+        actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"
+      }
+    >
       <div ref={qrCanvasRef} className="sr-only" aria-hidden="true">
-        <QRCodeCanvas value={qrValue} size={150} level="M" fgColor="#101E32" />
+        <QRCodeCanvas
+          value={subject.qrValue}
+          size={290}
+          level="H"
+          bgColor="#FFFFFF"
+          fgColor="#101E32"
+        />
       </div>
 
       {actionMode === "full" && (
-        <CardBody
-          member={member}
-          side={side}
-          membershipNo={membershipNo}
-          cardNo={cardNo}
-          hostelName={displayHostelName}
-          district={displayDistrict}
-          area={displayArea}
-          validityDate={validityDate}
-          qrValue={qrValue}
-          ownerPhotoSrc={ownerPhotoSrc}
-        />
+        <PortraitCardBody subject={subject} side={side} />
       )}
 
-      <div className={actionMode === "row-actions" ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2"}>
+      <div
+        className={
+          actionMode === "row-actions"
+            ? "flex flex-wrap gap-1.5"
+            : "flex flex-wrap justify-center gap-2"
+        }
+      >
         {actionMode === "full" && (
           <Button
             type="button"
@@ -361,7 +655,7 @@ export function DigitalIdCard({
           onClick={() => setPreviewOpen(true)}
         >
           <Eye className="h-3.5 w-3.5" />
-          <span>{actionMode === "row-actions" ? "View ID Card" : "Preview"}</span>
+          <span>View ID Card</span>
         </Button>
         <Button
           type="button"
@@ -371,7 +665,7 @@ export function DigitalIdCard({
           onClick={handleDownload}
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{actionMode === "row-actions" ? "Download ID" : "Download ID Card"}</span>
+          <span>Download ID Card</span>
         </Button>
         {actionMode === "full" && (
           <Button
@@ -390,34 +684,23 @@ export function DigitalIdCard({
       <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0B1728]/80 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[94vw] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-white p-6 shadow-2xl">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[94vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="mb-4 flex items-center justify-between">
-              <Dialog.Title className="font-heading text-lg font-extrabold text-[#101E32]">
-                Digital Member ID Card — {cardNo}
+              <Dialog.Title className="font-heading text-base font-extrabold text-[#101E32] sm:text-lg">
+                TNHOA ID Card — {subject.idNumber}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Close ID card preview"
-                  className="rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED] cursor-pointer"
+                  className="cursor-pointer rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED]"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </Dialog.Close>
             </div>
-            <CardBody
-              member={member}
-              side={side}
-              membershipNo={membershipNo}
-              cardNo={cardNo}
-              hostelName={displayHostelName}
-              district={displayDistrict}
-              area={displayArea}
-              validityDate={validityDate}
-              qrValue={qrValue}
-              ownerPhotoSrc={ownerPhotoSrc}
-            />
-            <div className="mt-5 flex flex-wrap justify-between gap-3">
+            <PortraitCardBody subject={subject} side={side} />
+            <div className="mt-5 flex flex-wrap justify-between gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -434,6 +717,7 @@ export function DigitalIdCard({
                   type="button"
                   variant="gold"
                   size="sm"
+                  disabled={exporting}
                   onClick={handleDownload}
                 >
                   <Download className="h-4 w-4" />
@@ -443,6 +727,7 @@ export function DigitalIdCard({
                   type="button"
                   variant="default"
                   size="sm"
+                  disabled={exporting}
                   onClick={handlePrint}
                 >
                   <Printer className="h-4 w-4" />

@@ -31,7 +31,7 @@ export function KineticTaglineBackdrop() {
           className="animate-marquee flex w-max items-center"
           style={{
             animationPlayState: playState,
-            animationDuration: "72s",
+            animationDuration: "5000s",
           }}
         >
           {[0, 1].map((dup) => (
@@ -67,7 +67,7 @@ export function KineticTaglineBackdrop() {
             className="animate-marquee flex w-max"
             style={{
               animationPlayState: playState,
-              animationDuration: "30s",
+              animationDuration: "100s",
             }}
           >
             {[0, 1].map((dup) => (

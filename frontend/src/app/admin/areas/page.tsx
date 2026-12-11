@@ -15,8 +15,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminDistrictAreaPage() {
-  const { districts, areas, members, addDistrict, addArea, updateArea } =
+  const { activeAdmin, districts, areas, members, hostels, addDistrict, addArea, updateArea } =
     usePortal();
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
 
   const [newDistrictName, setNewDistrictName] = useState("");
   const [selectedDistrictId, setSelectedDistrictId] = useState<string>(
@@ -110,12 +111,12 @@ export default function AdminDistrictAreaPage() {
   }, [areas, districtFilter, search]);
 
   const inspectAreaMembers = inspectArea
-    ? filterMembersByArea(members, inspectArea.name)
+    ? filterMembersByArea(members, inspectArea.name, hostels)
     : [];
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="District & Area Management"
       subtitle="Manage Tamil Nadu districts, areas, area-wise member counts, and inspect members per area."
     >
@@ -131,18 +132,20 @@ export default function AdminDistrictAreaPage() {
                 Add new districts and organize hostel &amp; PG operating zones.
               </p>
             </div>
-            <form onSubmit={handleAddDistrict} className="flex gap-2.5">
-              <Input
-                value={newDistrictName}
-                onChange={(e) => setNewDistrictName(e.target.value)}
-                placeholder="New District (e.g., Salem)"
-                className="w-56"
-              />
-              <Button type="submit" variant="default" size="default">
-                <Plus className="h-4 w-4" />
-                <span>Add District</span>
-              </Button>
-            </form>
+            {!isReadOnlyAdmin && (
+              <form onSubmit={handleAddDistrict} className="flex gap-2.5">
+                <Input
+                  value={newDistrictName}
+                  onChange={(e) => setNewDistrictName(e.target.value)}
+                  placeholder="New District (e.g., Salem)"
+                  className="w-56"
+                />
+                <Button type="submit" variant="default" size="default">
+                  <Plus className="h-4 w-4" />
+                  <span>Add District</span>
+                </Button>
+              </form>
+            )}
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -181,49 +184,51 @@ export default function AdminDistrictAreaPage() {
         </div>
 
         {/* Add Area Form */}
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
-          <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-            Add Area Under District
-          </h2>
-          <form
-            onSubmit={handleAddArea}
-            className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            <select
-              value={selectedDistrictId}
-              onChange={(e) => setSelectedDistrictId(e.target.value)}
-              aria-label="Select district"
-              className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+        {!isReadOnlyAdmin && (
+          <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+            <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+              Add Area Under District
+            </h2>
+            <form
+              onSubmit={handleAddArea}
+              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
             >
-              {districts.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <Input
-              value={newAreaName}
-              onChange={(e) => setNewAreaName(e.target.value)}
-              placeholder="Area Name (e.g., Guindy)"
-            />
-            <Input
-              value={newAreaCode}
-              onChange={(e) => setNewAreaCode(e.target.value)}
-              placeholder="Code (e.g., CHN-GND)"
-            />
-            <Button type="submit" variant="gold">
-              <Plus className="h-4 w-4" />
-              <span>Add Area</span>
-            </Button>
-            <div className="sm:col-span-2 lg:col-span-4">
+              <select
+                value={selectedDistrictId}
+                onChange={(e) => setSelectedDistrictId(e.target.value)}
+                aria-label="Select district"
+                className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+              >
+                {districts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
               <Input
-                value={newAreaDesc}
-                onChange={(e) => setNewAreaDesc(e.target.value)}
-                placeholder="Optional area description / corridors covered..."
+                value={newAreaName}
+                onChange={(e) => setNewAreaName(e.target.value)}
+                placeholder="Area Name (e.g., Guindy)"
               />
-            </div>
-          </form>
-        </div>
+              <Input
+                value={newAreaCode}
+                onChange={(e) => setNewAreaCode(e.target.value)}
+                placeholder="Code (e.g., CHN-GND)"
+              />
+              <Button type="submit" variant="gold">
+                <Plus className="h-4 w-4" />
+                <span>Add Area</span>
+              </Button>
+              <div className="sm:col-span-2 lg:col-span-4">
+                <Input
+                  value={newAreaDesc}
+                  onChange={(e) => setNewAreaDesc(e.target.value)}
+                  placeholder="Optional area description / corridors covered..."
+                />
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Search & Filter Areas */}
         <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
@@ -324,7 +329,7 @@ export default function AdminDistrictAreaPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {filteredAreas.map((area) => {
-              const areaMembers = filterMembersByArea(members, area.name);
+              const areaMembers = filterMembersByArea(members, area.name, hostels);
               return (
                 <div
                   key={area.id}
@@ -354,15 +359,17 @@ export default function AdminDistrictAreaPage() {
                     </span>
 
                     <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openEditArea(area)}
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        <span>Edit</span>
-                      </Button>
+                      {!isReadOnlyAdmin && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openEditArea(area)}
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="default"

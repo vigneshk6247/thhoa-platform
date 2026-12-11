@@ -25,7 +25,10 @@ export function CTASection() {
               <div className="max-w-2xl">
                 <Reveal variant="fade-up" delay={0.04}>
                   <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#D6A94F]">
-                    <span className="h-px w-6 bg-[#D6A94F]" aria-hidden="true" />
+                    <span
+                      className="h-px w-6 bg-[#D6A94F]"
+                      aria-hidden="true"
+                    />
                     Join the Collective Voice
                   </span>
                 </Reveal>
@@ -36,9 +39,9 @@ export function CTASection() {
                 </MaskedTextLine>
                 <Reveal delay={0.16}>
                   <p className="mt-4 text-base leading-relaxed text-slate-300">
-                    Stand united with 2,000+ hostel and PG owners across Tamil
-                    Nadu for compliance clarity, safety standards, and collective
-                    welfare.
+                    Stand united with 1,600+ hostel and PG owners across Tamil
+                    Nadu for compliance clarity, safety standards, and
+                    collective welfare.
                   </p>
                 </Reveal>
               </div>

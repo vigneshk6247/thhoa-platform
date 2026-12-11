@@ -26,7 +26,10 @@ import {
 } from "@/lib/licenseHelpers";
 import {
   buildAreaCredentialRecords,
+  formatMemberAssociationRole,
+  getScopedMemberNotifications,
   isMemberApproved,
+  resolveMemberAssociationRole,
 } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
@@ -38,19 +41,32 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default function MemberDashboardPage() {
-  const { activeMember, activeMemberHostels, areas, meetings, notifications } =
-    usePortal();
+  const {
+    activeMember,
+    activeMemberHostels,
+    areas,
+    areaAdmins,
+    meetings,
+    notifications,
+  } = usePortal();
 
   const isApproved = activeMember ? isMemberApproved(activeMember) : false;
+  const areaCredentials = activeMember
+    ? buildAreaCredentialRecords(activeMember, activeMemberHostels, areas)
+    : [];
+  const primaryCredential = areaCredentials[0];
+  const currentRole = activeMember
+    ? resolveMemberAssociationRole(activeMember, areaAdmins)
+    : "MEMBER";
+  const currentRoleLabel = formatMemberAssociationRole(
+    currentRole,
+    activeMember?.customRoleLabel
+  );
   const isRejected = activeMember?.membershipStatus === "REJECTED";
   const isSuspended = activeMember?.membershipStatus === "SUSPENDED";
   const isPending = !isApproved && !isRejected && !isSuspended;
 
   const hostelCount = isApproved ? activeMemberHostels.length : 0;
-  const areaCredentials =
-    activeMember && isApproved
-      ? buildAreaCredentialRecords(activeMember, activeMemberHostels, areas)
-      : [];
 
   const areaUpcomingMeetings = activeMember
     ? meetings.filter(
@@ -60,13 +76,20 @@ export default function MemberDashboardPage() {
       )
     : [];
 
-  const memberNotifications = activeMember
-    ? notifications.filter(
-        (n) =>
-          n.targetMemberId === activeMember.id ||
-          (!n.targetMemberId && n.area === activeMember.area)
+  const assignedAreaExec = activeMember
+    ? areaAdmins.find(
+        (e) =>
+          e.active &&
+          ((e.memberId && e.memberId === activeMember.id) ||
+            e.email.trim().toLowerCase() === activeMember.email.trim().toLowerCase())
       )
-    : [];
+    : undefined;
+
+  const memberNotifications = getScopedMemberNotifications(
+    notifications,
+    activeMember,
+    assignedAreaExec
+  );
   const unreadNotifs = memberNotifications.filter((n) => !n.read);
 
   const trackerSteps = [
@@ -112,9 +135,9 @@ export default function MemberDashboardPage() {
                       Your membership application is currently under review.
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#687586] sm:text-sm">
-                      Digital Membership Certificate, Member ID Card, and hostel
-                      branch management remain hidden/locked until Super Admin
-                      approval.
+                      Digital Membership Certificate, Common Member ID Card, and
+                      hostel branch management remain hidden/locked until Super
+                      Admin approval.
                     </p>
                   </div>
                 </div>
@@ -242,72 +265,89 @@ export default function MemberDashboardPage() {
             </div>
           </div>
 
-          {/* Approved Member Credentials: Certificate, Digital ID Card & QR */}
+          {/* Approved Member Credentials: Common Digital ID Card, QR & Area Certificate */}
           {isApproved ? (
             <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-7">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <CreditCard className="h-5 w-5 text-[#147D78]" />
+                      <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                        Common Digital Member ID Card
+                      </h2>
+                    </div>
+                    <Badge
+                      variant={
+                        currentRole === "AREA_ADMIN" ? "goldSolid" : "teal"
+                      }
+                    >
+                      Role: {currentRoleLabel}
+                    </Badge>
+                  </div>
+                  <DigitalIdCard member={activeMember} />
+                </div>
+
+                <div className="flex flex-col items-center justify-center rounded-3xl border border-[#E5E7EB] bg-white p-6 text-center lg:col-span-5">
+                  <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#147D78]">
+                    <QrCode className="h-4 w-4" />
+                    <span>Member QR Verification</span>
+                  </div>
+                  <MemberQrCode member={activeMember} size={148} />
+                  <p className="mt-3 text-xs leading-relaxed text-[#687586]">
+                    Your single common ID card &amp; QR credential covers all
+                    registered branches. Current designation:{" "}
+                    <strong className="text-[#101E32]">
+                      {currentRoleLabel}
+                    </strong>
+                    .
+                  </p>
+                </div>
+              </div>
+
               <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <Award className="h-5 w-5 text-[#D6A94F]" />
-                    <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-                      Digital Membership Certificate
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="flex items-center gap-2 font-heading text-lg font-extrabold text-[#101E32]">
+                      <Award className="h-5 w-5 text-[#D6A94F]" />
+                      <span>
+                        Digital Membership Certificate ({primaryCredential?.area})
+                      </span>
                     </h2>
+                    <p className="mt-0.5 text-xs text-[#687586]">
+                      One official certificate per registered area — extra
+                      branches in the same area never create duplicate
+                      certificates.
+                    </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="teal">Verified Demo Credential</Badge>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/member/membership">
-                        <span>
-                          All Area Certificates ({areaCredentials.length})
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
-                  </div>
+                  <Link
+                    href="/member/membership"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#147D78] hover:underline"
+                  >
+                    <span>
+                      {areaCredentials.length > 1
+                        ? `View All ${areaCredentials.length} Area Certificates`
+                        : "Certificate & ID Details"}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
                 <DigitalCertificate
                   member={activeMember}
-                  areaCredential={areaCredentials[0]}
+                  areaCredential={primaryCredential}
                   compact
                 />
-              </div>
-
-              <div className="grid gap-6 lg:grid-cols-12">
-                <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-8">
-                  <div className="mb-4 flex items-center gap-2.5">
-                    <CreditCard className="h-5 w-5 text-[#147D78]" />
-                    <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-                      Digital Member ID Card
-                    </h2>
-                  </div>
-                  <DigitalIdCard
-                    member={activeMember}
-                    areaCredential={areaCredentials[0]}
-                  />
-                </div>
-
-                <div className="flex flex-col items-center justify-center rounded-3xl border border-[#E5E7EB] bg-white p-6 text-center lg:col-span-4">
-                  <div className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#147D78]">
-                    <QrCode className="h-4 w-4" />
-                    <span>QR Verification</span>
-                  </div>
-                  <MemberQrCode member={activeMember} size={136} />
-                  <p className="mt-3 text-xs leading-relaxed text-[#687586]">
-                    Scan this QR code to display your mock membership
-                    verification identifier and active status.
-                  </p>
-                </div>
               </div>
             </div>
           ) : (
             <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-6 text-center sm:p-8">
               <AlertTriangle className="mx-auto h-8 w-8 text-[#D6A94F]" />
               <h2 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
-                Certificate &amp; Digital ID Card Unavailable
+                Digital Certificate &amp; ID Card Unavailable
               </h2>
               <p className="mt-1 text-xs text-[#687586] sm:text-sm">
-                Digital Membership Certificates, Member ID Cards, and QR
-                verification downloads are enabled only for Approved members.
+                Membership Certificate and Common Member ID Card downloads are
+                enabled only for Approved members.
               </p>
             </div>
           )}

@@ -4,19 +4,27 @@ import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Eye, Lock, Search, X } from "lucide-react";
 import { inferHostelCategory } from "@/lib/licenseHelpers";
-import { filterMembersByArea } from "@/lib/portalHelpers";
+import {
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  getMemberAllHostels,
+} from "@/lib/portalHelpers";
 import type { MemberAccount } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function AreaAdminMembersPage() {
-  const { activeAdmin, members } = usePortal();
-  const assignedArea = activeAdmin?.assignedArea ?? "";
+  const { activeAdmin, members, hostels } = usePortal();
+  const assignedAreas = getAdminAssignedAreas(activeAdmin);
+  const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Assigned Areas";
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -24,10 +32,10 @@ export default function AreaAdminMembersPage() {
     null
   );
 
-  // Strictly filter ONLY members belonging to the Area Executive Admin's assigned area
+  // Include members whose primary registration OR added branch hostel is in any assigned area
   const areaMembers = useMemo(
-    () => filterMembersByArea(members, assignedArea),
-    [members, assignedArea]
+    () => filterMembersByAreas(members, assignedAreas, hostels),
+    [members, assignedAreas, hostels]
   );
 
   useEffect(() => {
@@ -131,7 +139,9 @@ export default function AreaAdminMembersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {filtered.map((m) => (
+                {filtered.map((m) => {
+                  const totalHostels = getMemberAllHostels(m, hostels).length;
+                  return (
                   <tr key={m.id} className="hover:bg-[#F4F2ED]/50">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
@@ -150,7 +160,12 @@ export default function AreaAdminMembersPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3.5 font-semibold text-[#101E32]">
-                      {m.hostelName}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{m.hostelName}</span>
+                        {totalHostels > 1 && (
+                          <Badge variant="gold">{totalHostels} Hostels</Badge>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 font-semibold text-[#147D78]">
                       {m.membershipNumber ?? m.applicationRef}
@@ -175,7 +190,8 @@ export default function AreaAdminMembersPage() {
                       </Button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -189,7 +205,7 @@ export default function AreaAdminMembersPage() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0B1728]/75 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[92vw] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-white p-6 shadow-2xl sm:p-7">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[94vw] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
             {inspectMember && (
               <div className="space-y-5">
                 <div className="flex items-start justify-between border-b border-[#E5E7EB] pb-4">
@@ -278,6 +294,11 @@ export default function AreaAdminMembersPage() {
                     </dd>
                   </div>
                 </dl>
+
+                <MemberHostelsList
+                  member={inspectMember}
+                  areaHighlight={assignedArea}
+                />
 
                 <p className="text-[11px] text-[#687586]">
                   Read-only view. Contact Super Admin for membership edits or

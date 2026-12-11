@@ -77,7 +77,7 @@ function EditorialQuoteReveal({
 }: EditorialQuoteRevealProps) {
   const { words, charStep, baseDelay } = useMemo(
     () => buildQuoteTokens(quote),
-    [quote]
+    [quote],
   );
 
   if (reducedMotion) {
@@ -115,9 +115,7 @@ function EditorialQuoteReveal({
                   key={`${wordObj.wordKey}-${cIdx}`}
                   initial={{ opacity: 0, y: 6 }}
                   animate={
-                    startReveal
-                      ? { opacity: 1, y: 0 }
-                      : { opacity: 0, y: 6 }
+                    startReveal ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }
                   }
                   transition={{
                     duration: 0.24,
@@ -139,8 +137,7 @@ function EditorialQuoteReveal({
           transition={{
             duration: 0.25,
             delay:
-              baseDelay +
-              (quote.replace(/\s+/g, "").length || 1) * charStep,
+              baseDelay + (quote.replace(/\s+/g, "").length || 1) * charStep,
             ease: HOME_EASE,
           }}
           className="inline-block text-[#D6A94F]"
@@ -189,7 +186,7 @@ export function TestimonialsSection() {
         progressFillRef.current.style.transform = "scaleX(0)";
       }
     },
-    [activeIndex]
+    [activeIndex],
   );
 
   const handlePrev = useCallback(() => {
@@ -270,7 +267,7 @@ export function TestimonialsSection() {
     >
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Column: Heading + Preserved 2,000+ Members Card */}
+          {/* Left Column: Heading + Preserved 1,600+ Members Card */}
           <div className="lg:col-span-5">
             <MaskedTextLine>
               <SectionHeading
@@ -298,7 +295,7 @@ export function TestimonialsSection() {
                   </InteractiveMediaFrame>
                   <div>
                     <p className="font-heading text-2xl font-extrabold text-[#101E32] transition-colors duration-300 group-hover:text-[#147D78]">
-                      2,000+ Members
+                      1,600+ Members
                     </p>
                     <p className="text-xs font-medium text-[#687586]">
                       Connected across Chennai, OMR, Kanchipuram, Chengalpattu
@@ -377,9 +374,7 @@ export function TestimonialsSection() {
                     {/* Member Attribution (Reveals gracefully right as quote completes) */}
                     <motion.div
                       initial={
-                        reducedMotion
-                          ? { opacity: 1 }
-                          : { opacity: 0, y: 10 }
+                        reducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }
                       }
                       animate={
                         reducedMotion

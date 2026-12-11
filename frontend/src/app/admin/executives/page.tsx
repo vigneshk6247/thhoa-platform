@@ -15,8 +15,16 @@ import {
   UserCheck,
   UserCog,
   Users,
+  X,
 } from "lucide-react";
-import { filterMembersByArea, isMemberApproved } from "@/lib/portalHelpers";
+import {
+  filterMembersByArea,
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  isAreaCoveredByAdmin,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import type { AreaAdminAssignment, MemberAccount } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -29,15 +37,19 @@ import { Badge } from "@/components/ui/badge";
 
 export default function AdminExecutivesPage() {
   const {
+    activeAdmin,
     areaAdmins,
     areas,
     members,
+    hostels,
     meetings,
     addAreaAdmin,
-    reassignAreaExecutive,
+    assignAreasToExecutive,
     removeAreaExecutive,
     toggleAreaAdmin,
   } = usePortal();
+
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
 
   const [selectedArea, setSelectedArea] = useState(
     areas.find((a) => !areaAdmins.some((e) => e.assignedArea === a.name))?.name ??
@@ -46,16 +58,22 @@ export default function AdminExecutivesPage() {
   );
   const [memberSearch, setMemberSearch] = useState("");
   const [assignTarget, setAssignTarget] = useState<MemberAccount | null>(null);
+  const [assignSelectedAreas, setAssignSelectedAreas] = useState<string[]>([]);
 
-  const [reassignTarget, setReassignTarget] =
+  const [managingAreasTarget, setManagingAreasTarget] =
     useState<AreaAdminAssignment | null>(null);
-  const [reassignArea, setReassignArea] = useState("");
+  const [managedAreasSelection, setManagedAreasSelection] = useState<string[]>(
+    []
+  );
   const [removeTarget, setRemoveTarget] =
     useState<AreaAdminAssignment | null>(null);
 
   const areaMembers = useMemo(
-    () => filterMembersByArea(members, selectedArea),
-    [members, selectedArea]
+    () =>
+      selectedArea === "ALL"
+        ? members
+        : filterMembersByArea(members, selectedArea, hostels),
+    [members, selectedArea, hostels]
   );
 
   const filteredAreaMembers = useMemo(() => {
@@ -71,38 +89,76 @@ export default function AdminExecutivesPage() {
     );
   }, [areaMembers, memberSearch]);
 
-  const currentAreaExecutive = useMemo(
+  const currentAreaExecutives = useMemo(
     () =>
-      areaAdmins.find(
-        (exec) =>
-          exec.assignedArea.trim().toLowerCase() ===
-          selectedArea.trim().toLowerCase()
-      ),
+      selectedArea === "ALL"
+        ? areaAdmins.filter((exec) => exec.active)
+        : areaAdmins.filter(
+            (exec) => exec.active && isAreaCoveredByAdmin(selectedArea, exec)
+          ),
     [areaAdmins, selectedArea]
   );
 
+  const openAssignModal = (member: MemberAccount) => {
+    const existingExec = areaAdmins.find(
+      (exec) =>
+        (exec.memberId && exec.memberId === member.id) ||
+        exec.email.trim().toLowerCase() === member.email.trim().toLowerCase()
+    );
+    const existingAreas = existingExec ? getAdminAssignedAreas(existingExec) : [];
+    const defaultArea =
+      selectedArea !== "ALL" && selectedArea ? selectedArea : member.area;
+    const initialSelection = Array.from(
+      new Set([...existingAreas, defaultArea].filter(Boolean))
+    );
+    setAssignSelectedAreas(initialSelection);
+    setAssignTarget(member);
+  };
+
+  const toggleAssignAreaOption = (areaName: string) => {
+    setAssignSelectedAreas((prev) =>
+      prev.includes(areaName)
+        ? prev.filter((item) => item !== areaName)
+        : [...prev, areaName]
+    );
+  };
+
+  const toggleManagedAreaOption = (areaName: string) => {
+    setManagedAreasSelection((prev) =>
+      prev.includes(areaName)
+        ? prev.filter((item) => item !== areaName)
+        : [...prev, areaName]
+    );
+  };
+
   const handleConfirmAssign = () => {
-    if (!assignTarget || !selectedArea) return;
-    const matchedArea = areas.find((a) => a.name === selectedArea);
+    if (!assignTarget || assignSelectedAreas.length === 0) {
+      toast.error("Select at least one area to assign.");
+      return;
+    }
+    const primaryArea = assignSelectedAreas[0];
+    const matchedArea = areas.find((a) => a.name === primaryArea);
     addAreaAdmin(
       assignTarget.ownerName,
       assignTarget.email,
-      selectedArea,
+      assignSelectedAreas,
       assignTarget.phone,
       matchedArea?.districtName ?? assignTarget.district,
-      assignTarget.ownerPhoto || "/images/user-icon.webp"
+      assignTarget.ownerPhoto || "/images/user-icon.webp",
+      assignTarget.id
     );
     toast.success(
-      `Assigned ${assignTarget.ownerName} as Area Executive Admin for ${selectedArea}.`
+      `Assigned ${assignTarget.ownerName} as Area Executive Admin for ${assignSelectedAreas.join(", ")}.`
     );
     setAssignTarget(null);
+    setAssignSelectedAreas([]);
   };
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="Area Executive Admins"
-      subtitle="Assign coordinators to Tamil Nadu districts and areas, view area member/meeting counts, or update assignments."
+      subtitle="View coordinators across Tamil Nadu districts and areas, member/meeting counts, and assignments."
     >
       <div className="space-y-6">
         {/* Select Area & Assign from Area Members */}
@@ -112,11 +168,11 @@ export default function AdminExecutivesPage() {
               <UserCog className="h-5 w-5 text-[#147D78]" />
               <div>
                 <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-                  Assign Area Executive from Area Members
+                  Assign Area Executive(s) from Members
                 </h2>
                 <p className="text-xs text-[#687586]">
-                  Select a District &amp; Area to list its members, then click
-                  Assign and confirm. Demo login password: <code>AreaAdmin@2026</code>
+                  Multiple Area Admins can serve in the same area, and one Area Admin can manage multiple areas. Demo password:{" "}
+                  <code>AreaAdmin@2026</code>
                 </p>
               </div>
             </div>
@@ -144,8 +200,11 @@ export default function AdminExecutivesPage() {
                 }}
                 className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#172B43]"
               >
+                <option value="ALL">
+                  All Registered Areas ({members.length} members)
+                </option>
                 {areas.map((a) => {
-                  const count = filterMembersByArea(members, a.name).length;
+                  const count = filterMembersByArea(members, a.name, hostels).length;
                   return (
                     <option key={a.id} value={a.name}>
                       {a.name} ({count} {count === 1 ? "member" : "members"})
@@ -160,7 +219,7 @@ export default function AdminExecutivesPage() {
                 htmlFor="executive-member-search"
                 className="mb-1 block text-xs font-bold uppercase text-[#101E32]"
               >
-                Filter Members in {selectedArea}
+                Filter Members in {selectedArea === "ALL" ? "All Areas" : selectedArea}
               </label>
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
@@ -179,14 +238,18 @@ export default function AdminExecutivesPage() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 px-4 py-3 text-xs">
             <div className="flex items-center gap-2 font-semibold text-[#101E32]">
               <MapPin className="h-4 w-4 text-[#D6A94F]" />
-              <span>Area: {selectedArea}</span>
+              <span>
+                {selectedArea === "ALL"
+                  ? "Scope: All Areas"
+                  : `Area: ${selectedArea}`}
+              </span>
             </div>
-            {currentAreaExecutive ? (
-              <div className="flex items-center gap-2 text-[#147D78] font-bold">
-                <CheckCircle2 className="h-4 w-4" />
+            {currentAreaExecutives.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 font-bold text-[#147D78]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>
-                  Current Area Executive: {currentAreaExecutive.name} (
-                  {currentAreaExecutive.email})
+                  Active Executive(s) ({currentAreaExecutives.length}):{" "}
+                  {currentAreaExecutives.map((exec) => exec.name).join(", ")}
                 </span>
               </div>
             ) : (
@@ -201,7 +264,7 @@ export default function AdminExecutivesPage() {
             <div className="mt-5 rounded-2xl border border-dashed border-[#E5E7EB] bg-[#F4F2ED]/40 p-8 text-center">
               <Users className="mx-auto h-7 w-7 text-[#687586]" />
               <p className="mt-2 font-heading text-sm font-bold text-[#101E32]">
-                No members found in {selectedArea}
+                No members found in {selectedArea === "ALL" ? "selected filter" : selectedArea}
               </p>
               <p className="mt-1 text-xs text-[#687586]">
                 {memberSearch
@@ -212,16 +275,24 @@ export default function AdminExecutivesPage() {
           ) : (
             <div className="mt-5 grid gap-4 md:grid-cols-2">
               {filteredAreaMembers.map((member) => {
-                const isAlreadyAssigned =
-                  currentAreaExecutive &&
-                  currentAreaExecutive.email.trim().toLowerCase() ===
-                    member.email.trim().toLowerCase();
+                const matchingExec = areaAdmins.find(
+                  (exec) =>
+                    (exec.memberId && exec.memberId === member.id) ||
+                    exec.email.trim().toLowerCase() ===
+                      member.email.trim().toLowerCase()
+                );
+                const isCoveringSelectedArea = Boolean(
+                  matchingExec &&
+                    (selectedArea === "ALL"
+                      ? getAdminAssignedAreas(matchingExec).length > 0
+                      : isAreaCoveredByAdmin(selectedArea, matchingExec))
+                );
 
                 return (
                   <div
                     key={member.id}
                     className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 transition-colors ${
-                      isAlreadyAssigned
+                      isCoveringSelectedArea
                         ? "border-[#147D78]/40 bg-[#147D78]/5"
                         : "border-[#E5E7EB] bg-white hover:border-[#101E32]/25"
                     }`}
@@ -265,25 +336,23 @@ export default function AdminExecutivesPage() {
                         </p>
                       </div>
 
-                      {isAlreadyAssigned ? (
+                      {!isReadOnlyAdmin && (
                         <Button
                           type="button"
-                          variant="teal"
+                          variant={isCoveringSelectedArea ? "teal" : "gold"}
                           size="sm"
-                          disabled
+                          onClick={() => openAssignModal(member)}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Assigned</span>
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="gold"
-                          size="sm"
-                          onClick={() => setAssignTarget(member)}
-                        >
-                          <UserCheck className="h-3.5 w-3.5" />
-                          <span>Assign</span>
+                          {isCoveringSelectedArea ? (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          ) : (
+                            <UserCheck className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {matchingExec
+                              ? "Assign / Add Areas"
+                              : "Assign"}
+                          </span>
                         </Button>
                       )}
                     </div>
@@ -300,53 +369,77 @@ export default function AdminExecutivesPage() {
           </h2>
         </div>
 
-        {/* Reassign Inline Modal */}
-        {reassignTarget && (
-          <div className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-md">
-            <h3 className="font-heading text-base font-extrabold text-[#101E32]">
-              Change Assigned Area for {reassignTarget.name}
-            </h3>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <select
-                value={reassignArea}
-                onChange={(e) => setReassignArea(e.target.value)}
-                className="flex h-11 flex-1 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
-              >
-                {areas.map((a) => (
-                  <option key={a.id} value={a.name}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setReassignTarget(null)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="teal"
-                  size="sm"
-                  onClick={() => {
-                    const matched = areas.find((a) => a.name === reassignArea);
-                    reassignAreaExecutive(
-                      reassignTarget.id,
-                      matched?.districtName ?? reassignTarget.assignedDistrict,
-                      reassignArea
-                    );
-                    toast.success(
-                      `Reassigned ${reassignTarget.name} to ${reassignArea}.`
-                    );
-                    setReassignTarget(null);
-                  }}
-                >
-                  Save Reassignment
-                </Button>
+        {/* Manage Multiple Assigned Areas Inline Panel */}
+        {managingAreasTarget && (
+          <div className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-md space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+              <div>
+                <h3 className="font-heading text-base font-extrabold text-[#101E32]">
+                  Manage Assigned Areas for {managingAreasTarget.name}
+                </h3>
+                <p className="text-xs text-[#687586]">
+                  Select one or multiple areas to assign under this Area Executive Admin.
+                </p>
               </div>
+              <Badge variant="teal">
+                {managedAreasSelection.length} Area(s) Selected
+              </Badge>
+            </div>
+
+            <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+              {areas.map((a) => {
+                const checked = managedAreasSelection.includes(a.name);
+                return (
+                  <label
+                    key={a.id}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                      checked
+                        ? "border-[#147D78] bg-[#147D78]/10 font-bold text-[#101E32]"
+                        : "border-[#E5E7EB] bg-[#FAF8F4] text-[#596575]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleManagedAreaOption(a.name)}
+                      className="h-4 w-4 accent-[#147D78]"
+                    />
+                    <span className="truncate">{a.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setManagingAreasTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="teal"
+                size="sm"
+                onClick={() => {
+                  if (managedAreasSelection.length === 0) {
+                    toast.error("Select at least one area.");
+                    return;
+                  }
+                  assignAreasToExecutive(
+                    managingAreasTarget.id,
+                    managedAreasSelection
+                  );
+                  toast.success(
+                    `Updated assigned areas for ${managingAreasTarget.name}: ${managedAreasSelection.join(", ")}.`
+                  );
+                  setManagingAreasTarget(null);
+                }}
+              >
+                Save Assigned Areas
+              </Button>
             </div>
           </div>
         )}
@@ -354,12 +447,18 @@ export default function AdminExecutivesPage() {
         {/* Executive Admins Grid */}
         <div className="grid gap-5 md:grid-cols-2">
           {areaAdmins.map((exec) => {
-            const areaMembersCount = filterMembersByArea(
+            const execAreas = getAdminAssignedAreas(exec);
+            const execDistrictLabel =
+              exec.assignedDistricts && exec.assignedDistricts.length > 0
+                ? exec.assignedDistricts.join(", ")
+                : exec.assignedDistrict;
+            const areaMembersCount = filterMembersByAreas(
               members,
-              exec.assignedArea
+              execAreas,
+              hostels
             ).length;
-            const areaMeetingsCount = meetings.filter(
-              (m) => m.area === exec.assignedArea
+            const areaMeetingsCount = meetings.filter((m) =>
+              isAreaCoveredByAdmin(m.area, exec)
             ).length;
 
             return (
@@ -384,14 +483,15 @@ export default function AdminExecutivesPage() {
                           {exec.name}
                         </h3>
                         <p className="text-xs font-semibold text-[#147D78]">
-                          {exec.assignedDistrict}
+                          {execDistrictLabel}
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => toggleAreaAdmin(exec.id)}
-                      className="cursor-pointer"
+                      disabled={isReadOnlyAdmin}
+                      onClick={() => !isReadOnlyAdmin && toggleAreaAdmin(exec.id)}
+                      className={isReadOnlyAdmin ? "cursor-default" : "cursor-pointer"}
                     >
                       <Badge variant={exec.active ? "teal" : "muted"}>
                         {exec.active ? "Active" : "Paused"}
@@ -400,10 +500,22 @@ export default function AdminExecutivesPage() {
                   </div>
 
                   <div className="mt-4 space-y-2 border-t border-[#E5E7EB] pt-4 text-xs text-[#687586]">
-                    <p className="flex items-center gap-2 font-semibold text-[#101E32]">
-                      <MapPin className="h-3.5 w-3.5 text-[#D6A94F]" />
-                      <span>{exec.assignedArea}</span>
-                    </p>
+                    <div>
+                      <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#101E32]">
+                        <MapPin className="h-3.5 w-3.5 text-[#D6A94F]" />
+                        <span>
+                          Assigned Areas ({execAreas.length}):{" "}
+                          {formatAdminAssignedAreas(exec)}
+                        </span>
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {execAreas.map((areaName) => (
+                          <Badge key={areaName} variant="teal">
+                            {areaName}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
                     <p className="flex items-center gap-2">
                       <Mail className="h-3.5 w-3.5 text-[#147D78]" />
                       <span>{exec.email}</span>
@@ -426,57 +538,128 @@ export default function AdminExecutivesPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setReassignTarget(exec);
-                      setReassignArea(exec.assignedArea);
-                    }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Change Area</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-red-600 hover:bg-red-50"
-                    onClick={() => setRemoveTarget(exec)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Remove</span>
-                  </Button>
-                </div>
+                {!isReadOnlyAdmin && (
+                  <div className="mt-5 flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setManagingAreasTarget(exec);
+                        setManagedAreasSelection(execAreas);
+                      }}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Manage Areas ({execAreas.length})</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-600 hover:bg-red-50"
+                      onClick={() => setRemoveTarget(exec)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Remove</span>
+                    </Button>
+                  </div>
+                )}
               </article>
             );
           })}
         </div>
       </div>
 
-      <ConfirmActionDialog
-        open={Boolean(assignTarget)}
-        onOpenChange={(open) => !open && setAssignTarget(null)}
-        title="Confirm Area Executive Assignment"
-        description={
-          assignTarget
-            ? `Assign ${assignTarget.ownerName} (${assignTarget.hostelName}) as Area Executive Admin for ${selectedArea}?${
-                currentAreaExecutive
-                  ? ` This will replace current executive ${currentAreaExecutive.name} for ${selectedArea}.`
-                  : ""
-              }${
-                !isMemberApproved(assignTarget)
-                  ? ` Note: Member status is currently ${assignTarget.membershipStatus}.`
-                  : ""
-              }`
-            : ""
-        }
-        confirmLabel="Confirm & Assign"
-        confirmVariant="gold"
-        onConfirm={handleConfirmAssign}
-      />
+      {/* Multi-Area Assign Executive Modal */}
+      {assignTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+              <div>
+                <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                  Assign Area Executive Admin
+                </h3>
+                <p className="text-xs text-[#687586]">
+                  Assigning{" "}
+                  <strong className="text-[#101E32]">
+                    {assignTarget.ownerName}
+                  </strong>{" "}
+                  ({assignTarget.hostelName})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignTarget(null)}
+                className="rounded-lg p-1 text-[#687586] hover:bg-[#F4F2ED]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {!isMemberApproved(assignTarget) && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                Note: Member approval status is currently{" "}
+                <strong>{assignTarget.membershipStatus}</strong>.
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-[#147D78]/25 bg-[#147D78]/5 px-3.5 py-2.5 text-xs text-[#101E32]">
+              Multiple Area Admins are supported per area. Select one or more
+              areas below to assign under{" "}
+              <strong>{assignTarget.ownerName}</strong>:
+            </div>
+
+            <div className="grid max-h-60 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {areas.map((a) => {
+                const checked = assignSelectedAreas.includes(a.name);
+                return (
+                  <label
+                    key={a.id}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                      checked
+                        ? "border-[#147D78] bg-[#147D78]/10 font-bold text-[#101E32]"
+                        : "border-[#E5E7EB] bg-[#FAF8F4] text-[#596575]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleAssignAreaOption(a.name)}
+                      className="h-4 w-4 accent-[#147D78]"
+                    />
+                    <span className="truncate">{a.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-4">
+              <span className="text-xs font-bold text-[#101E32]">
+                {assignSelectedAreas.length} Area(s) selected
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAssignTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="gold"
+                  size="sm"
+                  onClick={handleConfirmAssign}
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  <span>Confirm &amp; Assign</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmActionDialog
         open={Boolean(removeTarget)}
@@ -484,7 +667,7 @@ export default function AdminExecutivesPage() {
         title="Remove Area Executive Assignment"
         description={
           removeTarget
-            ? `Remove ${removeTarget.name} from ${removeTarget.assignedArea}?`
+            ? `Remove ${removeTarget.name} from ${formatAdminAssignedAreas(removeTarget)}?`
             : ""
         }
         confirmLabel="Remove Assignment"

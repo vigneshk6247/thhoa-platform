@@ -10,6 +10,8 @@ import React, {
   useState,
 } from "react";
 import {
+  ANNUAL_DEMO_MEMBERSHIP_FEE,
+  ELITE_DEMO_MEMBERSHIP_FEE,
   seedAdminUsers,
   seedAreaAdmins,
   seedAreas,
@@ -28,12 +30,22 @@ import {
 import {
   buildAreaCertificateNumber,
   buildLicenceExpiryNotifications,
+  createAreaAssignmentAdminNotifications,
   createMeetingNotificationsForArea,
   createRegistrationNotifications,
   filterMembersByArea,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  getScopedAdminNotifications,
+  getScopedMemberNotifications,
+  isAreaCoveredByAdmin,
   isLicenceExpired,
+  isMeetingLockedFromEdits,
   isMemberApproved,
+  normalizeAreaKey,
   resolveDistrictForArea,
+  resolveLinkedMemberForAdmin,
+  resolveMemberAssociationRole,
   updateMembershipStatusRecord,
 } from "@/lib/portalHelpers";
 import { authService } from "@/services/auth.service";
@@ -65,10 +77,11 @@ import type {
   MemberNotification,
   OwnerRegistrationDraft,
   PosterTemplateId,
+  SubscriptionTier,
   UploadedDocumentMeta,
 } from "@/types/portal";
 
-const LOCAL_STORAGE_KEY = "tnhoa_demo_portal_v2";
+const LOCAL_STORAGE_KEY = "tnhoa_portal_v3";
 
 interface PersistedDemoState {
   members: MemberAccount[];
@@ -166,15 +179,21 @@ interface PortalContextValue {
   addAreaAdmin: (
     name: string,
     email: string,
-    assignedArea: string,
+    assignedAreas: string | string[],
     phone?: string,
     assignedDistrict?: string,
-    photo?: string
+    photo?: string,
+    memberId?: string
   ) => void;
+  assignAreasToExecutive: (id: string, nextAreas: string[]) => void;
   reassignAreaExecutive: (
     id: string,
     assignedDistrict: string,
     assignedArea: string
+  ) => void;
+  updateSubscriptionTier: (
+    tier: SubscriptionTier,
+    payment?: { paymentRef?: string; amountPaid?: number }
   ) => void;
   removeAreaExecutive: (id: string) => void;
   toggleAreaAdmin: (id: string) => void;
@@ -283,35 +302,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const applyHydratedState = useCallback(
     (parsed: Partial<PersistedDemoState>) => {
       let nextMembers = members;
-      if (Array.isArray(parsed.members) && parsed.members.length > 0) {
-        const seedById = new Map(seedDemoMembers.map((s) => [s.id, s]));
-        const migrated = parsed.members.map((m) => {
-          const seed = seedById.get(m.id);
-          if (seed && m.isDemoSeed) {
-            return {
-              ...m,
-              applicationRef: m.applicationRef.startsWith("TNHOA-")
-                ? seed.applicationRef
-                : m.applicationRef,
-              membershipNumber: m.membershipNumber
-                ? m.membershipNumber.startsWith("TNHOA-")
-                  ? (seed.membershipNumber ?? seed.applicationRef)
-                  : m.membershipNumber
-                : undefined,
-              hostelCategory: m.hostelCategory ?? seed.hostelCategory,
-              licenses:
-                m.licenses && Object.keys(m.licenses).length > 0
-                  ? m.licenses
-                  : seed.licenses,
-            };
-          }
-          return m;
-        });
-        const existingIds = new Set(migrated.map((m) => m.id));
-        const missingSeedMembers = seedDemoMembers.filter(
-          (seed) => !existingIds.has(seed.id)
-        );
-        nextMembers = [...migrated, ...missingSeedMembers];
+      if (Array.isArray(parsed.members)) {
+        nextMembers = parsed.members;
         setMembers(nextMembers);
       }
       if (Array.isArray(parsed.districts) && parsed.districts.length > 0) {
@@ -341,16 +333,40 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       }
       const nextAreaAdmins = Array.isArray(parsed.areaAdmins)
         ? parsed.areaAdmins
-        : areaAdmins;
+        : seedAreaAdmins;
       if (Array.isArray(parsed.areaAdmins)) {
         setAreaAdmins(nextAreaAdmins);
       }
       if (parsed.activeAdmin !== undefined) {
-        setActiveAdmin(parsed.activeAdmin);
+        const baseAdmin = parsed.activeAdmin
+          ? (seedAdminUsers.find((u) => u.id === parsed.activeAdmin?.id) ??
+            parsed.activeAdmin)
+          : null;
+        const liveExec =
+          baseAdmin && baseAdmin.role === "AREA_ADMIN"
+            ? nextAreaAdmins.find(
+                (e) =>
+                  e.id === baseAdmin.id ||
+                  e.email.trim().toLowerCase() ===
+                    baseAdmin.email.trim().toLowerCase()
+              )
+            : undefined;
+        const hydratedAdmin: AdminUser | null =
+          baseAdmin && liveExec
+            ? {
+                ...baseAdmin,
+                assignedArea: liveExec.assignedArea,
+                assignedAreas: liveExec.assignedAreas ?? [liveExec.assignedArea],
+                assignedDistrict: liveExec.assignedDistrict,
+                assignedDistricts: liveExec.assignedDistricts,
+                title: `Area Executive Admin — ${formatAdminAssignedAreas(liveExec)}`,
+              }
+            : baseAdmin;
+        setActiveAdmin(hydratedAdmin);
       }
       const baseNotifs = Array.isArray(parsed.notifications)
         ? parsed.notifications
-        : notifications;
+        : seedNotifications;
       const expiryNotifs = buildLicenceExpiryNotifications(
         nextMembers,
         nextAreaAdmins,
@@ -616,9 +632,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const processDemoPayment = useCallback(
     async (outcome: "SUCCESS" | "FAILED" | "CANCELLED") => {
       if (!activeApplicationId) return null;
-      const result = await paymentService.simulatePayment(outcome);
-
       const targetMember = members.find((m) => m.id === activeApplicationId);
+      const expectedFee =
+        targetMember?.subscriptionTier === "ELITE_LIFETIME"
+          ? ELITE_DEMO_MEMBERSHIP_FEE
+          : ANNUAL_DEMO_MEMBERSHIP_FEE;
+      const result = await paymentService.simulatePayment(outcome, expectedFee);
 
       setMembers((prev) =>
         prev.map((m) => {
@@ -632,6 +651,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               membershipStatus: "PENDING",
               paidAt: result.processedAt,
               amountPaid: result.amount,
+              subscriptionActivatedAt: result.processedAt,
+              ...(m.subscriptionTier === "ELITE_LIFETIME"
+                ? { validityDate: "Lifetime" }
+                : {}),
             };
           }
           return {
@@ -829,56 +852,79 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         feePaid?: number;
       }
     ) => {
-      if (!activeMember || !isMemberApproved(activeMember)) {
+      if (!activeMember && activeAdmin?.role !== "AREA_ADMIN") {
         return null;
       }
-      const normalizedTargetArea = data.area.trim().toLowerCase();
+      const linkedAdminMember =
+        !activeMember && activeAdmin?.role === "AREA_ADMIN"
+          ? resolveLinkedMemberForAdmin(activeAdmin, areaAdmins, members)
+          : null;
+      const actorMember = activeMember ?? linkedAdminMember;
+      if (actorMember && !isMemberApproved(actorMember) && activeAdmin?.role !== "AREA_ADMIN") {
+        return null;
+      }
+
+      const ownerId = actorMember?.id ?? activeAdmin!.id;
+      const ownerName = actorMember?.ownerName ?? activeAdmin!.name;
+      const ownerArea = actorMember?.area ?? activeAdmin!.assignedArea;
+      const ownerDistrict =
+        actorMember?.district ?? activeAdmin!.assignedDistrict ?? "Tamil Nadu";
+      const baseMemNo =
+        actorMember?.membershipNumber ??
+        actorMember?.applicationRef ??
+        activeAdmin?.memberIdNumber ??
+        activeAdmin!.id;
+
+      const normalizedTargetArea = normalizeAreaKey(data.area);
       const isSameArea =
-        normalizedTargetArea === activeMember.area.trim().toLowerCase();
+        normalizedTargetArea === normalizeAreaKey(ownerArea) ||
+        (activeAdmin?.role === "AREA_ADMIN" &&
+          isAreaCoveredByAdmin(data.area, activeAdmin));
       const alreadyPaidForArea = hostels.some(
         (h) =>
-          h.ownerId === activeMember.id &&
-          h.area.trim().toLowerCase() === normalizedTargetArea &&
+          h.ownerId === ownerId &&
+          normalizeAreaKey(h.area) === normalizedTargetArea &&
           (Boolean(h.paymentRef) || (h.feePaid ?? 0) > 0)
       );
       const isAreaFreeOrUnlocked = isSameArea || alreadyPaidForArea;
 
-      // Free in member's registered area or any area already paid for; new outside area requires demo payment
+      // Free in member's registered/assigned area or already paid area; new outside area requires demo payment
       if (!isAreaFreeOrUnlocked && !payment?.paymentRef) {
         return null;
       }
 
-      const resolvedArea = isSameArea ? activeMember.area : data.area.trim();
+      const resolvedArea =
+        normalizedTargetArea === normalizeAreaKey(ownerArea)
+          ? ownerArea
+          : data.area.trim();
       const resolvedDistrict = resolveDistrictForArea(
         resolvedArea,
         areas,
-        activeMember.district
+        ownerDistrict
       );
       const existingAreaHostel = hostels.find(
         (h) =>
-          h.ownerId === activeMember.id &&
-          h.area.trim().toLowerCase() === normalizedTargetArea &&
+          h.ownerId === ownerId &&
+          normalizeAreaKey(h.area) === normalizedTargetArea &&
           Boolean(h.certificateNumber)
       );
       const distinctExistingAreas = new Set(
         hostels
-          .filter((h) => h.ownerId === activeMember.id)
-          .map((h) => h.area.trim().toLowerCase())
+          .filter((h) => h.ownerId === ownerId)
+          .map((h) => normalizeAreaKey(h.area))
       );
-      distinctExistingAreas.add(activeMember.area.trim().toLowerCase());
+      distinctExistingAreas.add(normalizeAreaKey(ownerArea));
       const sequenceIndex = existingAreaHostel
         ? 0
         : isSameArea
           ? 0
           : distinctExistingAreas.size;
-      const baseMemNo =
-        activeMember.membershipNumber ?? activeMember.applicationRef;
       const certificateNumber =
         existingAreaHostel?.certificateNumber ??
         buildAreaCertificateNumber(baseMemNo, resolvedArea, areas, sequenceIndex);
 
       const created = hostelService.createHostelRecord(
-        activeMember.id,
+        ownerId,
         {
           ...data,
           area: resolvedArea,
@@ -900,9 +946,61 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             }
       );
       setHostels((prev) => [created, ...prev]);
+
+      // Notify all active Area Executive Admins covering this area and Statewide Admins
+      const today = new Date().toISOString().slice(0, 10);
+      const matchingExecs = areaAdmins.filter(
+        (e) => e.active && isAreaCoveredByAdmin(resolvedArea, e)
+      );
+      const isNewOutsideArea = !isSameArea;
+      const branchTitle = isNewOutsideArea
+        ? `New Area Hostel Registered — ${created.name}`
+        : `New Hostel Branch Added — ${created.name}`;
+      const branchMsg = `${ownerName} (${baseMemNo}) registered "${created.name}" (${created.bedCapacity} beds) in ${resolvedDistrict} — ${resolvedArea}.`;
+
+      const hostelNotifs: MemberNotification[] = [];
+      for (const areaExec of matchingExecs) {
+        hostelNotifs.push({
+          id: `notif-hostel-exec-${created.id}-${areaExec.id}`,
+          title: branchTitle,
+          message: branchMsg,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "info",
+          area: resolvedArea,
+          district: resolvedDistrict,
+          targetAdminId: areaExec.id,
+          targetRole: "AREA_EXECUTIVE",
+          category: "HOSTEL",
+          memberId: ownerId,
+          memberName: ownerName,
+          hostelName: created.name,
+          membershipId: baseMemNo,
+        });
+      }
+      hostelNotifs.push({
+        id: `notif-hostel-super-${created.id}`,
+        title: branchTitle,
+        message: branchMsg,
+        timestamp: "Just now",
+        notificationDate: today,
+        read: false,
+        type: "info",
+        area: resolvedArea,
+        district: resolvedDistrict,
+        targetRole: "SUPER_ADMIN",
+        category: "HOSTEL",
+        memberId: ownerId,
+        memberName: ownerName,
+        hostelName: created.name,
+        membershipId: baseMemNo,
+      });
+      setNotifications((prev) => [...hostelNotifs, ...prev]);
+
       return created;
     },
-    [activeMember, areas, hostels]
+    [activeAdmin, activeMember, areaAdmins, areas, hostels, members]
   );
 
   const updateHostel = useCallback(
@@ -964,6 +1062,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const approveMemberApplication = useCallback(
     (memberId: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
       const target = members.find((m) => m.id === memberId);
       if (!target) return;
 
@@ -973,22 +1072,37 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       );
 
       setHostels((prev) => {
-        const alreadyHasHostel = prev.some((h) => h.ownerId === target.id);
-        if (alreadyHasHostel) return prev;
+        const alreadyHasPrimary = prev.some(
+          (h) =>
+            h.ownerId === target.id &&
+            (h.isPrimaryBranch || h.id === `hst-${target.id}`)
+        );
+        if (alreadyHasPrimary) return prev;
         const now = new Date().toISOString();
+        const memId = updated.membershipNumber ?? updated.applicationRef;
         return [
           {
             id: `hst-${target.id}`,
             ownerId: target.id,
             name: target.hostelName,
             bedCapacity: target.bedCapacity,
+            district: target.district,
             area: target.area,
             address: target.address,
             pinCode: target.pinCode,
             contactNumber: target.phone,
-            additionalInfo: `Primary registered branch (${updated.membershipNumber})`,
+            additionalInfo: `Primary registered branch (${memId})`,
             buildingPhotoUrl: "/images/tem1.png",
             nameBoardPhotoUrl: "/images/post1.jpeg",
+            registrationStatus: "APPROVED",
+            registeredDate: (updated.approvedAt ?? now).slice(0, 10),
+            certificateNumber: buildAreaCertificateNumber(
+              memId,
+              target.area,
+              areas,
+              0
+            ),
+            isPrimaryBranch: true,
             createdAt: now,
             updatedAt: now,
           },
@@ -996,27 +1110,59 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         ];
       });
 
-      setNotifications((prev) => [
+      const approvedMemId = updated.membershipNumber ?? updated.applicationRef;
+      const matchingExecs = areaAdmins.filter(
+        (e) => e.active && isAreaCoveredByAdmin(target.area, e)
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      const approvalNotifs: MemberNotification[] = [
         {
           id: `notif-approve-${target.id}-${Date.now()}`,
-          title: `Membership Approved — ${updated.membershipNumber}`,
-          message:
-            "Your TNHOA membership is now ACTIVE. Your Digital Membership Certificate, Member ID Card, and branch management are unlocked.",
+          title: `Membership Approved — ${target.ownerName} (${approvedMemId})`,
+          message: `Congratulations ${target.ownerName}! Your TNHOA membership (ID: ${approvedMemId}) for ${target.hostelName} is now ACTIVE. Your Digital Membership Certificate, Common ID Card, and branch management are unlocked.`,
           timestamp: "Just now",
-          notificationDate: new Date().toISOString().slice(0, 10),
+          notificationDate: today,
           read: false,
           type: "success",
           area: target.area,
+          district: target.district,
           targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "MEMBERSHIP",
+          memberId: target.id,
+          memberName: target.ownerName,
+          membershipId: approvedMemId,
+          hostelName: target.hostelName,
         },
-        ...prev,
-      ]);
+      ];
+      for (const areaExec of matchingExecs) {
+        approvalNotifs.push({
+          id: `notif-approve-exec-${target.id}-${areaExec.id}-${Date.now()}`,
+          title: `Member Approved in ${target.area} — ${target.ownerName} (${approvedMemId})`,
+          message: `${target.ownerName} (${approvedMemId} • ${target.hostelName}) has been approved for active TNHOA membership in your area.`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "success",
+          area: target.area,
+          district: target.district,
+          targetAdminId: areaExec.id,
+          targetRole: "AREA_EXECUTIVE",
+          category: "MEMBERSHIP",
+          memberId: target.id,
+          memberName: target.ownerName,
+          membershipId: approvedMemId,
+          hostelName: target.hostelName,
+        });
+      }
+      setNotifications((prev) => [...approvalNotifs, ...prev]);
     },
-    [members]
+    [activeAdmin?.role, areaAdmins, areas, members]
   );
 
   const rejectMemberApplication = useCallback(
     (memberId: string, reason?: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
       const target = members.find((m) => m.id === memberId);
       if (!target) return;
 
@@ -1028,7 +1174,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setNotifications((prev) => [
         {
           id: `notif-reject-${target.id}-${Date.now()}`,
-          title: "Membership Application Rejected",
+          title: `Membership Application Rejected — ${target.ownerName}`,
           message: updated.rejectionReason ?? "Application rejected during verification.",
           timestamp: "Just now",
           notificationDate: new Date().toISOString().slice(0, 10),
@@ -1036,15 +1182,18 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           type: "warning",
           area: target.area,
           targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "MEMBERSHIP",
         },
         ...prev,
       ]);
     },
-    [members]
+    [activeAdmin?.role, members]
   );
 
   const suspendMemberAccount = useCallback(
     (memberId: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
       const target = members.find((m) => m.id === memberId);
       if (!target) return;
       const updated = updateMembershipStatusRecord(target, "SUSPENDED");
@@ -1054,7 +1203,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setNotifications((prev) => [
         {
           id: `notif-suspend-${target.id}-${Date.now()}`,
-          title: "Membership Suspended",
+          title: `Membership Suspended — ${target.ownerName}`,
           message:
             "Your membership status has been marked as Suspended by the State Administration.",
           timestamp: "Just now",
@@ -1063,15 +1212,18 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           type: "warning",
           area: target.area,
           targetMemberId: target.id,
+          targetRole: "MEMBER",
+          category: "MEMBERSHIP",
         },
         ...prev,
       ]);
     },
-    [members]
+    [activeAdmin?.role, members]
   );
 
   const reinstateMemberAccount = useCallback(
     (memberId: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
       const target = members.find((m) => m.id === memberId);
       if (!target) return;
       const updated = updateMembershipStatusRecord(target, "ACTIVE");
@@ -1079,7 +1231,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         prev.map((m) => (m.id === memberId ? updated : m))
       );
     },
-    [members]
+    [activeAdmin?.role, members]
   );
 
   const addDistrict = useCallback((name: string) => {
@@ -1089,12 +1241,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       state: "Tamil Nadu",
       createdAt: new Date().toISOString().slice(0, 10),
     };
+    if (activeAdmin?.role === "ADMIN") return record;
     setDistricts((prev) => [record, ...prev]);
     return record;
-  }, []);
+  }, [activeAdmin?.role]);
 
   const addArea = useCallback(
     (districtId: string, name: string, code: string, description?: string) => {
+      if (activeAdmin?.role === "ADMIN") return null;
       const district = districts.find((d) => d.id === districtId);
       if (!district) return null;
       const formattedName = name.includes("–")
@@ -1111,7 +1265,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setAreas((prev) => [record, ...prev]);
       return record;
     },
-    [districts]
+    [activeAdmin?.role, districts]
   );
 
   const updateArea = useCallback(
@@ -1119,6 +1273,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaId: string,
       updates: { name: string; code: string; description?: string }
     ) => {
+      if (activeAdmin?.role === "ADMIN") return;
       setAreas((prev) =>
         prev.map((a) =>
           a.id === areaId
@@ -1132,6 +1287,18 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         )
       );
     },
+    [activeAdmin?.role]
+  );
+
+  const syncRolesWithAreaAdmins = useCallback(
+    (nextAreaAdmins: AreaAdminAssignment[]) => {
+      setMembers((prev) =>
+        prev.map((m) => ({
+          ...m,
+          role: resolveMemberAssociationRole(m, nextAreaAdmins),
+        }))
+      );
+    },
     []
   );
 
@@ -1139,74 +1306,407 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     (
       name: string,
       email: string,
-      assignedArea: string,
+      assignedAreasInput: string | string[],
       phone = "+91 98400 00000",
       assignedDistrict?: string,
-      photo = "/images/img5.png"
+      photo = "/images/img5.png",
+      memberId?: string
     ) => {
-      const matchedArea = areas.find((a) => a.name === assignedArea);
-      const district =
-        assignedDistrict ?? matchedArea?.districtName ?? "Chennai";
+      if (activeAdmin?.role === "ADMIN") return;
+      const incomingAreas = (
+        Array.isArray(assignedAreasInput)
+          ? assignedAreasInput
+          : [assignedAreasInput]
+      )
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (incomingAreas.length === 0) return;
+
       const normalizedEmail = email.trim().toLowerCase();
-      setAreaAdmins((prev) => [
-        {
-          id: `exec-${Date.now()}`,
+      const matchedExisting = areaAdmins.find(
+        (existing) =>
+          (memberId && existing.memberId === memberId) ||
+          existing.email.trim().toLowerCase() === normalizedEmail
+      );
+
+      const mergedAreas = getAdminAssignedAreas({
+        assignedArea: incomingAreas[0],
+        assignedAreas: matchedExisting
+          ? [...getAdminAssignedAreas(matchedExisting), ...incomingAreas]
+          : incomingAreas,
+      });
+      const primaryArea = mergedAreas[0];
+      const mergedDistricts = Array.from(
+        new Set(
+          mergedAreas.map((aName) =>
+            resolveDistrictForArea(
+              aName,
+              areas,
+              assignedDistrict ?? "Tamil Nadu"
+            )
+          )
+        )
+      );
+      const primaryDistrict =
+        assignedDistrict ?? mergedDistricts[0] ?? "Chennai";
+      const execId = matchedExisting?.id ?? `exec-${Date.now()}`;
+      const areasSummary = mergedAreas.join(", ");
+
+      setAreaAdmins((prev) => {
+        const updatedRecord: AreaAdminAssignment = {
+          id: execId,
+          memberId: memberId ?? matchedExisting?.memberId,
           name: name.trim(),
           email: normalizedEmail,
           phone: phone.trim(),
-          photo,
-          assignedDistrict: district,
-          assignedArea,
+          photo: photo || matchedExisting?.photo || "/images/img5.png",
+          assignedDistrict: primaryDistrict,
+          assignedDistricts: mergedDistricts,
+          assignedArea: primaryArea,
+          assignedAreas: mergedAreas,
           active: true,
+        };
+        const others = prev.filter((existing) => existing.id !== execId);
+        const next = [updatedRecord, ...others];
+        syncRolesWithAreaAdmins(next);
+        return next;
+      });
+
+      setActiveAdmin((prev) =>
+        prev && prev.id === execId
+          ? {
+              ...prev,
+              assignedDistrict: primaryDistrict,
+              assignedDistricts: mergedDistricts,
+              assignedArea: primaryArea,
+              assignedAreas: mergedAreas,
+              title: `Area Executive Admin — ${areasSummary}`,
+            }
+          : prev
+      );
+
+      const matchedMember = members.find(
+        (m) =>
+          (memberId && m.id === memberId) ||
+          m.email.trim().toLowerCase() === normalizedEmail
+      );
+      if (matchedMember) {
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.id === matchedMember.id
+              ? {
+                  ...m,
+                  role: "AREA_ADMIN",
+                  subscriptionTier: "ELITE_LIFETIME",
+                  subscriptionActivatedAt:
+                    m.subscriptionActivatedAt ?? new Date().toISOString(),
+                }
+              : m
+          )
+        );
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const stamp = Date.now();
+      const promoNotifs: MemberNotification[] = [
+        {
+          id: `notif-promo-exec-${execId}-${stamp}`,
+          title: `Promoted to Area Executive Admin — ${areasSummary}`,
+          message: `Congratulations ${name.trim()}! You have been appointed as Area Executive Admin for ${areasSummary}. You are also eligible for the TNHOA Lifetime Subscription.`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "success",
+          area: primaryArea,
+          district: primaryDistrict,
+          targetAdminId: execId,
+          targetRole: "AREA_EXECUTIVE",
+          category: "MEMBERSHIP",
+          memberId: matchedMember?.id ?? memberId,
+          memberName: name.trim(),
+          membershipId:
+            matchedMember?.membershipNumber ?? matchedMember?.applicationRef,
         },
-        ...prev.filter(
-          (existing) =>
-            existing.assignedArea !== assignedArea &&
-            existing.email.trim().toLowerCase() !== normalizedEmail
-        ),
-      ]);
+      ];
+      if (matchedMember) {
+        promoNotifs.push({
+          id: `notif-promo-mem-${matchedMember.id}-${stamp}`,
+          title: `Promoted to Area Admin — ${areasSummary}`,
+          message: `Congratulations ${matchedMember.ownerName}! You have been promoted to Area Executive Admin for ${areasSummary}. Your common ID Card displays your Area Admin role and Lifetime Subscription eligibility is unlocked.`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "success",
+          area: primaryArea,
+          district: primaryDistrict,
+          targetMemberId: matchedMember.id,
+          targetRole: "MEMBER",
+          category: "MEMBERSHIP",
+          memberId: matchedMember.id,
+          memberName: matchedMember.ownerName,
+          membershipId:
+            matchedMember.membershipNumber ?? matchedMember.applicationRef,
+        });
+      }
+      const adminBroadcasts = createAreaAssignmentAdminNotifications({
+        eventId: `assign-${execId}-${stamp}`,
+        title: `Area Assignment Update — ${areasSummary}`,
+        message: `Super Admin (${activeAdmin?.name ?? "Treasurer"}) assigned ${name.trim()} as Area Executive Admin for ${areasSummary}.`,
+        area: primaryArea,
+        district: primaryDistrict,
+        type: "success",
+        memberId: matchedMember?.id ?? memberId,
+        memberName: name.trim(),
+        membershipId:
+          matchedMember?.membershipNumber ?? matchedMember?.applicationRef,
+      });
+      setNotifications((prev) => [...adminBroadcasts, ...promoNotifs, ...prev]);
     },
-    [areas]
+    [activeAdmin?.name, activeAdmin?.role, areaAdmins, areas, members, syncRolesWithAreaAdmins]
   );
 
-  const reassignAreaExecutive = useCallback(
-    (id: string, assignedDistrict: string, assignedArea: string) => {
-      setAreaAdmins((prev) =>
-        prev.map((a) =>
-          a.id === id
-            ? { ...a, assignedDistrict, assignedArea }
-            : a
+  const assignAreasToExecutive = useCallback(
+    (id: string, nextAreasInput: string[]) => {
+      if (activeAdmin?.role === "ADMIN") return;
+      const cleanAreas = getAdminAssignedAreas({
+        assignedAreas: nextAreasInput,
+      });
+      if (cleanAreas.length === 0) return;
+
+      const targetExec = areaAdmins.find((a) => a.id === id);
+      if (!targetExec) return;
+
+      const mergedDistricts = Array.from(
+        new Set(
+          cleanAreas.map((aName) =>
+            resolveDistrictForArea(aName, areas, targetExec.assignedDistrict)
+          )
         )
       );
+      const primaryArea = cleanAreas[0];
+      const primaryDistrict = mergedDistricts[0] ?? targetExec.assignedDistrict;
+      const areasSummary = formatAdminAssignedAreas({
+        assignedArea: primaryArea,
+        assignedAreas: cleanAreas,
+      });
+
+      setAreaAdmins((prev) => {
+        const next = prev.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                assignedDistrict: primaryDistrict,
+                assignedDistricts: mergedDistricts,
+                assignedArea: primaryArea,
+                assignedAreas: cleanAreas,
+              }
+            : a
+        );
+        syncRolesWithAreaAdmins(next);
+        return next;
+      });
       setActiveAdmin((prev) =>
         prev && prev.id === id
           ? {
               ...prev,
-              assignedDistrict,
-              assignedArea,
-              title: `Area Executive Admin — ${assignedArea}`,
+              assignedDistrict: primaryDistrict,
+              assignedDistricts: mergedDistricts,
+              assignedArea: primaryArea,
+              assignedAreas: cleanAreas,
+              title: `Area Executive Admin — ${areasSummary}`,
             }
           : prev
       );
+
+      const stamp = Date.now();
+      const execNotif: MemberNotification = {
+        id: `notif-multi-assign-exec-${id}-${stamp}`,
+        title: `Assigned Areas Updated (${cleanAreas.length})`,
+        message: `${targetExec.name}, Super Admin updated your assigned Area Executive zones to: ${areasSummary}.`,
+        timestamp: "Just now",
+        notificationDate: new Date().toISOString().slice(0, 10),
+        read: false,
+        type: "info",
+        area: primaryArea,
+        district: primaryDistrict,
+        targetAdminId: id,
+        targetRole: "AREA_EXECUTIVE",
+        category: "MEMBERSHIP",
+        memberId: targetExec.memberId,
+        memberName: targetExec.name,
+      };
+      const adminBroadcasts = createAreaAssignmentAdminNotifications({
+        eventId: `multi-assign-${id}-${stamp}`,
+        title: `Area Assignment Updated — ${targetExec.name}`,
+        message: `Super Admin (${activeAdmin?.name ?? "Treasurer"}) assigned ${cleanAreas.length} area(s) under ${targetExec.name}: ${areasSummary}.`,
+        area: primaryArea,
+        district: primaryDistrict,
+        type: "info",
+        memberId: targetExec.memberId,
+        memberName: targetExec.name,
+      });
+      setNotifications((prev) => [execNotif, ...adminBroadcasts, ...prev]);
     },
-    []
+    [activeAdmin?.name, activeAdmin?.role, areaAdmins, areas, syncRolesWithAreaAdmins]
   );
 
-  const removeAreaExecutive = useCallback((id: string) => {
-    setAreaAdmins((prev) => prev.filter((a) => a.id !== id));
-  }, []);
+  const reassignAreaExecutive = useCallback(
+    (id: string, assignedDistrict: string, assignedArea: string) => {
+      void assignedDistrict;
+      assignAreasToExecutive(id, [assignedArea]);
+    },
+    [assignAreasToExecutive]
+  );
 
-  const toggleAreaAdmin = useCallback((id: string) => {
-    setAreaAdmins((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, active: !a.active } : a))
-    );
-  }, []);
+  const updateSubscriptionTier = useCallback(
+    (
+      tier: SubscriptionTier,
+      payment?: { paymentRef?: string; amountPaid?: number }
+    ) => {
+      const nowIso = new Date().toISOString();
+      const linkedMember =
+        activeMember ??
+        (activeAdmin
+          ? resolveLinkedMemberForAdmin(activeAdmin, areaAdmins, members)
+          : null);
+
+      if (linkedMember) {
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.id === linkedMember.id
+              ? {
+                  ...m,
+                  subscriptionTier: tier,
+                  subscriptionActivatedAt: nowIso,
+                  ...(tier === "ELITE_LIFETIME"
+                    ? { validityDate: "Lifetime" }
+                    : {}),
+                  ...(payment?.paymentRef ? { paymentRef: payment.paymentRef } : {}),
+                  ...(payment?.amountPaid !== undefined
+                    ? { amountPaid: payment.amountPaid }
+                    : {}),
+                }
+              : m
+          )
+        );
+
+        if (tier === "ELITE_LIFETIME" && payment?.paymentRef) {
+          setNotifications((prev) => [
+            {
+              id: `notif-sub-upgrade-${linkedMember.id}-${Date.now()}`,
+              title: "Elite Lifetime Subscription Activated",
+              message: `Thank you! Your membership plan has been upgraded to Elite Lifetime Subscription (Ref: ${payment.paymentRef}).`,
+              timestamp: "Just now",
+              notificationDate: nowIso.slice(0, 10),
+              read: false,
+              type: "success",
+              area: linkedMember.area,
+              targetMemberId: linkedMember.id,
+              targetRole: "MEMBER",
+              category: "MEMBERSHIP",
+            },
+            ...prev,
+          ]);
+        }
+      }
+
+      if (activeAdmin) {
+        setActiveAdmin((prev) =>
+          prev
+            ? {
+                ...prev,
+                subscriptionTier: tier,
+              }
+            : prev
+        );
+      }
+    },
+    [activeAdmin, activeMember, areaAdmins, members]
+  );
+
+  const removeAreaExecutive = useCallback(
+    (id: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
+      const targetExec = areaAdmins.find((a) => a.id === id);
+      setAreaAdmins((prev) => {
+        const next = prev.filter((a) => a.id !== id);
+        syncRolesWithAreaAdmins(next);
+        return next;
+      });
+      if (targetExec) {
+        const stamp = Date.now();
+        const adminBroadcasts = createAreaAssignmentAdminNotifications({
+          eventId: `remove-${id}-${stamp}`,
+          title: `Area Assignment Removed — ${targetExec.assignedArea}`,
+          message: `Super Admin (${activeAdmin?.name ?? "Treasurer"}) removed ${targetExec.name}'s Area Executive Admin assignment for ${targetExec.assignedArea}.`,
+          area: targetExec.assignedArea,
+          district: targetExec.assignedDistrict,
+          type: "warning",
+          memberId: targetExec.memberId,
+          memberName: targetExec.name,
+        });
+        setNotifications((prev) => [...adminBroadcasts, ...prev]);
+      }
+    },
+    [activeAdmin?.name, activeAdmin?.role, areaAdmins, syncRolesWithAreaAdmins]
+  );
+
+  const toggleAreaAdmin = useCallback(
+    (id: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
+      const targetExec = areaAdmins.find((a) => a.id === id);
+      setAreaAdmins((prev) => {
+        const next = prev.map((a) =>
+          a.id === id ? { ...a, active: !a.active } : a
+        );
+        syncRolesWithAreaAdmins(next);
+        return next;
+      });
+      if (targetExec) {
+        const nextActive = !targetExec.active;
+        const stamp = Date.now();
+        const execNotif: MemberNotification = {
+          id: `notif-toggle-exec-${id}-${stamp}`,
+          title: `Area Executive Status ${nextActive ? "Activated" : "Paused"}`,
+          message: `Your Area Executive Admin assignment for ${targetExec.assignedArea} has been ${nextActive ? "activated" : "paused"} by Super Admin.`,
+          timestamp: "Just now",
+          notificationDate: new Date().toISOString().slice(0, 10),
+          read: false,
+          type: nextActive ? "success" : "warning",
+          area: targetExec.assignedArea,
+          district: targetExec.assignedDistrict,
+          targetAdminId: id,
+          targetRole: "AREA_EXECUTIVE",
+          category: "MEMBERSHIP",
+          memberId: targetExec.memberId,
+          memberName: targetExec.name,
+        };
+        const adminBroadcasts = createAreaAssignmentAdminNotifications({
+          eventId: `toggle-${id}-${stamp}`,
+          title: `Area Assignment ${nextActive ? "Activated" : "Paused"} — ${targetExec.assignedArea}`,
+          message: `Super Admin (${activeAdmin?.name ?? "Treasurer"}) ${nextActive ? "activated" : "paused"} ${targetExec.name}'s Area Executive Admin status for ${targetExec.assignedArea}.`,
+          area: targetExec.assignedArea,
+          district: targetExec.assignedDistrict,
+          type: nextActive ? "success" : "warning",
+          memberId: targetExec.memberId,
+          memberName: targetExec.name,
+        });
+        setNotifications((prev) => [execNotif, ...adminBroadcasts, ...prev]);
+      }
+    },
+    [activeAdmin?.name, activeAdmin?.role, areaAdmins, syncRolesWithAreaAdmins]
+  );
 
   const notifyApprovedMembersForMeeting = useCallback(
-    (meeting: MeetingRecord, action: "CREATED" | "UPDATED" | "CANCELLED") => {
+    (
+      meeting: MeetingRecord,
+      action: "CREATED" | "UPDATED" | "CANCELLED",
+      creator?: { id?: string; role: AdminRole | "HOSTEL_OWNER"; name: string }
+    ) => {
       const approvedAreaMembers = filterMembersByArea(
         members,
-        meeting.area
+        meeting.area,
+        hostels
       ).filter(isMemberApproved);
 
       const newNotifs = createMeetingNotificationsForArea(
@@ -1214,15 +1714,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         action,
         approvedAreaMembers,
         areaAdmins,
-        members
+        members,
+        seedAdminUsers,
+        creator
       );
 
       if (newNotifs.length > 0) {
-        setNotifications((prev) => [...newNotifs, ...prev]);
+        setNotifications((prev) => {
+          const existingIds = new Set(prev.map((n) => n.id));
+          const uniqueNew = newNotifs.filter((n) => !existingIds.has(n.id));
+          return [...uniqueNew, ...prev];
+        });
+        return newNotifs.length;
       }
-      return newNotifs.length;
+      return 0;
     },
-    [areaAdmins, members]
+    [areaAdmins, hostels, members]
   );
 
   const createMeeting = useCallback(
@@ -1243,8 +1750,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         areaAdmins.find(
           (e) =>
             e.active &&
-            e.email.trim().toLowerCase() ===
-              activeMember.email.trim().toLowerCase()
+            ((e.memberId && e.memberId === activeMember.id) ||
+              e.email.trim().toLowerCase() ===
+                activeMember.email.trim().toLowerCase())
         );
 
       const createdByRole =
@@ -1253,6 +1761,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         (activeMemberExec ? "AREA_ADMIN" : undefined);
       const createdByName =
         extra?.createdByName ?? activeAdmin?.name ?? activeMemberExec?.name;
+      const createdById = activeAdmin?.id ?? activeMemberExec?.id;
 
       if (!createdByRole || !createdByName) return null;
 
@@ -1266,7 +1775,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         createdByName,
       });
       setMeetings((prev) => [created, ...prev]);
-      notifyApprovedMembersForMeeting(created, "CREATED");
+      notifyApprovedMembersForMeeting(created, "CREATED", {
+        id: createdById,
+        role: createdByRole,
+        name: createdByName,
+      });
       return created;
     },
     [activeAdmin, activeMember, areaAdmins, notifyApprovedMembersForMeeting]
@@ -1295,6 +1808,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       customLogoUrl?: string,
       extra?: { startTime?: string; endTime?: string; imageUrl?: string }
     ) => {
+      if (activeAdmin?.role === "ADMIN") return;
+      const existing = meetings.find((m) => m.id === meetingId);
+      if (!existing || isMeetingLockedFromEdits(existing)) return;
       const agenda = input.agendaText
         .split("\n")
         .map((l) => l.trim())
@@ -1330,24 +1846,26 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         notifyApprovedMembersForMeeting(updatedMeeting, "UPDATED");
       }
     },
-    [notifyApprovedMembersForMeeting]
+    [activeAdmin?.role, meetings, notifyApprovedMembersForMeeting]
   );
 
   const cancelMeeting = useCallback(
     (meetingId: string) => {
+      if (activeAdmin?.role === "ADMIN") return;
       const existing = meetings.find((m) => m.id === meetingId);
-      if (!existing) return;
+      if (!existing || isMeetingLockedFromEdits(existing)) return;
       const cancelled: MeetingRecord = { ...existing, status: "Cancelled" };
       setMeetings((prev) =>
         prev.map((m) => (m.id === meetingId ? cancelled : m))
       );
       notifyApprovedMembersForMeeting(cancelled, "CANCELLED");
     },
-    [meetings, notifyApprovedMembersForMeeting]
+    [activeAdmin?.role, meetings, notifyApprovedMembersForMeeting]
   );
 
   const updateAttendanceStatus = useCallback(
     (meetingId: string, memberId: string, status: AttendanceStatus) => {
+      if (activeAdmin?.role === "ADMIN") return;
       setAttendance((prev) => {
         const exists = prev.some(
           (r) => r.meetingId === meetingId && r.memberId === memberId
@@ -1373,7 +1891,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         ];
       });
     },
-    [members]
+    [activeAdmin?.role, members]
   );
 
   const markNotificationRead = useCallback((id: string) => {
@@ -1384,37 +1902,31 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsReadForMember = useCallback(
     (member: MemberAccount) => {
-      setNotifications((prev) =>
-        prev.map((n) => {
-          const belongsToMember =
-            n.targetMemberId === member.id ||
-            (!n.targetMemberId && n.area === member.area);
-          return belongsToMember ? { ...n, read: true } : n;
-        })
+      const assignedAreaExec = areaAdmins.find(
+        (e) =>
+          e.active &&
+          ((e.memberId && e.memberId === member.id) ||
+            e.email.trim().toLowerCase() === member.email.trim().toLowerCase())
       );
+      setNotifications((prev) => {
+        const visibleIds = new Set(
+          getScopedMemberNotifications(prev, member, assignedAreaExec).map(
+            (n) => n.id
+          )
+        );
+        return prev.map((n) => (visibleIds.has(n.id) ? { ...n, read: true } : n));
+      });
     },
-    []
+    [areaAdmins]
   );
 
   const markAllNotificationsReadForAdmin = useCallback((admin: AdminUser) => {
-    const normalizedArea = admin.assignedArea.trim().toLowerCase();
-    setNotifications((prev) =>
-      prev.map((n) => {
-        if (admin.role === "SUPER_ADMIN") {
-          const isSuper =
-            n.targetRole !== "MEMBER" && n.targetRole !== "AREA_EXECUTIVE";
-          return isSuper ? { ...n, read: true } : n;
-        }
-        if (n.targetRole === "MEMBER" || n.targetRole === "SUPER_ADMIN") {
-          return n;
-        }
-        const belongsToArea =
-          n.targetAdminId === admin.id ||
-          (n.area ?? "").trim().toLowerCase() === normalizedArea ||
-          (n.category !== "REGISTRATION" && n.area === "All Tamil Nadu");
-        return belongsToArea ? { ...n, read: true } : n;
-      })
-    );
+    setNotifications((prev) => {
+      const visibleIds = new Set(
+        getScopedAdminNotifications(prev, admin).map((n) => n.id)
+      );
+      return prev.map((n) => (visibleIds.has(n.id) ? { ...n, read: true } : n));
+    });
   }, []);
 
   const submitMemberLicense = useCallback(
@@ -1506,20 +2018,17 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      const areaExec = areaAdmins.find(
-        (e) =>
-          e.active &&
-          e.assignedArea.trim().toLowerCase() ===
-            target.area.trim().toLowerCase()
+      const matchingExecs = areaAdmins.filter(
+        (e) => e.active && isAreaCoveredByAdmin(target.area, e)
       );
       const label = LICENSE_LABELS[type];
       const memberIdDisplay = target.membershipNumber ?? target.applicationRef;
       const newAlerts: MemberNotification[] = [];
 
       if (isRenewal) {
-        if (areaExec) {
+        for (const areaExec of matchingExecs) {
           newAlerts.push({
-            id: `notif-lic-ren-exec-${memberId}-${type}-${Date.now()}`,
+            id: `notif-lic-ren-exec-${memberId}-${areaExec.id}-${type}-${Date.now()}`,
             title: `Renewal Application Submitted – ${target.hostelName}`,
             message: `${target.ownerName} (${memberIdDisplay}) submitted ${label} renewal (No: ${input.licenseNumber.trim()}, Expiry: ${input.expiryDate}) for ${target.area}. Please review and approve/reject.`,
             timestamp: "Just now",
@@ -1549,6 +2058,23 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           licenseExpiryDate: input.expiryDate,
         });
       } else {
+        for (const areaExec of matchingExecs) {
+          newAlerts.push({
+            id: `notif-lic-new-exec-${memberId}-${areaExec.id}-${type}-${Date.now()}`,
+            title: `First-Time License Submitted – ${target.hostelName}`,
+            message: `${target.ownerName} (${memberIdDisplay} • ${target.area}) uploaded first-time ${label} (${input.licenseNumber.trim()}). Awaiting Super Admin review.`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "info",
+            area: target.area,
+            targetAdminId: areaExec.id,
+            targetRole: "AREA_EXECUTIVE",
+            category: "LICENSE_APPROVAL",
+            licenseType: type,
+            licenseExpiryDate: input.expiryDate,
+          });
+        }
         newAlerts.push({
           id: `notif-lic-new-super-${memberId}-${type}-${Date.now()}`,
           title: `First-Time License Submitted – ${target.hostelName}`,
@@ -1650,6 +2176,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           areaAdmins,
           cleaned
         );
+        const matchingExecs = areaAdmins.filter(
+          (e) => e.active && isAreaCoveredByAdmin(target.area, e)
+        );
         const memberAlert: MemberNotification = {
           id: `notif-lic-approved-mem-${memberId}-${type}-${Date.now()}`,
           title: `License Approved – ${LICENSE_LABELS[type]}`,
@@ -1665,7 +2194,25 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           licenseType: type,
           licenseExpiryDate: lic.expiryDate,
         };
-        return [memberAlert, ...expAlerts, ...cleaned];
+        const statusAlerts: MemberNotification[] = [memberAlert];
+        for (const areaExec of matchingExecs) {
+          statusAlerts.push({
+            id: `notif-lic-approved-exec-${memberId}-${areaExec.id}-${type}-${Date.now()}`,
+            title: `License Approved – ${target.hostelName}`,
+            message: `${LICENSE_LABELS[type]} (${lic.licenseNumber}) for ${target.ownerName} in ${target.area} was approved by Super Admin.`,
+            timestamp: "Just now",
+            notificationDate: today,
+            read: false,
+            type: "success",
+            area: target.area,
+            targetAdminId: areaExec.id,
+            targetRole: "AREA_EXECUTIVE",
+            category: "LICENSE_APPROVAL",
+            licenseType: type,
+            licenseExpiryDate: lic.expiryDate,
+          });
+        }
+        return [...statusAlerts, ...expAlerts, ...cleaned];
       });
 
       return { ok: true };
@@ -1730,7 +2277,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         )
       );
 
-      setNotifications((prev) => [
+      const matchingExecs = areaAdmins.filter(
+        (e) => e.active && isAreaCoveredByAdmin(target.area, e)
+      );
+      const rejAlerts: MemberNotification[] = [
         {
           id: `notif-lic-rej-mem-${memberId}-${type}-${Date.now()}`,
           title: `License Rejected – ${LICENSE_LABELS[type]}`,
@@ -1745,12 +2295,28 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           category: "LICENSE_APPROVAL",
           licenseType: type,
         },
-        ...prev,
-      ]);
+      ];
+      for (const areaExec of matchingExecs) {
+        rejAlerts.push({
+          id: `notif-lic-rej-exec-${memberId}-${areaExec.id}-${type}-${Date.now()}`,
+          title: `License Rejected – ${target.hostelName}`,
+          message: `Super Admin rejected ${LICENSE_LABELS[type]} for ${target.ownerName} (${target.area}): ${cleanReason}`,
+          timestamp: "Just now",
+          notificationDate: today,
+          read: false,
+          type: "warning",
+          area: target.area,
+          targetAdminId: areaExec.id,
+          targetRole: "AREA_EXECUTIVE",
+          category: "LICENSE_APPROVAL",
+          licenseType: type,
+        });
+      }
+      setNotifications((prev) => [...rejAlerts, ...prev]);
 
       return { ok: true };
     },
-    [activeAdmin, members]
+    [activeAdmin, areaAdmins, members]
   );
 
   const approveRenewalLicense = useCallback(
@@ -1773,14 +2339,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           error: "Cannot approve renewal without an uploaded license document.",
         };
       }
-      if (
-        target.area.trim().toLowerCase() !==
-        activeAdmin.assignedArea.trim().toLowerCase()
-      ) {
+      if (!isAreaCoveredByAdmin(target.area, activeAdmin)) {
         return {
           ok: false,
           error:
-            "Area restriction: You can only approve renewals for members inside your assigned area.",
+            "Area restriction: You can only approve renewals for members inside your assigned area(s).",
         };
       }
       if (lic.approvalStatus !== "PENDING_RENEWAL_APPROVAL") {
@@ -1914,14 +2477,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       if (!target || !lic || lic.approvalStatus !== "PENDING_RENEWAL_APPROVAL") {
         return { ok: false, error: "Pending renewal application not found." };
       }
-      if (
-        target.area.trim().toLowerCase() !==
-        activeAdmin.assignedArea.trim().toLowerCase()
-      ) {
+      if (!isAreaCoveredByAdmin(target.area, activeAdmin)) {
         return {
           ok: false,
           error:
-            "Area restriction: You can only review renewals inside your assigned area.",
+            "Area restriction: You can only review renewals inside your assigned area(s).",
         };
       }
 
@@ -2074,9 +2634,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       addArea,
       updateArea,
       addAreaAdmin,
+      assignAreasToExecutive,
       reassignAreaExecutive,
       removeAreaExecutive,
       toggleAreaAdmin,
+      updateSubscriptionTier,
       createMeeting,
       createOwnerMeeting,
       updateMeeting,
@@ -2125,9 +2687,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       addArea,
       updateArea,
       addAreaAdmin,
+      assignAreasToExecutive,
       reassignAreaExecutive,
       removeAreaExecutive,
       toggleAreaAdmin,
+      updateSubscriptionTier,
       createMeeting,
       createOwnerMeeting,
       updateMeeting,

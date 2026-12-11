@@ -79,6 +79,7 @@ export interface CommitteeMember {
   name: string;
   designation: string;
   image: string;
+  fullImage?: string;
   isFoundingMember: boolean;
   roleOrder: number;
   verifiedNotes?: string;

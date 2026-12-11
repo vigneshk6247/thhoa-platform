@@ -8,11 +8,20 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  Lock,
   MapPin,
   X,
   XCircle,
 } from "lucide-react";
-import { filterMembersByArea, isMemberApproved } from "@/lib/portalHelpers";
+import {
+  filterMembersByArea,
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  isAreaCoveredByAdmin,
+  isMeetingLockedFromEdits,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import type { MeetingRecord, UploadedDocumentMeta } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -34,11 +43,12 @@ export default function AreaAdminMeetingsPage() {
     cancelMeeting,
   } = usePortal();
 
-  const assignedArea = activeAdmin?.assignedArea ?? "";
+  const assignedAreas = getAdminAssignedAreas(activeAdmin);
+  const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Unassigned";
   const areaMeetings = meetings.filter(
-    (m) => m.area === assignedArea || m.area === "All Tamil Nadu"
+    (m) => isAreaCoveredByAdmin(m.area, activeAdmin) || m.area === "All Tamil Nadu"
   );
-  const approvedAreaCount = filterMembersByArea(members, assignedArea).filter(
+  const approvedAreaCount = filterMembersByAreas(members, assignedAreas).filter(
     isMemberApproved
   ).length;
 
@@ -50,6 +60,7 @@ export default function AreaAdminMeetingsPage() {
   const [posterId, setPosterId] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
+  const [targetArea, setTargetArea] = useState("");
   const [description, setDescription] = useState("");
   const [agendaText, setAgendaText] = useState(
     "Compliance & safety review\nLocal civic coordination\nMember Q&A"
@@ -76,9 +87,15 @@ export default function AreaAdminMeetingsPage() {
     >
   >({});
 
+  const resolvedTargetArea =
+    targetArea && assignedAreas.includes(targetArea)
+      ? targetArea
+      : assignedAreas[0] ?? activeAdmin?.assignedArea ?? "";
+
   const resetForm = () => {
     setEditingMeeting(null);
     setTitle("");
+    setTargetArea(assignedAreas[0] ?? "");
     setDescription("");
     setAgendaText(
       "Compliance & safety review\nLocal civic coordination\nMember Q&A"
@@ -98,8 +115,10 @@ export default function AreaAdminMeetingsPage() {
   };
 
   const openEdit = (m: MeetingRecord) => {
+    if (isMeetingLockedFromEdits(m)) return;
     setEditingMeeting(m);
     setTitle(m.title);
+    setTargetArea(m.area);
     setDescription(m.description);
     setAgendaText(m.agenda.join("\n"));
     setDate(m.date);
@@ -150,6 +169,10 @@ export default function AreaAdminMeetingsPage() {
 
     setFieldErrors({});
 
+    const targetAreaApprovedCount = filterMembersByArea(
+      members,
+      resolvedTargetArea
+    ).filter(isMemberApproved).length;
     const timeRange = `${startTime.trim()} – ${endTime.trim()}`;
     const payload = {
       title: title.trim(),
@@ -157,10 +180,10 @@ export default function AreaAdminMeetingsPage() {
       time: timeRange,
       venue: venue.trim(),
       address: address.trim(),
-      area: assignedArea,
+      area: resolvedTargetArea,
       description: description.trim(),
       agendaText,
-      additionalDetails: `Arranged by Area Executive Admin (${assignedArea})`,
+      additionalDetails: `Arranged by Area Executive Admin (${resolvedTargetArea})`,
     };
 
     if (editingMeeting) {
@@ -176,7 +199,7 @@ export default function AreaAdminMeetingsPage() {
         }
       );
       toast.success(
-        `Updated meeting and updated notifications for ${approvedAreaCount} approved member(s) in ${assignedArea}.`
+        `Updated meeting and updated notifications for ${targetAreaApprovedCount} approved member(s) in ${resolvedTargetArea}.`
       );
     } else {
       createMeeting(payload, "teal-community", undefined, {
@@ -185,7 +208,7 @@ export default function AreaAdminMeetingsPage() {
         imageUrl: imageDoc?.previewUrl,
       });
       toast.success(
-        `Meeting created! Auto-notified ${approvedAreaCount} approved member(s) in ${assignedArea}.`
+        `Meeting created! Auto-notified ${targetAreaApprovedCount} approved member(s) in ${resolvedTargetArea}.`
       );
     }
 
@@ -267,6 +290,25 @@ export default function AreaAdminMeetingsPage() {
                   </p>
                 )}
               </div>
+
+              {assignedAreas.length > 1 && (
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-bold uppercase text-[#101E32]">
+                    Target Assigned Area *
+                  </label>
+                  <select
+                    value={resolvedTargetArea}
+                    onChange={(e) => setTargetArea(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#101E32]"
+                  >
+                    {assignedAreas.map((areaName) => (
+                      <option key={areaName} value={areaName}>
+                        {areaName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase text-[#101E32]">
@@ -503,29 +545,41 @@ export default function AreaAdminMeetingsPage() {
                       </h3>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {m.status === "Upcoming" && (
-                        <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openEdit(m)}
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Edit</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="text-red-600 hover:bg-red-50"
-                            onClick={() => setCancelTarget(m)}
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                            <span>Cancel Meeting</span>
-                          </Button>
-                        </>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isMeetingLockedFromEdits(m) ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
+                          <Lock className="h-3 w-3 text-[#D6A94F]" />
+                          <span>
+                            Locked •{" "}
+                            {m.createdByRole === "SUPER_ADMIN"
+                              ? "Super Admin"
+                              : "Admin"}
+                          </span>
+                        </span>
+                      ) : (
+                        m.status === "Upcoming" && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEdit(m)}
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Edit</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="text-red-600 hover:bg-red-50"
+                              onClick={() => setCancelTarget(m)}
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Cancel Meeting</span>
+                            </Button>
+                          </>
+                        )
                       )}
                       <Button
                         type="button"

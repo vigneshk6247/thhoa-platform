@@ -1,12 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
-import { PauseCircle, RotateCcw, Search } from "lucide-react";
+import { Eye, PauseCircle, RotateCcw, Search, X } from "lucide-react";
+import { inferHostelCategory } from "@/lib/licenseHelpers";
+import { getMemberAllHostels, isMemberApproved, normalizeAreaKey } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MemberProfileCard } from "@/components/portal/MemberProfileCard";
+import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
+import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
+import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
+import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,42 +21,63 @@ import type { MemberAccount } from "@/types/portal";
 
 export default function AdminAllMembersPage() {
   const {
+    activeAdmin,
     members,
+    hostels,
     districts,
     areas,
     suspendMemberAccount,
     reinstateMemberAccount,
   } = usePortal();
 
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
+
   const [search, setSearch] = useState("");
   const [districtFilter, setDistrictFilter] = useState("All");
   const [areaFilter, setAreaFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [viewTarget, setViewTarget] = useState<MemberAccount | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<MemberAccount | null>(
     null
   );
 
+  useEffect(() => {
+    const paramId = new URLSearchParams(window.location.search).get("memberId");
+    if (!paramId) return;
+    const match = members.find((m) => m.id === paramId);
+    if (!match) return;
+    Promise.resolve().then(() => setViewTarget(match));
+  }, [members]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return members.filter((m) => {
+      const allMemberHostels = getMemberAllHostels(m, hostels);
       const matchDist =
-        districtFilter === "All" || m.district === districtFilter;
-      const matchArea = areaFilter === "All" || m.area === areaFilter;
+        districtFilter === "All" ||
+        m.district === districtFilter ||
+        allMemberHostels.some((h) => h.district === districtFilter);
+      const matchArea =
+        areaFilter === "All" ||
+        normalizeAreaKey(m.area) === normalizeAreaKey(areaFilter) ||
+        allMemberHostels.some(
+          (h) => normalizeAreaKey(h.area) === normalizeAreaKey(areaFilter)
+        );
       const matchStatus =
         statusFilter === "All" || m.membershipStatus === statusFilter;
       const matchQ =
         !q ||
         m.ownerName.toLowerCase().includes(q) ||
-        m.hostelName.toLowerCase().includes(q) ||
+        allMemberHostels.some((h) => h.name.toLowerCase().includes(q)) ||
         (m.membershipNumber ?? m.applicationRef).toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q);
       return matchDist && matchArea && matchStatus && matchQ;
     });
-  }, [members, districtFilter, areaFilter, statusFilter, search]);
+  }, [members, hostels, districtFilter, areaFilter, statusFilter, search]);
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="All Members Directory"
       subtitle="Browse, search, and filter all hostel & PG owners across Tamil Nadu."
     >
@@ -127,7 +155,16 @@ export default function AdminAllMembersPage() {
                 member={member}
                 actions={
                   <>
-                    {member.membershipStatus === "ACTIVE" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setViewTarget(member)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>View Details &amp; Hostels</span>
+                    </Button>
+                    {!isReadOnlyAdmin && member.membershipStatus === "ACTIVE" && (
                       <Button
                         type="button"
                         variant="outline"
@@ -139,7 +176,7 @@ export default function AdminAllMembersPage() {
                         <span>Suspend</span>
                       </Button>
                     )}
-                    {member.membershipStatus === "SUSPENDED" && (
+                    {!isReadOnlyAdmin && member.membershipStatus === "SUSPENDED" && (
                       <Button
                         type="button"
                         variant="teal"
@@ -160,6 +197,104 @@ export default function AdminAllMembersPage() {
           </div>
         )}
       </div>
+
+      {/* Member Full Profile & Hostels Dialog */}
+      <Dialog.Root
+        open={Boolean(viewTarget)}
+        onOpenChange={(open) => !open && setViewTarget(null)}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0B1728]/75 backdrop-blur-xs" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[94vw] max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
+            {viewTarget && (
+              <div className="space-y-6">
+                <div className="flex items-start justify-between border-b border-[#E5E7EB] pb-4">
+                  <div className="flex items-center gap-4">
+                    <div className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-[#D6A94F]">
+                      <SafeImage
+                        src={viewTarget.ownerPhoto || "/images/user-icon.webp"}
+                        alt={viewTarget.ownerName}
+                        fill
+                        sizes="64px"
+                        className="object-cover object-top"
+                      />
+                    </div>
+                    <div>
+                      <Dialog.Title className="font-heading text-xl font-extrabold text-[#101E32]">
+                        {viewTarget.ownerName}
+                      </Dialog.Title>
+                      <p className="mt-0.5 font-mono text-xs font-bold text-[#147D78]">
+                        {viewTarget.membershipNumber ?? viewTarget.applicationRef}
+                      </p>
+                      <div className="mt-1.5">
+                        <MembershipStatusBadge status={viewTarget.membershipStatus} />
+                      </div>
+                    </div>
+                  </div>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      aria-label="Close details"
+                      className="rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED] cursor-pointer"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </Dialog.Close>
+                </div>
+
+                <dl className="grid gap-4 rounded-2xl bg-[#F4F2ED]/60 p-5 text-xs sm:grid-cols-3">
+                  <div>
+                    <dt className="text-[#687586]">Phone</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.phone}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Email</dt>
+                    <dd className="mt-0.5 truncate font-bold text-[#101E32]">{viewTarget.email}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Hostel Category</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">
+                      {inferHostelCategory(viewTarget) === "WOMENS"
+                        ? "Women's Hostel"
+                        : "Men's Hostel"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Primary District &amp; Area</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">
+                      {viewTarget.district} • {viewTarget.area}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Registration Date</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.registrationDate}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#687586]">Validity Date</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">
+                      {viewTarget.validityDate ?? "Pending Approval"}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <dt className="text-[#687586]">Primary Address</dt>
+                    <dd className="mt-0.5 font-semibold text-[#101E32]">
+                      {viewTarget.address} – {viewTarget.pinCode}
+                    </dd>
+                  </div>
+                </dl>
+
+                <MemberHostelsList member={viewTarget} />
+
+                {isMemberApproved(viewTarget) && (
+                  <div className="border-t border-[#E5E7EB] pt-5">
+                    <AreaCredentialsSection member={viewTarget} />
+                  </div>
+                )}
+              </div>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       <ConfirmActionDialog
         open={Boolean(suspendTarget)}

@@ -240,26 +240,40 @@ export function MembershipAuthPortal() {
                 </form>
               </div>
 
-              {/* Demo Quick-Fill Credentials */}
-              <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
-                  Quick-Fill Demo Owner Accounts
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {demoHints.map((hint) => (
-                    <button
-                      key={hint.email}
-                      type="button"
-                      onClick={() =>
-                        applyDemoAccount(hint.email, hint.password)
-                      }
-                      className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B43] transition-colors hover:border-[#147D78] hover:text-[#147D78] cursor-pointer"
-                    >
-                      Use {hint.label}
-                    </button>
-                  ))}
+              {/* New Account Registration Guidance (when no seeded dummy accounts) */}
+              {demoHints.length > 0 ? (
+                <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
+                    Quick-Fill Demo Owner Accounts
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {demoHints.map((hint) => (
+                      <button
+                        key={hint.email}
+                        type="button"
+                        onClick={() =>
+                          applyDemoAccount(hint.email, hint.password)
+                        }
+                        className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B43] transition-colors hover:border-[#147D78] hover:text-[#147D78] cursor-pointer"
+                      >
+                        Use {hint.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4 text-xs text-[#687586]">
+                  <p className="font-bold text-[#101E32]">
+                    First-time visitor?
+                  </p>
+                  <p className="mt-1 leading-relaxed">
+                    Use <strong className="text-[#101E32]">New Member – Sign Up</strong>{" "}
+                    to register your hostel, receive a sequential{" "}
+                    <strong className="text-[#101E32]">TNHOA-008+</strong> ID, and
+                    sign in with your registered email &amp; password.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

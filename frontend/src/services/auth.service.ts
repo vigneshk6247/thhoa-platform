@@ -1,21 +1,18 @@
-import { seedAdminUsers, seedDemoMembers } from "@/data/portalMockData";
+import { seedAdminUsers } from "@/data/portalMockData";
 import type { AdminUser, AreaAdminAssignment, MemberAccount } from "@/types/portal";
 
-const DEMO_OWNER_PASSWORDS: Record<string, string> = {
-  "approved.owner@tnhoa-demo.in": "Tnhoa@2026",
-  "pending.owner@tnhoa-demo.in": "Tnhoa@2026",
-  "murugan.cgl@tnhoa-demo.in": "Tnhoa@2026",
-  "r.suresh@tnhoa-demo.in": "Tnhoa@2026",
-};
-
-const DEMO_ADMIN_PASSWORDS: Record<string, string> = {
-  "area.omr@tnhoa-demo.in": "AreaAdmin@2026",
-  "area.sholinganallur@tnhoa-demo.in": "AreaAdmin@2026",
-  "superadmin@tnhoa-demo.in": "SuperAdmin@2026",
+const OFFICIAL_ADMIN_PASSWORDS: Record<string, string> = {
+  "treasurer@tnhoa.in": "Treasurer@2026",
+  "president@tnhoa.in": "Admin@2026",
+  "secretary@tnhoa.in": "Admin@2026",
+  "vp.srinivasalu@tnhoa.in": "Admin@2026",
+  "vp.laka@tnhoa.in": "Admin@2026",
+  "js.chinnaraja@tnhoa.in": "Admin@2026",
+  "js.subbarayan@tnhoa.in": "Admin@2026",
 };
 
 /**
- * Frontend-only demo authentication service.
+ * Frontend-only authentication service.
  * Keeps credential verification strictly in memory — never writes plaintext
  * passwords or Aadhaar/document bytes to localStorage or sessionStorage.
  */
@@ -35,19 +32,17 @@ export const authService = {
       return {
         ok: false,
         error:
-          "No registered member account found for this email in the current demo session. Please sign up or use a demo owner account.",
+          "No registered member account found for this email. Please complete New Member registration first.",
       };
     }
 
-    const expectedPassword =
-      inMemoryCredentials.get(normalizedEmail) ??
-      DEMO_OWNER_PASSWORDS[normalizedEmail];
+    const expectedPassword = inMemoryCredentials.get(normalizedEmail);
 
     if (!expectedPassword) {
       return {
         ok: false,
         error:
-          "For security in demo mode, newly created passwords are held in memory only for the active session. Please register again or use the Demo Owner quick sign-in.",
+          "For security in frontend-only mode, session passwords are kept in memory for the current session. Please register a new account or sign in during the active session.",
       };
     }
 
@@ -68,27 +63,25 @@ export const authService = {
     inMemoryCredentials?: Map<string, string>
   ): Promise<{ ok: true; admin: AdminUser } | { ok: false; error: string }> {
     const normalizedEmail = email.trim().toLowerCase();
-    const seededAdmin = seedAdminUsers.find(
+    const officialAdmin = seedAdminUsers.find(
       (a) => a.email.trim().toLowerCase() === normalizedEmail
     );
 
-    if (seededAdmin) {
-      if (DEMO_ADMIN_PASSWORDS[normalizedEmail] !== password) {
+    if (officialAdmin) {
+      if (OFFICIAL_ADMIN_PASSWORDS[normalizedEmail] !== password) {
         return {
           ok: false,
-          error: "Incorrect admin password.",
+          error: "Incorrect administrator password.",
         };
       }
-      return { ok: true, admin: seededAdmin };
+      return { ok: true, admin: officialAdmin };
     }
 
     const exec = areaExecutives.find(
       (e) => e.email.trim().toLowerCase() === normalizedEmail && e.active
     );
     if (exec) {
-      const memberPassword =
-        inMemoryCredentials?.get(normalizedEmail) ??
-        DEMO_OWNER_PASSWORDS[normalizedEmail];
+      const memberPassword = inMemoryCredentials?.get(normalizedEmail);
       const validPassword =
         password === "AreaAdmin@2026" ||
         (memberPassword !== undefined && password === memberPassword);
@@ -97,9 +90,13 @@ export const authService = {
         return {
           ok: false,
           error:
-            "Incorrect admin password. Use your member password or AreaAdmin@2026.",
+            "Incorrect Area Admin password. Use your member password or AreaAdmin@2026.",
         };
       }
+      const assignedAreas =
+        exec.assignedAreas && exec.assignedAreas.length > 0
+          ? exec.assignedAreas
+          : [exec.assignedArea];
       return {
         ok: true,
         admin: {
@@ -109,9 +106,13 @@ export const authService = {
           phone: exec.phone,
           photo: exec.photo,
           role: "AREA_ADMIN",
+          designation: "Area Admin",
           assignedDistrict: exec.assignedDistrict,
+          assignedDistricts: exec.assignedDistricts,
           assignedArea: exec.assignedArea,
-          title: `Area Executive Admin — ${exec.assignedArea}`,
+          assignedAreas,
+          subscriptionTier: "ELITE_LIFETIME",
+          title: `Area Executive Admin — ${assignedAreas.join(", ")}`,
         },
       };
     }
@@ -119,36 +120,27 @@ export const authService = {
     return {
       ok: false,
       error:
-        "Unrecognized admin email. Use one of the listed Area Executive Admin or Super Admin demo credentials.",
+        "Unrecognized administrator email. Use an official TNHOA Super Admin (Treasurer), Admin (President / Secretary / VP / Joint Secretary), or assigned Area Admin email.",
     };
   },
 
-  getDemoOwnerAccountsHint() {
-    const priorityIds = [
-      "member-demo-approved",
-      "member-demo-pending",
-      "member-murugan-guduvanchery",
-    ];
-    return priorityIds
-      .map((id) => seedDemoMembers.find((m) => m.id === id))
-      .filter((m): m is MemberAccount => Boolean(m))
-      .map((m) => ({
-        email: m.email,
-        password: DEMO_OWNER_PASSWORDS[m.email] ?? "Tnhoa@2026",
-        label:
-          m.membershipStatus === "ACTIVE"
-            ? "Approved Member"
-            : m.membershipStatus === "REJECTED"
-              ? "Rejected Member"
-              : "Pending Member",
-      }));
+  getDemoOwnerAccountsHint(): Array<{
+    email: string;
+    password: string;
+    label: string;
+  }> {
+    return [];
   },
 
   getDemoAdminAccountsHint() {
     return seedAdminUsers.map((a) => ({
+      id: a.id,
+      name: a.name,
       email: a.email,
-      password: DEMO_ADMIN_PASSWORDS[a.email] ?? "AreaAdmin@2026",
+      password: OFFICIAL_ADMIN_PASSWORDS[a.email] ?? "Admin@2026",
       role: a.role,
+      designation: a.designation ?? a.title,
+      memberIdNumber: a.memberIdNumber ?? "",
       title: a.title,
     }));
   },

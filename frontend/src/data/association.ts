@@ -1,9 +1,4 @@
-import {
-  AchievementItem,
-  ServiceItem,
-  StatItem,
-  ValueItem,
-} from "@/types";
+import { AchievementItem, ServiceItem, StatItem, ValueItem } from "@/types";
 
 export const associationConfig = {
   shortName: "TNHOA",
@@ -27,20 +22,14 @@ export const associationConfig = {
     email: "info@tnithostelpgassociation.com",
     addressLine1: "No. 43, Annai Indira Nagar,",
     addressLine2: "Thoraipakkam, Chennai – 600097",
-    fullAddress:
-      "No. 43, Annai Indira Nagar, Thoraipakkam, Chennai – 600097.",
+    fullAddress: "No. 43, Annai Indira Nagar, Thoraipakkam, Chennai – 600097.",
     officeHours: "09:00 AM – 06:00 PM",
     googleMapsLink:
       "https://www.google.com/maps/place/43,+Annai+Indra+Nagar+Main+Rd,+Annani+Indira+Nagar,+Muttukkaranchavadi,+Thoraipakkam,+Chennai,+Tamil+Nadu+600097/@12.9289178,80.2313453,17z/data=!3m1!4b1!4m6!3m5!1s0x3a525cf644168baf:0xd566a2aa996b70db!8m2!3d12.9289126!4d80.2339202!16s%2Fg%2F11h028vk8d?entry=ttu",
     googleMapsEmbedUrl:
       "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3888.670096477063!2d80.2339202!3d12.928912599999997!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3a525cf644168baf%3A0xd566a2aa996b70db!2s43%2C%20Annai%20Indra%20Nagar%20Main%20Rd%2C%20Annani%20Indira%20Nagar%2C%20Muttukkaranchavadi%2C%20Thoraipakkam%2C%20Chennai%2C%20Tamil%20Nadu%20600097!5e0!3m2!1sen!2sin!4v1769516706330!5m2!1sen!2sin",
   },
-  activeDistricts: [
-    "Chennai",
-    "Kanchipuram",
-    "Chengalpattu",
-    "Thiruvallur",
-  ],
+  activeDistricts: ["Chennai", "Kanchipuram", "Chengalpattu", "Thiruvallur"],
   foundingMembers: [
     "A. Seetharaman",
     "R. V. Subbaiah",
@@ -69,8 +58,15 @@ export const associationConfig = {
 
 export const associationStats: StatItem[] = [
   {
+    id: "established",
+    value: 2020,
+    label: "Established",
+    sublabel: "Registered under TN Societies Registration Act (No. 404/2020)",
+    formatAsYear: true,
+  },
+  {
     id: "members",
-    value: 2000,
+    value: 1600,
     suffix: "+",
     label: "Members",
     sublabel: "Registered hostel & PG owners united across districts",
@@ -81,13 +77,6 @@ export const associationStats: StatItem[] = [
     suffix: "+",
     label: "Hostels & PGs",
     sublabel: "Properties represented across IT corridors & urban hubs",
-  },
-  {
-    id: "established",
-    value: 2020,
-    label: "Established",
-    sublabel: "Registered under TN Societies Registration Act (No. 404/2020)",
-    formatAsYear: true,
   },
 ];
 
@@ -150,8 +139,8 @@ export const achievements: AchievementItem[] = [
     period: "2020 – Present",
     title: "Organized Collective Representation",
     description:
-      "Built a structured statewide network spanning 2,000+ members and nearly 10,000 hostels & PGs across Chennai, Kanchipuram, Chengalpattu, Thiruvallur, and beyond.",
-    highlight: "2,000+ Members",
+      "Built a structured statewide network spanning 1,600+ members and nearly 10,000 hostels & PGs across Chennai, Kanchipuram, Chengalpattu, Thiruvallur, and beyond.",
+    highlight: "1,600+ Members",
   },
   {
     id: "government-engagement",

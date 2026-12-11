@@ -6,7 +6,7 @@ import { AdminNotificationsView } from "@/components/admin/AdminNotificationsVie
 export default function AdminNotificationsPage() {
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
       title="Statewide Notifications Log"
       subtitle="Track new member registrations across all districts, license expiry alerts, renewal activity, and meeting updates."
     >

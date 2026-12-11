@@ -12,7 +12,8 @@ export const paymentService = {
   feeAmount: ANNUAL_DEMO_MEMBERSHIP_FEE,
 
   async simulatePayment(
-    outcome: "SUCCESS" | "FAILED" | "CANCELLED"
+    outcome: "SUCCESS" | "FAILED" | "CANCELLED",
+    amount = ANNUAL_DEMO_MEMBERSHIP_FEE
   ): Promise<DemoPaymentResult> {
     await new Promise((resolve) => setTimeout(resolve, 650));
 
@@ -21,14 +22,14 @@ export const paymentService = {
       return {
         paymentRef: `TNHOA-TXN-${suffix}`,
         paymentStatus: "SUCCESS",
-        amount: ANNUAL_DEMO_MEMBERSHIP_FEE,
+        amount,
         processedAt: new Date().toISOString(),
       };
     }
 
     return {
       paymentStatus: outcome,
-      amount: ANNUAL_DEMO_MEMBERSHIP_FEE,
+      amount,
       processedAt: new Date().toISOString(),
     };
   },

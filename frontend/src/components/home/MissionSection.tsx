@@ -153,12 +153,12 @@ export function MissionSection() {
                 <SectionHeading
                   eyebrow="Mission & Core Values"
                   title="Principles That Unite & Protect Every Member"
-                  description={associationConfig.missionSummary}
+                  // description={associationConfig.missionSummary}
                 />
               </MaskedTextLine>
 
               {/* Sticky Architectural Image Story Stage */}
-              <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#101E32] shadow-lg">
+              <div className="relative h-[300px] sm:h-[360px] lg:h-[400px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#101E32] shadow-lg">
                 <InteractiveMediaFrame className="!absolute inset-0">
                   <AnimatePresence mode="wait">
                     <motion.div

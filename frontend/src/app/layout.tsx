@@ -24,12 +24,11 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(associationConfig.siteUrl),
   title: {
-    default:
-      "TNHOA | Tamil Nadu IT Hostel & PG Owners Welfare Association",
+    default: "TNHOA | Tamil Nadu IT Hostel & PG Owners Welfare Association",
     template: "%s | TNHOA",
   },
   description:
-    "Official digital portal for Tamil Nadu IT Hostel & PG Owners Welfare Association (TNHOA), registered under TN Societies Registration Act, 1975 (Reg. No: 404/2020). Uniting 2,000+ members and 10,000+ hostels & PGs.",
+    "Official digital portal for Tamil Nadu IT Hostel & PG Owners Welfare Association (TNHOA), registered under TN Societies Registration Act, 1975 (Reg. No: 404/2020). Uniting 1,600+ members and 10,000+ hostels & PGs.",
   keywords: [
     "TNHOA",
     "Tamil Nadu IT Hostel Owners Association",
@@ -45,7 +44,7 @@ export const metadata: Metadata = {
     siteName: associationConfig.fullName,
     title: "TNHOA | Tamil Nadu IT Hostel & PG Owners Welfare Association",
     description:
-      "Building a safer, stronger and more united hostel industry across Tamil Nadu. Representing 2,000+ members and 10,000+ hostels & PGs.",
+      "Building a safer, stronger and more united hostel industry across Tamil Nadu. Representing 1,600+ members and 10,000+ hostels & PGs.",
     images: [
       {
         url: "/images/tamilNadu_Hostel.png",

@@ -4,10 +4,12 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
   FileSpreadsheet,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Users,
@@ -20,7 +22,15 @@ import {
   inferHostelCategory,
   LICENSE_LABELS,
 } from "@/lib/licenseHelpers";
-import { filterMembersByArea, isMemberApproved } from "@/lib/portalHelpers";
+import {
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
+  getAdminAssignedAreas,
+  getMemberAllHostels,
+  isAreaCoveredByAdmin,
+  isMemberApproved,
+  resolveLinkedMemberForAdmin,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
@@ -29,13 +39,24 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default function AreaAdminDashboardPage() {
-  const { activeAdmin, members, meetings } = usePortal();
-  const assignedArea = activeAdmin?.assignedArea ?? "";
+  const { activeAdmin, areaAdmins, members, hostels, meetings } = usePortal();
+  const assignedAreas = getAdminAssignedAreas(activeAdmin);
+  const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Unassigned";
+  const linkedMember = resolveLinkedMemberForAdmin(
+    activeAdmin,
+    areaAdmins,
+    members
+  );
+  const adminOwnedHostels = linkedMember
+    ? getMemberAllHostels(linkedMember, hostels)
+    : hostels.filter((h) => h.ownerId === activeAdmin?.id);
 
-  const areaMembers = filterMembersByArea(members, assignedArea);
+  const areaMembers = filterMembersByAreas(members, assignedAreas, hostels);
   const activeAreaMembers = areaMembers.filter(isMemberApproved);
 
-  const areaMeetings = meetings.filter((m) => m.area === assignedArea);
+  const areaMeetings = meetings.filter((m) =>
+    isAreaCoveredByAdmin(m.area, activeAdmin)
+  );
   const upcomingMeetings = areaMeetings.filter((m) => m.status === "Upcoming");
   const completedMeetings = areaMeetings.filter(
     (m) => m.status === "Completed"
@@ -74,6 +95,45 @@ export default function AreaAdminDashboardPage() {
       subtitle="View read-only members in your assigned area and arrange local association meetings."
     >
       <div className="space-y-6">
+        {/* Multi-Area Scope Summary & Add Hostel Quick Action */}
+        {assignedAreas.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#147D78]/25 bg-white p-5">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#687586]">
+                Assigned Areas Under Your Charge ({assignedAreas.length})
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {assignedAreas.map((areaName) => (
+                  <Badge key={areaName} variant="teal">
+                    {areaName}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="rounded-2xl bg-[#F4F2ED] px-4 py-2 text-xs">
+                <span className="text-[#687586]">My Hostels: </span>
+                <strong className="text-[#101E32]">
+                  {adminOwnedHostels.length}
+                </strong>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/admin/area/hostels">
+                  <Building2 className="h-4 w-4" />
+                  <span>Manage My Hostels</span>
+                </Link>
+              </Button>
+              <Button asChild variant="teal" size="sm">
+                <Link href="/admin/area/hostels?add=1">
+                  <Plus className="h-4 w-4" />
+                  <span>Add New Hostel</span>
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* 4 Required Area Dashboard Statistics */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">

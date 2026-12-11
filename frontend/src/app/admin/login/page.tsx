@@ -60,7 +60,7 @@ export default function AdminLoginPage() {
 
     toast.success(`Signed in as ${res.admin.title}`);
     router.push(
-      res.admin.role === "SUPER_ADMIN"
+      res.admin.role === "SUPER_ADMIN" || res.admin.role === "ADMIN"
         ? "/admin/dashboard"
         : "/admin/area/dashboard"
     );
@@ -125,7 +125,15 @@ export default function AdminLoginPage() {
                 </p>
               </div>
               <Button asChild variant="teal" size="sm">
-                <Link href="/admin/dashboard">Open Admin Dashboard</Link>
+                <Link
+                  href={
+                    activeAdmin.role === "AREA_ADMIN"
+                      ? "/admin/area/dashboard"
+                      : "/admin/dashboard"
+                  }
+                >
+                  Open Admin Dashboard
+                </Link>
               </Button>
             </div>
           )}
@@ -172,7 +180,7 @@ export default function AdminLoginPage() {
                     <Input
                       id="admin-email"
                       type="email"
-                      placeholder="superadmin@tnhoa-demo.in"
+                      placeholder="treasurer@tnhoa.in"
                       {...register("email")}
                     />
                     {errors.email && (
@@ -244,27 +252,42 @@ export default function AdminLoginPage() {
               <div className="rounded-3xl bg-[#101E32] p-6 text-white shadow-lg">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
                   <Info className="h-4 w-4" />
-                  <span>Demo Role Credentials</span>
+                  <span>Official TNHOA Role Credentials</span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                  Select a mock admin role below to populate the sign-in form:
+                  Super Admin (Treasurer) has full approval & edit access. Admins (President, Secretary, Vice Presidents, Joint Secretaries) have read-only inspection, meeting scheduling, and notifications:
                 </p>
 
-                <div className="mt-4 space-y-3">
+                <div className="mt-4 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
                   {demoAdmins.map((admin) => (
                     <div
                       key={admin.email}
-                      className="rounded-2xl border border-white/15 bg-[#182C45]/80 p-4 text-xs"
+                      className="rounded-2xl border border-white/15 bg-[#182C45]/80 p-3.5 text-xs"
                     >
-                      <Badge
-                        variant={
-                          admin.role === "SUPER_ADMIN" ? "goldSolid" : "teal"
-                        }
-                      >
-                        {admin.role}
-                      </Badge>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge
+                          variant={
+                            admin.role === "SUPER_ADMIN"
+                              ? "goldSolid"
+                              : admin.role === "ADMIN"
+                                ? "teal"
+                                : "lightOutline"
+                          }
+                        >
+                          {admin.role === "SUPER_ADMIN"
+                            ? "SUPER ADMIN"
+                            : admin.role === "ADMIN"
+                              ? "ADMIN (READ-ONLY)"
+                              : "AREA ADMIN"}
+                        </Badge>
+                        {admin.memberIdNumber && (
+                          <span className="font-mono text-[10px] font-bold text-[#D6A94F]">
+                            {admin.memberIdNumber}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-2 font-bold text-white">{admin.title}</p>
-                      <p className="mt-1 text-slate-300">{admin.email}</p>
+                      <p className="mt-0.5 text-slate-300">{admin.email}</p>
                       <button
                         type="button"
                         onClick={() => {
@@ -276,9 +299,9 @@ export default function AdminLoginPage() {
                             shouldValidate: true,
                           });
                         }}
-                        className="mt-3 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer"
+                        className="mt-2.5 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer"
                       >
-                        Use {admin.role === "SUPER_ADMIN" ? "Super Admin" : "Area Admin"}
+                        Use {admin.designation || admin.title}
                       </button>
                     </div>
                   ))}

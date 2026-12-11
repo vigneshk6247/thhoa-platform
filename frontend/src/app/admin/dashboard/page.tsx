@@ -17,12 +17,14 @@ import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Button } from "@/components/ui/button";
 
 export default function SuperAdminDashboardPage() {
   const {
+    activeAdmin,
     members,
     districts,
     areas,
@@ -32,6 +34,7 @@ export default function SuperAdminDashboardPage() {
     resetDemoState,
   } = usePortal();
 
+  const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
   const pendingMembers = members.filter(
     (m) => m.applicationStatus === "PENDING_APPROVAL"
   );
@@ -41,9 +44,13 @@ export default function SuperAdminDashboardPage() {
 
   return (
     <AdminShell
-      requiredRole="SUPER_ADMIN"
-      title="Super Admin — Statewide Overview"
-      subtitle="Monitor membership approvals, districts, areas, Area Executive Admins, certificates, and statewide meetings."
+      requiredRole={["SUPER_ADMIN", "ADMIN"]}
+      title={
+        isReadOnlyAdmin
+          ? `${activeAdmin?.designation || "Admin"} — Statewide Overview`
+          : "Super Admin (Treasurer) — Statewide Overview"
+      }
+      subtitle="Monitor membership records, districts, areas, Area Executive Admins, digital ID cards, and statewide meetings."
     >
       <div className="space-y-6">
         {/* Live Statistics Grid */}
@@ -113,8 +120,8 @@ export default function SuperAdminDashboardPage() {
                 Pending Membership Applications ({pendingMembers.length})
               </h2>
               <p className="text-xs text-[#687586]">
-                Review applications, generate membership numbers, and unlock
-                digital certificates &amp; ID cards.
+                Review applications, generate TNHOA membership IDs, and unlock
+                area certificates &amp; common Digital ID Cards.
               </p>
             </div>
             <Button asChild variant="gold" size="sm">
@@ -161,7 +168,9 @@ export default function SuperAdminDashboardPage() {
                     </div>
                   </div>
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/admin/approvals">Review Application</Link>
+                    <Link href="/admin/approvals">
+                      {isReadOnlyAdmin ? "View Details" : "Review Application"}
+                    </Link>
                   </Button>
                 </div>
               ))}
@@ -309,23 +318,45 @@ export default function SuperAdminDashboardPage() {
               Certificates &amp; ID Cards
             </h3>
             <p className="mt-1 text-xs text-[#687586]">
-              Preview, download, and print certificates &amp; QR ID cards for{" "}
-              {approvedMembers.length} approved members.
+              Preview and download Official Admin ID Cards plus area certificates
+              &amp; common ID cards for {approvedMembers.length} approved members.
             </p>
           </Link>
         </div>
 
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={resetDemoState}
-            className="text-xs text-[#687586]"
-          >
-            Reset Demo Data to Initial Defaults
-          </Button>
-        </div>
+        {/* Active Administrator Personal ID Card */}
+        {activeAdmin && (
+          <div className="rounded-3xl border border-[#D6A94F]/35 bg-white p-6 sm:p-8">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+              <div>
+                <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                  Your Official TNHOA ID Card
+                </h2>
+                <p className="text-xs text-[#687586]">
+                  Official designation card ({activeAdmin.designation || activeAdmin.title})
+                </p>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/admin/certificates">View All Official ID Cards</Link>
+              </Button>
+            </div>
+            <DigitalIdCard admin={activeAdmin} />
+          </div>
+        )}
+
+        {!isReadOnlyAdmin && (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetDemoState}
+              className="text-xs text-[#687586]"
+            >
+              Reset Demo Data to Initial Defaults
+            </Button>
+          </div>
+        )}
       </div>
     </AdminShell>
   );
