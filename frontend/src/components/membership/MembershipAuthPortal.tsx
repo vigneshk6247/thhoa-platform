@@ -10,17 +10,20 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  Crown,
   Eye,
   EyeOff,
   Info,
   Loader2,
   LogIn,
-  ShieldCheck,
   UserPlus,
 } from "lucide-react";
 import { memberSignInSchema, type MemberSignInInput } from "@/schemas/membership";
 import { authService } from "@/services/auth.service";
-import { ANNUAL_DEMO_MEMBERSHIP_FEE } from "@/data/portalMockData";
+import {
+  ANNUAL_DEMO_MEMBERSHIP_FEE,
+  ELITE_DEMO_MEMBERSHIP_FEE,
+} from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
@@ -305,27 +308,38 @@ export function MembershipAuthPortal() {
                 </p>
 
                 <div className="mt-6 rounded-2xl border border-white/10 bg-[#182C45]/75 p-5">
-                  <div className="flex items-baseline justify-between gap-3 border-b border-white/10 pb-4">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
-                        Portal Application Fee (Demo)
+                  <div className="grid gap-3 border-b border-white/10 pb-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#2FD1C8]">
+                        Ordinary Annual Plan
                       </p>
-                      <p className="mt-1 font-heading text-3xl font-extrabold text-white">
+                      <p className="mt-1 font-heading text-2xl font-extrabold text-white">
                         ₹{ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
-                        <span className="ml-1.5 text-sm font-medium text-slate-300">
+                        <span className="ml-1 text-xs font-medium text-slate-300">
                           / year
                         </span>
                       </p>
                     </div>
-                    <ShieldCheck className="h-7 w-7 text-[#147D78]" />
+                    <div className="rounded-xl border border-[#D6A94F]/45 bg-[#D6A94F]/10 p-3">
+                      <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#D6A94F]">
+                        <Crown className="h-3 w-3" />
+                        <span>Elite Lifetime Plan</span>
+                      </p>
+                      <p className="mt-1 font-heading text-2xl font-extrabold text-[#D6A94F]">
+                        ₹{ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                        <span className="ml-1 text-xs font-medium text-slate-200">
+                          / lifetime
+                        </span>
+                      </p>
+                    </div>
                   </div>
 
                   <ol className="mt-4 space-y-2.5 text-xs text-slate-200 sm:text-sm">
                     {[
-                      "Step 1: Owner Contact & Account Credentials",
+                      "Step 1: Owner Credentials & Plan Selection (Annual or Lifetime)",
                       "Step 2: Hostel Name, Capacity, Area & Address",
                       "Step 3: Passport Photo, Name-Board, Aadhaar & Optional Licence",
-                      "Step 4: Review Application & Complete ₹3,000 Demo Payment",
+                      "Step 4: Review Application & Complete Plan Demo Payment",
                     ].map((step) => (
                       <li key={step} className="flex items-start gap-2.5">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#D6A94F]" />
@@ -337,12 +351,20 @@ export function MembershipAuthPortal() {
               </div>
 
               <div className="mt-8 space-y-3">
-                <Button asChild variant="gold" size="lg" className="w-full">
-                  <Link href="/membership/register">
-                    <span>Start New Member Registration</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Button asChild variant="outlineLight" size="lg" className="w-full">
+                    <Link href="/membership/register?plan=annual">
+                      <span>Register Annual</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button asChild variant="gold" size="lg" className="w-full">
+                    <Link href="/membership/register?plan=lifetime">
+                      <Crown className="h-4 w-4" />
+                      <span>Register Lifetime</span>
+                    </Link>
+                  </Button>
+                </div>
                 <p className="text-center text-xs text-slate-400">
                   Applications enter{" "}
                   <strong className="text-slate-200">Pending Approval</strong>{" "}

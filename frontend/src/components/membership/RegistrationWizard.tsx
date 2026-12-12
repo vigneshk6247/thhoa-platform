@@ -72,15 +72,30 @@ export function RegistrationWizard() {
     confirmPassword: "",
   });
 
-  const [hostelData, setHostelData] = useState<HostelStepInput>({
-    hostelName: "",
-    hostelCategory: "MENS",
-    subscriptionTier: "ORDINARY_ANNUAL",
-    bedCapacity: 50,
-    area: tnHostelAreas[0],
-    address: "",
-    pinCode: "",
+  const [hostelData, setHostelData] = useState<HostelStepInput>(() => {
+    const param =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("plan")?.toLowerCase()
+        : null;
+    const initialTier =
+      param === "lifetime" || param === "elite"
+        ? "ELITE_LIFETIME"
+        : "ORDINARY_ANNUAL";
+    return {
+      hostelName: "",
+      hostelCategory: "MENS",
+      subscriptionTier: initialTier,
+      bedCapacity: 50,
+      area: tnHostelAreas[0],
+      address: "",
+      pinCode: "",
+    };
   });
+
+  const handleSelectPlan = (tier: "ORDINARY_ANNUAL" | "ELITE_LIFETIME") => {
+    setHostelData((prev) => ({ ...prev, subscriptionTier: tier }));
+    hostelForm.setValue("subscriptionTier", tier);
+  };
 
   const [documents, setDocuments] = useState<
     Partial<Record<DocumentKind, UploadedDocumentMeta>>
@@ -398,6 +413,78 @@ export function RegistrationWizard() {
               Provide primary hostel owner contact information and create your
               demo portal password.
             </p>
+
+            {/* Starting Subscription Plan Selection */}
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleSelectPlan("ORDINARY_ANNUAL")}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between rounded-2xl border p-3.5 text-left transition-all",
+                  hostelData.subscriptionTier !== "ELITE_LIFETIME"
+                    ? "border-[#147D78] bg-[#147D78]/8 ring-1 ring-[#147D78]/25"
+                    : "border-[#E5E7EB] bg-[#F4F2ED]/50 hover:border-[#147D78]/40"
+                )}
+              >
+                <div>
+                  <p className="font-heading text-sm font-extrabold text-[#101E32]">
+                    Ordinary Annual Plan
+                  </p>
+                  <p className="text-xs font-semibold text-[#147D78]">
+                    ₹3,000 / year • Upgradeable anytime
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    hostelData.subscriptionTier !== "ELITE_LIFETIME"
+                      ? "teal"
+                      : "muted"
+                  }
+                >
+                  {hostelData.subscriptionTier !== "ELITE_LIFETIME"
+                    ? "Selected"
+                    : "Choose"}
+                </Badge>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectPlan("ELITE_LIFETIME")}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between rounded-2xl border p-3.5 text-left transition-all",
+                  hostelData.subscriptionTier === "ELITE_LIFETIME"
+                    ? "border-[#D6A94F] bg-[#101E32] text-white shadow-md"
+                    : "border-[#E5E7EB] bg-[#F4F2ED]/50 text-[#101E32] hover:border-[#D6A94F]"
+                )}
+              >
+                <div>
+                  <p
+                    className={cn(
+                      "font-heading text-sm font-extrabold",
+                      hostelData.subscriptionTier === "ELITE_LIFETIME"
+                        ? "text-white"
+                        : "text-[#101E32]"
+                    )}
+                  >
+                    Elite Lifetime Plan
+                  </p>
+                  <p className="text-xs font-semibold text-[#D6A94F]">
+                    ₹20,000 • Lifetime Membership
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    hostelData.subscriptionTier === "ELITE_LIFETIME"
+                      ? "goldSolid"
+                      : "gold"
+                  }
+                >
+                  {hostelData.subscriptionTier === "ELITE_LIFETIME"
+                    ? "Selected"
+                    : "Choose"}
+                </Badge>
+              </button>
+            </div>
           </div>
 
           <div className="mt-7 grid gap-5 sm:grid-cols-2">

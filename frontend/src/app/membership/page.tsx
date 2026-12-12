@@ -235,8 +235,18 @@ export default function MembershipPage() {
                       size="lg"
                       className="w-full"
                     >
-                      <Link href="/membership/register">
-                        <span>Become a Member</span>
+                      <Link
+                        href={
+                          isElite
+                            ? "/membership/register?plan=lifetime"
+                            : "/membership/register?plan=annual"
+                        }
+                      >
+                        <span>
+                          {isElite
+                            ? "Register Lifetime Membership"
+                            : "Register Annual Membership"}
+                        </span>
                         <ArrowRight className="h-4 w-4" />
                       </Link>
                     </Button>

@@ -8,7 +8,6 @@ import {
   membershipFeeVerificationNotice,
   membershipTiers,
 } from "@/data/membership";
-import { BECOME_A_MEMBER_HREF } from "@/data/navigation";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import {
@@ -426,7 +425,13 @@ export function MembershipSection() {
                         size="lg"
                         className="group/btn relative w-full overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
                       >
-                        <Link href={BECOME_A_MEMBER_HREF}>
+                        <Link
+                          href={
+                            isElite
+                              ? "/membership/register?plan=lifetime"
+                              : "/membership/register?plan=annual"
+                          }
+                        >
                           {!reducedMotion && (
                             <span
                               aria-hidden="true"
@@ -437,7 +442,11 @@ export function MembershipSection() {
                               }`}
                             />
                           )}
-                          <span className="relative z-10">Become a Member</span>
+                          <span className="relative z-10">
+                            {isElite
+                              ? "Register Lifetime Membership"
+                              : "Become a Member"}
+                          </span>
                           <ArrowRight className="relative z-10 h-4 w-4 transition-transform duration-200 group-hover/btn:translate-x-1.5" />
                         </Link>
                       </Button>
