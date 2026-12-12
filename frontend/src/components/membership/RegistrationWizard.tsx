@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -33,11 +33,16 @@ import {
   type HostelStepInput,
   type OwnerStepInput,
 } from "@/schemas/membership";
-import { tnHostelAreas } from "@/data/portalMockData";
+import {
+  ANNUAL_DEMO_MEMBERSHIP_FEE,
+  ELITE_DEMO_MEMBERSHIP_FEE,
+  tnHostelAreas,
+} from "@/data/portalMockData";
 import type {
   DocumentKind,
   HostelLicenseRecord,
   LicenseType,
+  SubscriptionTier,
   UploadedDocumentMeta,
 } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
@@ -56,7 +61,14 @@ const STEPS = [
 
 export function RegistrationWizard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { submitRegistrationApplication } = usePortal();
+
+  const planParam = searchParams.get("plan")?.toLowerCase();
+  const tierFromParam: SubscriptionTier =
+    planParam === "lifetime" || planParam === "elite"
+      ? "ELITE_LIFETIME"
+      : "ORDINARY_ANNUAL";
 
   const [step, setStep] = useState<number>(1);
   const [showPass, setShowPass] = useState(false);
@@ -72,25 +84,28 @@ export function RegistrationWizard() {
     confirmPassword: "",
   });
 
-  const [hostelData, setHostelData] = useState<HostelStepInput>(() => {
-    const param =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("plan")?.toLowerCase()
-        : null;
-    const initialTier =
-      param === "lifetime" || param === "elite"
-        ? "ELITE_LIFETIME"
-        : "ORDINARY_ANNUAL";
-    return {
-      hostelName: "",
-      hostelCategory: "MENS",
-      subscriptionTier: initialTier,
-      bedCapacity: 50,
-      area: tnHostelAreas[0],
-      address: "",
-      pinCode: "",
-    };
-  });
+  const [syncedPlanParam, setSyncedPlanParam] = useState(planParam);
+
+  const [hostelData, setHostelData] = useState<HostelStepInput>(() => ({
+    hostelName: "",
+    hostelCategory: "MENS",
+    subscriptionTier: tierFromParam,
+    bedCapacity: 50,
+    area: tnHostelAreas[0],
+    address: "",
+    pinCode: "",
+  }));
+
+  if (planParam !== syncedPlanParam) {
+    setSyncedPlanParam(planParam);
+    if (planParam) {
+      setHostelData((prev) =>
+        prev.subscriptionTier === tierFromParam
+          ? prev
+          : { ...prev, subscriptionTier: tierFromParam }
+      );
+    }
+  }
 
   const handleSelectPlan = (tier: "ORDINARY_ANNUAL" | "ELITE_LIFETIME") => {
     setHostelData((prev) => ({ ...prev, subscriptionTier: tier }));
@@ -218,6 +233,11 @@ export function RegistrationWizard() {
     resolver: zodResolver(hostelStepSchema),
     defaultValues: hostelData,
   });
+
+  useEffect(() => {
+    if (!planParam) return;
+    hostelForm.setValue("subscriptionTier", tierFromParam);
+  }, [planParam, tierFromParam, hostelForm]);
 
   const handleStep1Submit = ownerForm.handleSubmit((values) => {
     setOwnerData(values);
@@ -833,7 +853,16 @@ export function RegistrationWizard() {
               type="button"
               variant="outline"
               size="default"
-              onClick={() => setStep(1)}
+              onClick={() => {
+                const currentTier = hostelForm.getValues("subscriptionTier");
+                if (currentTier) {
+                  setHostelData((prev) => ({
+                    ...prev,
+                    subscriptionTier: currentTier,
+                  }));
+                }
+                setStep(1);
+              }}
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Previous Step</span>
@@ -1105,8 +1134,11 @@ export function RegistrationWizard() {
               Application Review
             </h2>
             <p className="mt-1 text-sm text-[#687586]">
-              Verify all details below before submitting and proceeding to the
-              ₹3,000 demo membership fee.
+              Verify all details below before submitting and proceeding to the{" "}
+              {hostelData.subscriptionTier === "ELITE_LIFETIME"
+                ? `₹${ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")} Lifetime`
+                : `₹${ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")} Annual`}{" "}
+              demo membership fee.
             </p>
           </div>
 

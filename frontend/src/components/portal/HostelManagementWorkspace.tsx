@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  filterMembersByAreas,
+  formatAdminAssignedAreas,
   getAdminAssignedAreas,
   getMemberAllHostels,
   isAreaCoveredByAdmin,
@@ -30,14 +32,23 @@ import {
   resolveLinkedMemberForAdmin,
 } from "@/lib/portalHelpers";
 import { hostelFormSchema, type HostelFormInput } from "@/schemas/membership";
+import {
+  MAX_HOSTEL_PHOTOS,
+  normalizeHostelPhotos,
+} from "@/services/hostel.service";
 import { paymentService } from "@/services/payment.service";
-import type { HostelRecord, UploadedDocumentMeta } from "@/types/portal";
+import type { HostelPhotoItem, HostelRecord } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
-import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { HostelMediaGallery } from "@/components/portal/HostelMediaGallery";
+import {
+  buildHostelPhotoItem,
+  HostelPhotosUploader,
+  type HostelLogoValue,
+} from "@/components/portal/HostelPhotosUploader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 interface HostelManagementWorkspaceProps {
   actor?: "MEMBER" | "AREA_ADMIN";
@@ -86,12 +97,10 @@ export function HostelManagementWorkspace({
       new URLSearchParams(window.location.search).get("add") === "1"
   );
   const [editingHostel, setEditingHostel] = useState<HostelRecord | null>(null);
-  const [viewingHostel, setViewingHostel] = useState<HostelRecord | null>(null);
-  const [logoDoc, setLogoDoc] = useState<UploadedDocumentMeta | undefined>();
-  const [buildingDoc, setBuildingDoc] = useState<
-    UploadedDocumentMeta | undefined
-  >();
-  const [boardDoc, setBoardDoc] = useState<UploadedDocumentMeta | undefined>();
+  const [viewingHostelId, setViewingHostelId] = useState<string | null>(null);
+  const [areaTab, setAreaTab] = useState<"mine" | "area">("mine");
+  const [logoValue, setLogoValue] = useState<HostelLogoValue | undefined>();
+  const [photoItems, setPhotoItems] = useState<HostelPhotoItem[]>([]);
 
   // Demo payment gate for external area branch registration
   const [pendingSubmitData, setPendingSubmitData] =
@@ -141,9 +150,8 @@ export function HostelManagementWorkspace({
 
   const openAddForm = () => {
     setEditingHostel(null);
-    setLogoDoc(undefined);
-    setBuildingDoc(undefined);
-    setBoardDoc(undefined);
+    setLogoValue(undefined);
+    setPhotoItems([]);
     reset({
       name: "",
       bedCapacity: 40,
@@ -161,48 +169,16 @@ export function HostelManagementWorkspace({
 
   const openEditForm = (hostel: HostelRecord) => {
     setEditingHostel(hostel);
-    setLogoDoc(
+    setLogoValue(
       hostel.logoPreviewUrl
         ? {
-            kind: "passportPhoto",
-            label: "Current Logo",
-            fileName: "hostel-logo.jpg",
-            fileSize: 12000,
-            mimeType: "image/jpeg",
-            uploadedAt: hostel.updatedAt,
-            required: false,
             previewUrl: hostel.logoPreviewUrl,
+            fileName: hostel.logoFileName ?? "hostel-logo.jpg",
+            fileKey: hostel.logoFileKey,
           }
         : undefined
     );
-    setBuildingDoc(
-      hostel.buildingPhotoUrl
-        ? {
-            kind: "hostelLicence",
-            label: "Current Building Photo",
-            fileName: "hostel-building.jpg",
-            fileSize: 18000,
-            mimeType: "image/jpeg",
-            uploadedAt: hostel.updatedAt,
-            required: false,
-            previewUrl: hostel.buildingPhotoUrl,
-          }
-        : undefined
-    );
-    setBoardDoc(
-      hostel.nameBoardPhotoUrl
-        ? {
-            kind: "nameBoardPhoto",
-            label: "Current Name Board Photo",
-            fileName: "hostel-nameboard.jpg",
-            fileSize: 15000,
-            mimeType: "image/jpeg",
-            uploadedAt: hostel.updatedAt,
-            required: false,
-            previewUrl: hostel.nameBoardPhotoUrl,
-          }
-        : undefined
-    );
+    setPhotoItems(normalizeHostelPhotos(hostel));
     reset({
       name: hostel.name,
       bedCapacity: hostel.bedCapacity,
@@ -225,9 +201,12 @@ export function HostelManagementWorkspace({
     const created = addHostel(
       data,
       {
-        logoPreviewUrl: logoDoc?.previewUrl,
-        buildingPhotoUrl: buildingDoc?.previewUrl,
-        nameBoardPhotoUrl: boardDoc?.previewUrl,
+        logoPreviewUrl: logoValue?.previewUrl,
+        logoFileName: logoValue?.fileName,
+        logoFileKey: logoValue?.fileKey,
+        buildingPhotoUrl: photoItems[0]?.previewUrl,
+        nameBoardPhotoUrl: photoItems[1]?.previewUrl,
+        photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
       },
       payment
     );
@@ -246,9 +225,10 @@ export function HostelManagementWorkspace({
   const onSubmit = (data: HostelFormInput) => {
     if (editingHostel) {
       updateHostel(editingHostel.id, data, {
-        logoPreviewUrl: logoDoc?.previewUrl,
-        buildingPhotoUrl: buildingDoc?.previewUrl,
-        nameBoardPhotoUrl: boardDoc?.previewUrl,
+        logoPreviewUrl: logoValue?.previewUrl ?? null,
+        logoFileName: logoValue?.fileName ?? null,
+        logoFileKey: logoValue?.fileKey ?? null,
+        photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
       });
       toast.success(`Hostel "${data.name}" details updated.`);
       setShowForm(false);
@@ -502,32 +482,12 @@ export function HostelManagementWorkspace({
               )}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              <DocumentDropzone
-                kind="passportPhoto"
-                label="Hostel Logo (Optional)"
-                helperText="JPG/PNG/WEBP up to 5 MB"
-                acceptPdf={false}
-                value={logoDoc}
-                onChange={setLogoDoc}
-              />
-              <DocumentDropzone
-                kind="hostelLicence"
-                label="Building Exterior Photo (Optional)"
-                helperText="JPG/PNG/WEBP up to 5 MB"
-                acceptPdf={false}
-                value={buildingDoc}
-                onChange={setBuildingDoc}
-              />
-              <DocumentDropzone
-                kind="nameBoardPhoto"
-                label="Hostel Name Board Photo (Optional)"
-                helperText="JPG/PNG/WEBP up to 5 MB"
-                acceptPdf={false}
-                value={boardDoc}
-                onChange={setBoardDoc}
-              />
-            </div>
+            <HostelPhotosUploader
+              logo={logoValue}
+              onLogoChange={setLogoValue}
+              photos={photoItems}
+              onPhotosChange={setPhotoItems}
+            />
 
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E5E7EB] pt-4">
               <Button
@@ -622,8 +582,144 @@ export function HostelManagementWorkspace({
         </div>
       )}
 
-      {/* Hostels Grid */}
-      {ownedHostels.length === 0 ? (
+      {/* Area Admin Tab Switcher: My Hostels vs Area Hostels Directory (Read-Only) */}
+      {isAreaAdminActor && (
+        <div className="flex flex-wrap gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-2">
+          <button
+            type="button"
+            onClick={() => setAreaTab("mine")}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors",
+              areaTab === "mine"
+                ? "bg-[#101E32] text-white"
+                : "text-[#687586] hover:bg-[#F4F2ED] hover:text-[#101E32]"
+            )}
+          >
+            <Building2 className="h-4 w-4 text-[#D6A94F]" />
+            <span>My Hostels &amp; Branches ({ownedHostels.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAreaTab("area")}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors",
+              areaTab === "area"
+                ? "bg-[#101E32] text-white"
+                : "text-[#687586] hover:bg-[#F4F2ED] hover:text-[#101E32]"
+            )}
+          >
+            <MapPin className="h-4 w-4 text-[#147D78]" />
+            <span>
+              Area Hostels Directory — Read-Only (
+              {formatAdminAssignedAreas(activeAdmin) || "Assigned Areas"})
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Area Hostels Directory (Read-Only) */}
+      {isAreaAdminActor && areaTab === "area" ? (
+        (() => {
+          const areaMembers = filterMembersByAreas(
+            members,
+            assignedAreas,
+            hostels
+          );
+          const areaHostelEntries = areaMembers.flatMap((m) =>
+            getMemberAllHostels(m, hostels)
+              .filter((h) => isAreaCoveredByAdmin(h.area, activeAdmin))
+              .map((h) => ({ member: m, hostel: h }))
+          );
+
+          if (areaHostelEntries.length === 0) {
+            return (
+              <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
+                <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
+                <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
+                  No member hostels registered in {formatAdminAssignedAreas(activeAdmin)} yet
+                </p>
+                <p className="mt-1 text-xs text-[#687586]">
+                  Hostels belonging to members in your assigned area(s) will
+                  appear here with read-only gallery previews.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[#147D78]/30 bg-white px-4 py-3 text-xs text-[#172B43]">
+                <Lock className="h-4 w-4 shrink-0 text-[#147D78]" />
+                <span>
+                  <strong className="text-[#101E32]">Read-Only View:</strong>{" "}
+                  Displaying {areaHostelEntries.length} hostel(s) inside{" "}
+                  <strong>{formatAdminAssignedAreas(activeAdmin)}</strong>. You
+                  can inspect details and preview gallery photos.
+                </span>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                {areaHostelEntries.map(({ member, hostel }) => {
+                  const district =
+                    hostel.district ??
+                    resolveDistrictForArea(
+                      hostel.area,
+                      areas,
+                      member.district
+                    );
+                  return (
+                    <article
+                      key={hostel.id}
+                      className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 space-y-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="font-heading text-base font-extrabold text-[#101E32]">
+                              {hostel.name}
+                            </h3>
+                            <p className="mt-0.5 text-xs font-semibold text-[#147D78]">
+                              Owner: {member.ownerName} (
+                              {member.membershipNumber ?? member.applicationRef})
+                            </p>
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#687586]">
+                              <MapPin className="h-3.5 w-3.5 text-[#147D78]" />
+                              <span>
+                                {district} • {hostel.area}
+                              </span>
+                            </p>
+                          </div>
+                          <Badge variant={hostel.isPrimaryBranch ? "gold" : "teal"}>
+                            {hostel.isPrimaryBranch
+                              ? "Primary Hostel"
+                              : "Branch"}
+                          </Badge>
+                        </div>
+
+                        <div className="grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
+                          <div className="flex items-center gap-1.5">
+                            <Users className="h-3.5 w-3.5 text-[#101E32]" />
+                            <span>{hostel.bedCapacity} beds</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5 text-[#101E32]" />
+                            <span>{hostel.contactNumber}</span>
+                          </div>
+                          <p className="sm:col-span-2">
+                            {hostel.address}, PIN {hostel.pinCode}
+                          </p>
+                        </div>
+
+                        <HostelMediaGallery hostel={hostel} compact />
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()
+      ) : ownedHostels.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
           <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
           <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
@@ -651,7 +747,7 @@ export function HostelManagementWorkspace({
                 key={hostel.id}
                 className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 transition-all hover:border-[#147D78]/40 hover:shadow-sm"
               >
-                <div>
+                <div className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="font-heading text-base font-extrabold text-[#101E32]">
@@ -680,7 +776,7 @@ export function HostelManagementWorkspace({
                     </div>
                   </div>
 
-                  <div className="mt-4 grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
+                  <div className="grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
                     <div className="flex items-center gap-1.5">
                       <Users className="h-3.5 w-3.5 text-[#101E32]" />
                       <span>Capacity: {hostel.bedCapacity} beds</span>
@@ -699,6 +795,8 @@ export function HostelManagementWorkspace({
                       </div>
                     )}
                   </div>
+
+                  <HostelMediaGallery hostel={hostel} compact />
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
@@ -711,10 +809,10 @@ export function HostelManagementWorkspace({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setViewingHostel(hostel)}
+                      onClick={() => setViewingHostelId(hostel.id)}
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      <span>View</span>
+                      <span>View &amp; Gallery</span>
                     </Button>
                     {!isSyntheticPrimary && (
                       <Button
@@ -735,102 +833,190 @@ export function HostelManagementWorkspace({
         </div>
       )}
 
-      {/* View Branch Modal */}
-      {viewingHostel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl sm:p-8">
-            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-              <div>
-                <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
-                  {viewingHostel.name}
-                </h3>
-                <p className="text-xs font-semibold text-[#147D78]">
-                  {viewingHostel.area} • {viewingHostel.bedCapacity} Beds
-                </p>
+      {/* View Branch & Gallery Modal */}
+      {(() => {
+        const viewingHostel = viewingHostelId
+          ? ownedHostels.find((h) => h.id === viewingHostelId) ?? null
+          : null;
+        if (!viewingHostel) return null;
+        const canEditViewing = !viewingHostel.id.startsWith("primary-");
+
+        const toHostelInput = (h: HostelRecord): HostelFormInput => ({
+          name: h.name,
+          bedCapacity: h.bedCapacity,
+          area: h.area,
+          address: h.address,
+          pinCode: h.pinCode,
+          contactNumber: h.contactNumber,
+          additionalInfo: h.additionalInfo,
+        });
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+            <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl sm:p-8">
+              <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+                <div>
+                  <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                    {viewingHostel.name}
+                  </h3>
+                  <p className="text-xs font-semibold text-[#147D78]">
+                    {viewingHostel.area} • {viewingHostel.bedCapacity} Beds
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewingHostelId(null)}
+                  className="rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingHostel(null)}
-                className="rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="mt-4 space-y-3 text-xs text-[#596575]">
-              <p>
-                <strong className="text-[#101E32]">Address:</strong>{" "}
-                {viewingHostel.address} — PIN {viewingHostel.pinCode}
-              </p>
-              <p>
-                <strong className="text-[#101E32]">Contact:</strong>{" "}
-                {viewingHostel.contactNumber}
-              </p>
-              {viewingHostel.additionalInfo && (
+              <div className="mt-4 space-y-2.5 text-xs text-[#596575]">
                 <p>
-                  <strong className="text-[#101E32]">Facilities:</strong>{" "}
-                  {viewingHostel.additionalInfo}
+                  <strong className="text-[#101E32]">Address:</strong>{" "}
+                  {viewingHostel.address} — PIN {viewingHostel.pinCode}
                 </p>
-              )}
-              {viewingHostel.certificateNumber && (
                 <p>
-                  <strong className="text-[#101E32]">Area Certificate:</strong>{" "}
-                  {viewingHostel.certificateNumber}
+                  <strong className="text-[#101E32]">Contact:</strong>{" "}
+                  {viewingHostel.contactNumber}
                 </p>
-              )}
-            </div>
-
-            {(viewingHostel.logoPreviewUrl ||
-              viewingHostel.buildingPhotoUrl ||
-              viewingHostel.nameBoardPhotoUrl) && (
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                {[
-                  { label: "Hostel Logo", src: viewingHostel.logoPreviewUrl },
-                  {
-                    label: "Building Exterior",
-                    src: viewingHostel.buildingPhotoUrl,
-                  },
-                  {
-                    label: "Name Board",
-                    src: viewingHostel.nameBoardPhotoUrl,
-                  },
-                ]
-                  .filter((p) => Boolean(p.src))
-                  .map((photo) => (
-                    <div
-                      key={photo.label}
-                      className="overflow-hidden rounded-2xl border border-[#E5E7EB]"
-                    >
-                      <div className="relative h-32 w-full bg-[#F4F2ED]">
-                        <SafeImage
-                          src={photo.src!}
-                          alt={photo.label}
-                          fill
-                          sizes="220px"
-                          className="object-cover"
-                        />
-                      </div>
-                      <p className="px-3 py-1.5 text-[11px] font-bold text-[#101E32]">
-                        {photo.label}
-                      </p>
-                    </div>
-                  ))}
+                {viewingHostel.additionalInfo && (
+                  <p>
+                    <strong className="text-[#101E32]">Facilities:</strong>{" "}
+                    {viewingHostel.additionalInfo}
+                  </p>
+                )}
+                {viewingHostel.certificateNumber && (
+                  <p>
+                    <strong className="text-[#101E32]">
+                      Area Certificate:
+                    </strong>{" "}
+                    {viewingHostel.certificateNumber}
+                  </p>
+                )}
               </div>
-            )}
 
-            <div className="mt-6 flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setViewingHostel(null)}
-              >
-                Close
-              </Button>
+              <div className="mt-5">
+                <HostelMediaGallery
+                  hostel={viewingHostel}
+                  editable={canEditViewing}
+                  onReplaceLogo={async (file) => {
+                    const item = await buildHostelPhotoItem(file, "Hostel Logo");
+                    if (!item) return;
+                    updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
+                      logoPreviewUrl: item.previewUrl,
+                      logoFileName: item.fileName,
+                      logoFileKey: item.fileKey,
+                    });
+                    toast.success("Hostel logo updated.");
+                  }}
+                  onDeleteLogo={() => {
+                    updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
+                      logoPreviewUrl: null,
+                      logoFileName: null,
+                      logoFileKey: null,
+                    });
+                    toast.info("Hostel logo removed.");
+                  }}
+                  onAddPhotos={async (files) => {
+                    const current = normalizeHostelPhotos(viewingHostel);
+                    const remaining = MAX_HOSTEL_PHOTOS - current.length;
+                    if (remaining <= 0) {
+                      toast.warning(
+                        `Maximum ${MAX_HOSTEL_PHOTOS} hostel photographs allowed.`
+                      );
+                      return;
+                    }
+                    const picked = Array.from(files);
+                    if (picked.length > remaining) {
+                      toast.warning(
+                        `Only ${remaining} more photo slot(s) available.`
+                      );
+                    }
+                    const created: HostelPhotoItem[] = [];
+                    for (const f of picked.slice(0, remaining)) {
+                      const item = await buildHostelPhotoItem(
+                        f,
+                        `Hostel Photo ${current.length + created.length + 1}`
+                      );
+                      if (item) created.push(item);
+                    }
+                    if (created.length > 0) {
+                      updateHostel(
+                        viewingHostel.id,
+                        toHostelInput(viewingHostel),
+                        {
+                          photos: [...current, ...created].slice(
+                            0,
+                            MAX_HOSTEL_PHOTOS
+                          ),
+                        }
+                      );
+                      toast.success(`Added ${created.length} photo(s).`);
+                    }
+                  }}
+                  onReplacePhoto={async (photoId, file) => {
+                    const current = normalizeHostelPhotos(viewingHostel);
+                    const existing = current.find((p) => p.id === photoId);
+                    const item = await buildHostelPhotoItem(
+                      file,
+                      existing?.label ?? "Hostel Photo"
+                    );
+                    if (!item) return;
+                    updateHostel(
+                      viewingHostel.id,
+                      toHostelInput(viewingHostel),
+                      {
+                        photos: current.map((p) =>
+                          p.id === photoId ? { ...item, id: photoId } : p
+                        ),
+                      }
+                    );
+                    toast.success("Hostel photograph replaced.");
+                  }}
+                  onDeletePhoto={(photoId) => {
+                    const current = normalizeHostelPhotos(viewingHostel);
+                    updateHostel(
+                      viewingHostel.id,
+                      toHostelInput(viewingHostel),
+                      {
+                        photos: current.filter((p) => p.id !== photoId),
+                      }
+                    );
+                    toast.info("Hostel photograph deleted.");
+                  }}
+                />
+              </div>
+
+              <div className="mt-6 flex justify-end gap-2">
+                {canEditViewing && (
+                  <Button
+                    type="button"
+                    variant="teal"
+                    size="sm"
+                    onClick={() => {
+                      setViewingHostelId(null);
+                      openEditForm(viewingHostel);
+                    }}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>Edit Full Details</span>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setViewingHostelId(null)}
+                >
+                  Close
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

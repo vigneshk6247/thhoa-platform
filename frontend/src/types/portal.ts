@@ -176,6 +176,17 @@ export type BranchRegistrationStatus =
   | "ACTIVE"
   | "PENDING_VERIFICATION";
 
+export interface HostelPhotoItem {
+  id: string;
+  label: string;
+  fileName: string;
+  fileSize?: number;
+  mimeType?: string;
+  fileKey?: string;
+  previewUrl: string;
+  uploadedAt: string;
+}
+
 export interface HostelRecord {
   id: string;
   ownerId: string;
@@ -188,8 +199,12 @@ export interface HostelRecord {
   contactNumber: string;
   additionalInfo: string;
   logoPreviewUrl?: string;
+  logoFileName?: string;
+  logoFileKey?: string;
   buildingPhotoUrl?: string;
   nameBoardPhotoUrl?: string;
+  /** Up to 5 hostel photographs */
+  photos?: HostelPhotoItem[];
   paymentRef?: string;
   feePaid?: number;
   registrationStatus?: BranchRegistrationStatus;
@@ -342,10 +357,17 @@ export interface MemberNotification {
     | "HOSTEL"
     | "LICENCE_EXPIRY"
     | "LICENSE_RENEWAL"
-    | "LICENSE_APPROVAL";
+    | "LICENSE_APPROVAL"
+    | "AREA_ADMIN_DOCUMENT";
   licenseType?: LicenseType;
   licenseExpiryDate?: string;
   remainingDays?: number;
+  areaAdminDocId?: string;
+  areaAdminName?: string;
+  documentName?: string;
+  submissionDate?: string;
+  documentApprovalStatus?: AreaAdminDocumentEffectiveStatus;
+  isRenewalSubmission?: boolean;
   memberId?: string;
   memberName?: string;
   memberPhoto?: string;
@@ -357,4 +379,58 @@ export interface MemberNotification {
   district?: string;
   registrationDate?: string;
   membershipStatus?: MembershipStatus;
+}
+
+export type AreaAdminDocumentStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export type AreaAdminDocumentEffectiveStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "EXPIRED";
+
+export interface AreaAdminDocumentHistoryEntry {
+  id: string;
+  action: "UPLOADED" | "RENEWED" | "APPROVED" | "REJECTED";
+  documentName: string;
+  licenseNumber?: string;
+  issueDate?: string;
+  expiryDate?: string;
+  fileName: string;
+  mimeType: string;
+  fileKey?: string;
+  previewUrl?: string;
+  submittedAt: string;
+  actorName: string;
+  actorRole: AdminRole;
+  reviewedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface AreaAdminDocumentRecord {
+  id: string;
+  areaAdminId: string;
+  areaAdminName: string;
+  areaAdminEmail: string;
+  assignedArea: string;
+  documentName: string;
+  licenseType?: LicenseType | "OTHER";
+  licenseNumber?: string;
+  issueDate?: string;
+  expiryDate?: string;
+  submissionDate: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  fileKey?: string;
+  previewUrl?: string;
+  status: AreaAdminDocumentStatus;
+  isRenewal?: boolean;
+  reviewedByName?: string;
+  reviewedByRole?: "SUPER_ADMIN";
+  reviewedAt?: string;
+  rejectionReason?: string;
+  notes?: string;
+  isMockData?: boolean;
+  history: AreaAdminDocumentHistoryEntry[];
 }

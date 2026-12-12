@@ -15,6 +15,7 @@ import {
 } from "@/lib/portalHelpers";
 import type { MemberAccount } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
+import { HostelMediaGallery } from "@/components/portal/HostelMediaGallery";
 import { Badge } from "@/components/ui/badge";
 
 interface MemberHostelsListProps {
@@ -127,6 +128,10 @@ export function MemberHostelsList({
                   </dd>
                 </div>
               </dl>
+
+              <div className="mt-3 border-t border-[#E5E7EB] pt-3">
+                <HostelMediaGallery hostel={h} compact />
+              </div>
             </article>
           );
         })}

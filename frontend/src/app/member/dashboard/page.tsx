@@ -445,9 +445,34 @@ export default function MemberDashboardPage() {
                 </div>
                 <p className="mt-2 text-sm text-[#687586]">
                   {isApproved
-                    ? "Your membership is active. Add and edit multiple hostel branches anytime."
+                    ? "Your membership is active. Add and edit multiple hostel branches, logos, and up to 5 photos anytime."
                     : "Hostel branch management unlocks once your membership is approved by Super Admin."}
                 </p>
+                {isApproved && activeMemberHostels.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    {activeMemberHostels.slice(0, 2).map((h) => (
+                      <div
+                        key={h.id}
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#F4F2ED]/70 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-heading font-bold text-[#101E32]">
+                            {h.name}
+                          </p>
+                          <p className="truncate text-[#687586]">
+                            {h.area} • {h.bedCapacity} beds
+                          </p>
+                        </div>
+                        <Badge variant="teal" className="shrink-0">
+                          {(h.photos?.length ??
+                            (h.buildingPhotoUrl ? 1 : 0) +
+                              (h.nameBoardPhotoUrl ? 1 : 0))}{" "}
+                          Photos
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="mt-5 flex flex-wrap gap-2.5">

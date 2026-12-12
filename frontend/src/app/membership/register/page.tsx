@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Container } from "@/components/shared/Container";
 import { PageHero } from "@/components/shared/PageHero";
@@ -26,7 +27,15 @@ export default function MembershipRegisterPage() {
 
       <section className="bg-[#F4F2ED] py-12 sm:py-16">
         <Container className="max-w-4xl">
-          <RegistrationWizard />
+          <Suspense
+            fallback={
+              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-10 text-center text-sm text-[#687586] shadow-sm">
+                Loading registration form...
+              </div>
+            }
+          >
+            <RegistrationWizard />
+          </Suspense>
         </Container>
       </section>
     </>

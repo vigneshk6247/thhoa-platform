@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Award,
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
@@ -282,7 +283,20 @@ export default function SuperAdminDashboardPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Link
+            href="/admin/hostels"
+            className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
+          >
+            <Building2 className="h-6 w-6 text-[#147D78]" />
+            <h3 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+              Hostels Directory
+            </h3>
+            <p className="mt-1 text-xs text-[#687586]">
+              View registered hostel details, logos, and photo galleries statewide.
+            </p>
+          </Link>
+
           <Link
             href="/admin/areas"
             className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"

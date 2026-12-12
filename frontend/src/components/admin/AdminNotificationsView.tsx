@@ -10,14 +10,18 @@ import {
   Check,
   CheckCheck,
   ExternalLink,
+  FileText,
   Mail,
   MapPin,
   Phone,
+  User,
   UserPlus,
 } from "lucide-react";
+import { computeAreaDocEffectiveStatus } from "@/services/areaDocument.service";
 import { getScopedAdminNotifications } from "@/lib/portalHelpers";
 import type { MemberNotification } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
+import { AreaDocStatusBadge } from "@/components/licenses/AreaDocStatusBadge";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -35,6 +39,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
     notifications,
     areas,
     members,
+    areaAdminDocuments,
     markNotificationRead,
     markAllNotificationsReadForAdmin,
   } = usePortal();
@@ -85,6 +90,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
         mode === "SUPER_ADMIN"
           ? `/admin/members?memberId=${encodeURIComponent(n.memberId)}`
           : `/admin/area/members?memberId=${encodeURIComponent(n.memberId)}`
+      );
+      return;
+    }
+    if (n.category === "AREA_ADMIN_DOCUMENT") {
+      router.push(
+        mode === "SUPER_ADMIN"
+          ? "/admin/licenses?tab=area-docs"
+          : "/admin/area/documents"
       );
       return;
     }
@@ -172,6 +185,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             { id: "LICENSE_APPROVAL", label: "First-Time Licenses" },
             { id: "LICENCE_EXPIRY", label: "Expiry Alerts" },
             { id: "LICENSE_RENEWAL", label: "Renewals" },
+            { id: "AREA_ADMIN_DOCUMENT", label: "Area Admin Docs" },
             { id: "MEETING", label: "Meetings" },
           ].map((cat) => (
             <button
@@ -233,6 +247,13 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
               matchedMember?.applicationRef ??
               n.membershipId;
             const isReg = n.category === "REGISTRATION";
+            const isAreaDoc = n.category === "AREA_ADMIN_DOCUMENT";
+            const matchedAreaDoc = n.areaAdminDocId
+              ? areaAdminDocuments.find((d) => d.id === n.areaAdminDocId)
+              : undefined;
+            const liveAreaDocStatus = matchedAreaDoc
+              ? computeAreaDocEffectiveStatus(matchedAreaDoc)
+              : n.documentApprovalStatus;
             const isLic =
               n.category === "LICENCE_EXPIRY" ||
               n.category === "LICENSE_RENEWAL" ||
@@ -256,6 +277,16 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                       <Badge variant="teal">
                         <UserPlus className="h-3 w-3" />
                         <span>New Registration</span>
+                      </Badge>
+                    )}
+                    {isAreaDoc && (
+                      <Badge variant="gold">
+                        <FileText className="h-3 w-3" />
+                        <span>
+                          {n.isRenewalSubmission
+                            ? "Area Admin License Renewal"
+                            : "Area Admin Document"}
+                        </span>
                       </Badge>
                     )}
                     {n.area && (
@@ -353,6 +384,42 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                   </div>
                 )}
 
+                {/* Structured Area Admin License / Document Details */}
+                {(isAreaDoc || (n.areaAdminName && n.documentName)) && (
+                  <dl className="mt-4 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4 text-xs sm:grid-cols-4">
+                    <div>
+                      <dt className="text-[#687586]">Area Admin Name</dt>
+                      <dd className="mt-0.5 inline-flex items-center gap-1 font-bold text-[#101E32]">
+                        <User className="h-3.5 w-3.5 text-[#147D78]" />
+                        <span>{n.areaAdminName || "-"}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#687586]">Document Name</dt>
+                      <dd className="mt-0.5 inline-flex items-center gap-1 font-bold text-[#101E32]">
+                        <FileText className="h-3.5 w-3.5 text-[#D6A94F]" />
+                        <span>{n.documentName || "-"}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#687586]">Submission Date</dt>
+                      <dd className="mt-0.5 font-semibold text-[#101E32]">
+                        {n.submissionDate ?? n.notificationDate}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#687586]">Approval Status</dt>
+                      <dd className="mt-0.5">
+                        {liveAreaDocStatus ? (
+                          <AreaDocStatusBadge status={liveAreaDocStatus} />
+                        ) : (
+                          <Badge variant="muted">Pending</Badge>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+
                 {n.meetingDate && (
                   <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-[#172B43]">
                     <span className="inline-flex items-center gap-1">
@@ -364,6 +431,21 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                 )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] pt-3">
+                  {isAreaDoc && (
+                    <Button
+                      type="button"
+                      variant="gold"
+                      size="sm"
+                      onClick={() => handleOpenNotificationTarget(n)}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>
+                        {mode === "SUPER_ADMIN"
+                          ? "Open Area Admin Documents"
+                          : "Open My Documents"}
+                      </span>
+                    </Button>
+                  )}
                   {isLic && (
                     <Button
                       type="button"
@@ -375,7 +457,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                       <span>Open License Management</span>
                     </Button>
                   )}
-                  {!isReg && !isLic && n.memberId && (
+                  {!isReg && !isLic && !isAreaDoc && n.memberId && (
                     <Button
                       type="button"
                       variant="outline"

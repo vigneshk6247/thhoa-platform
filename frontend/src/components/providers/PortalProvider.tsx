@@ -48,8 +48,16 @@ import {
   resolveMemberAssociationRole,
   updateMembershipStatusRecord,
 } from "@/lib/portalHelpers";
+import {
+  createStarterAreaAdminDocuments,
+  mockAreaAdminDocuments,
+} from "@/data/mockAreaAdminDocuments";
 import { authService } from "@/services/auth.service";
-import { hostelService } from "@/services/hostel.service";
+import {
+  areaDocumentService,
+  type AreaAdminDocUploadInput,
+} from "@/services/areaDocument.service";
+import { hostelService, MAX_HOSTEL_PHOTOS } from "@/services/hostel.service";
 import { meetingService } from "@/services/meeting.service";
 import { membershipService } from "@/services/membership.service";
 import { paymentService, type DemoPaymentResult } from "@/services/payment.service";
@@ -63,12 +71,14 @@ import type {
   AdminRole,
   AdminUser,
   AreaAdminAssignment,
+  AreaAdminDocumentRecord,
   AreaRecord,
   AttendanceRecord,
   AttendanceStatus,
   DistrictRecord,
   DocumentKind,
   HostelLicenseRecord,
+  HostelPhotoItem,
   HostelRecord,
   LicenseHistoryEntry,
   LicenseType,
@@ -95,6 +105,7 @@ interface PersistedDemoState {
   areaAdmins: AreaAdminAssignment[];
   activeAdmin: AdminUser | null;
   notifications: MemberNotification[];
+  areaAdminDocuments?: AreaAdminDocumentRecord[];
 }
 
 interface PortalContextValue {
@@ -110,6 +121,7 @@ interface PortalContextValue {
   areaAdmins: AreaAdminAssignment[];
   activeAdmin: AdminUser | null;
   notifications: MemberNotification[];
+  areaAdminDocuments: AreaAdminDocumentRecord[];
   getDocumentMetaWithMemoryPreview: (
     member: MemberAccount
   ) => Partial<Record<DocumentKind, UploadedDocumentMeta>>;
@@ -138,8 +150,11 @@ interface PortalContextValue {
     data: HostelFormInput,
     media: {
       logoPreviewUrl?: string;
+      logoFileName?: string;
+      logoFileKey?: string;
       buildingPhotoUrl?: string;
       nameBoardPhotoUrl?: string;
+      photos?: HostelPhotoItem[];
     },
     payment?: {
       paymentRef?: string;
@@ -150,9 +165,12 @@ interface PortalContextValue {
     hostelId: string,
     data: HostelFormInput,
     media: {
-      logoPreviewUrl?: string;
-      buildingPhotoUrl?: string;
-      nameBoardPhotoUrl?: string;
+      logoPreviewUrl?: string | null;
+      logoFileName?: string | null;
+      logoFileKey?: string | null;
+      buildingPhotoUrl?: string | null;
+      nameBoardPhotoUrl?: string | null;
+      photos?: HostelPhotoItem[];
     }
   ) => void;
   signInAdmin: (
@@ -262,6 +280,25 @@ interface PortalContextValue {
     type: LicenseType,
     reason: string
   ) => { ok: true } | { ok: false; error: string };
+  ensureStarterDocsForAreaAdmin: (admin: AdminUser) => void;
+  uploadAreaAdminDocument: (
+    input: AreaAdminDocUploadInput
+  ) =>
+    | { ok: true; doc: AreaAdminDocumentRecord }
+    | { ok: false; error: string };
+  renewAreaAdminDocument: (
+    docId: string,
+    input: AreaAdminDocUploadInput
+  ) =>
+    | { ok: true; doc: AreaAdminDocumentRecord }
+    | { ok: false; error: string };
+  approveAreaAdminDocument: (
+    docId: string
+  ) => { ok: true } | { ok: false; error: string };
+  rejectAreaAdminDocument: (
+    docId: string,
+    reason: string
+  ) => { ok: true } | { ok: false; error: string };
   resetDemoState: () => void;
 }
 
@@ -282,6 +319,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [areaAdmins, setAreaAdmins] =
     useState<AreaAdminAssignment[]>(seedAreaAdmins);
   const [activeAdmin, setActiveAdmin] = useState<AdminUser | null>(null);
+  const [areaAdminDocuments, setAreaAdminDocuments] = useState<
+    AreaAdminDocumentRecord[]
+  >(mockAreaAdminDocuments);
   const [notifications, setNotifications] = useState<MemberNotification[]>(() => [
     ...build30DayLicenseNotifications(
       seedDemoMembers,
@@ -363,6 +403,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               }
             : baseAdmin;
         setActiveAdmin(hydratedAdmin);
+      }
+      if (
+        Array.isArray(parsed.areaAdminDocuments) &&
+        parsed.areaAdminDocuments.length > 0
+      ) {
+        setAreaAdminDocuments(parsed.areaAdminDocuments);
       }
       const baseNotifs = Array.isArray(parsed.notifications)
         ? parsed.notifications
@@ -454,6 +500,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaAdmins,
       activeAdmin,
       notifications,
+      areaAdminDocuments,
     };
 
     try {
@@ -510,6 +557,24 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             nameBoardPhotoUrl: h.nameBoardPhotoUrl?.startsWith("data:")
               ? "/images/post1.jpeg"
               : h.nameBoardPhotoUrl,
+            photos: h.photos?.map((p) => ({
+              ...p,
+              previewUrl: p.previewUrl.startsWith("data:")
+                ? "/images/tem1.png"
+                : p.previewUrl,
+            })),
+          })),
+          areaAdminDocuments: safePayload.areaAdminDocuments?.map((doc) => ({
+            ...doc,
+            previewUrl: doc.previewUrl?.startsWith("data:")
+              ? undefined
+              : doc.previewUrl,
+            history: doc.history.map((h) => ({
+              ...h,
+              previewUrl: h.previewUrl?.startsWith("data:")
+                ? undefined
+                : h.previewUrl,
+            })),
           })),
         };
         window.localStorage.setItem(
@@ -533,6 +598,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     areaAdmins,
     activeAdmin,
     notifications,
+    areaAdminDocuments,
   ]);
 
   const activeMember = useMemo(
@@ -844,8 +910,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       data: HostelFormInput,
       media: {
         logoPreviewUrl?: string;
+        logoFileName?: string;
+        logoFileKey?: string;
         buildingPhotoUrl?: string;
         nameBoardPhotoUrl?: string;
+        photos?: HostelPhotoItem[];
       },
       payment?: {
         paymentRef?: string;
@@ -1008,14 +1077,60 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       hostelId: string,
       data: HostelFormInput,
       media: {
-        logoPreviewUrl?: string;
-        buildingPhotoUrl?: string;
-        nameBoardPhotoUrl?: string;
+        logoPreviewUrl?: string | null;
+        logoFileName?: string | null;
+        logoFileKey?: string | null;
+        buildingPhotoUrl?: string | null;
+        nameBoardPhotoUrl?: string | null;
+        photos?: HostelPhotoItem[];
       }
     ) => {
       setHostels((prev) =>
         prev.map((h) => {
           if (h.id !== hostelId) return h;
+          const nextPhotos =
+            media.photos !== undefined
+              ? media.photos.slice(0, MAX_HOSTEL_PHOTOS)
+              : h.photos;
+          const nextLogo =
+            media.logoPreviewUrl === null
+              ? undefined
+              : media.logoPreviewUrl !== undefined
+                ? media.logoPreviewUrl
+                : h.logoPreviewUrl;
+          const nextLogoFileName =
+            media.logoFileName === null
+              ? undefined
+              : media.logoFileName !== undefined
+                ? media.logoFileName
+                : nextLogo
+                  ? h.logoFileName
+                  : undefined;
+          const nextLogoFileKey =
+            media.logoFileKey === null
+              ? undefined
+              : media.logoFileKey !== undefined
+                ? media.logoFileKey
+                : nextLogo
+                  ? h.logoFileKey
+                  : undefined;
+          const nextBuilding =
+            media.photos !== undefined
+              ? nextPhotos?.[0]?.previewUrl
+              : media.buildingPhotoUrl === null
+                ? undefined
+                : media.buildingPhotoUrl !== undefined
+                  ? media.buildingPhotoUrl
+                  : h.buildingPhotoUrl;
+          const nextBoard =
+            media.photos !== undefined
+              ? nextPhotos?.[1]?.previewUrl
+              : media.nameBoardPhotoUrl === null
+                ? undefined
+                : media.nameBoardPhotoUrl !== undefined
+                  ? media.nameBoardPhotoUrl
+                  : h.nameBoardPhotoUrl;
+
           return {
             ...h,
             name: data.name,
@@ -1025,9 +1140,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             pinCode: data.pinCode,
             contactNumber: data.contactNumber,
             additionalInfo: data.additionalInfo,
-            logoPreviewUrl: media.logoPreviewUrl ?? h.logoPreviewUrl,
-            buildingPhotoUrl: media.buildingPhotoUrl ?? h.buildingPhotoUrl,
-            nameBoardPhotoUrl: media.nameBoardPhotoUrl ?? h.nameBoardPhotoUrl,
+            logoPreviewUrl: nextLogo,
+            logoFileName: nextLogoFileName,
+            logoFileKey: nextLogoFileKey,
+            buildingPhotoUrl: nextBuilding,
+            nameBoardPhotoUrl: nextBoard,
+            photos: nextPhotos,
             updatedAt: new Date().toISOString(),
           };
         })
@@ -1080,6 +1198,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         if (alreadyHasPrimary) return prev;
         const now = new Date().toISOString();
         const memId = updated.membershipNumber ?? updated.applicationRef;
+        const nameBoardSrc =
+          target.documents?.nameBoardPhoto?.previewUrl ?? "/images/post1.jpeg";
         return [
           {
             id: `hst-${target.id}`,
@@ -1093,7 +1213,28 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             contactNumber: target.phone,
             additionalInfo: `Primary registered branch (${memId})`,
             buildingPhotoUrl: "/images/tem1.png",
-            nameBoardPhotoUrl: "/images/post1.jpeg",
+            nameBoardPhotoUrl: nameBoardSrc,
+            photos: [
+              {
+                id: `hst-photo-${target.id}-1`,
+                label: "Hostel Name Board",
+                fileName:
+                  target.documents?.nameBoardPhoto?.fileName ?? "name-board.jpg",
+                mimeType:
+                  target.documents?.nameBoardPhoto?.mimeType ?? "image/jpeg",
+                fileKey: target.documents?.nameBoardPhoto?.fileKey,
+                previewUrl: nameBoardSrc,
+                uploadedAt: now,
+              },
+              {
+                id: `hst-photo-${target.id}-2`,
+                label: "Building Exterior",
+                fileName: "building-exterior.png",
+                mimeType: "image/png",
+                previewUrl: "/images/tem1.png",
+                uploadedAt: now,
+              },
+            ],
             registrationStatus: "APPROVED",
             registeredDate: (updated.approvedAt ?? now).slice(0, 10),
             certificateNumber: buildAreaCertificateNumber(
@@ -2023,6 +2164,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       );
       const label = LICENSE_LABELS[type];
       const memberIdDisplay = target.membershipNumber ?? target.applicationRef;
+      const isSubmitterAreaAdmin =
+        resolveMemberAssociationRole(target, areaAdmins) === "AREA_ADMIN";
       const newAlerts: MemberNotification[] = [];
 
       if (isRenewal) {
@@ -2056,6 +2199,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           category: "LICENSE_RENEWAL",
           licenseType: type,
           licenseExpiryDate: input.expiryDate,
+          ...(isSubmitterAreaAdmin
+            ? {
+                areaAdminName: target.ownerName,
+                documentName: label,
+                submissionDate: today,
+                documentApprovalStatus: "PENDING" as const,
+                isRenewalSubmission: true,
+              }
+            : {}),
         });
       } else {
         for (const areaExec of matchingExecs) {
@@ -2088,6 +2240,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           category: "LICENSE_APPROVAL",
           licenseType: type,
           licenseExpiryDate: input.expiryDate,
+          ...(isSubmitterAreaAdmin
+            ? {
+                areaAdminName: target.ownerName,
+                documentName: label,
+                submissionDate: today,
+                documentApprovalStatus: "PENDING" as const,
+                isRenewalSubmission: false,
+              }
+            : {}),
         });
       }
 
@@ -2575,6 +2736,202 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     [activeAdmin, members]
   );
 
+  const ensureStarterDocsForAreaAdmin = useCallback((admin: AdminUser) => {
+    if (admin.role !== "AREA_ADMIN") return;
+    setAreaAdminDocuments((prev) => {
+      const hasOwn = prev.some(
+        (d) =>
+          d.areaAdminId === admin.id ||
+          d.areaAdminEmail.trim().toLowerCase() ===
+            admin.email.trim().toLowerCase()
+      );
+      if (hasOwn) return prev;
+      const starter = createStarterAreaAdminDocuments(admin);
+      return [...starter, ...prev];
+    });
+  }, []);
+
+  const uploadAreaAdminDocument = useCallback(
+    (
+      input: AreaAdminDocUploadInput
+    ):
+      | { ok: true; doc: AreaAdminDocumentRecord }
+      | { ok: false; error: string } => {
+      if (!activeAdmin || activeAdmin.role !== "AREA_ADMIN") {
+        return {
+          ok: false,
+          error: "Only signed-in Area Executive Admins can upload My Documents.",
+        };
+      }
+      const created = areaDocumentService.createAreaDocumentRecord(
+        activeAdmin,
+        input
+      );
+      setAreaAdminDocuments((prev) => [created, ...prev]);
+
+      const adminNotifs =
+        areaDocumentService.buildSubmissionNotificationsForAdmins(
+          created,
+          false
+        );
+      setNotifications((prev) => [...adminNotifs, ...prev]);
+
+      return { ok: true, doc: created };
+    },
+    [activeAdmin]
+  );
+
+  const renewAreaAdminDocument = useCallback(
+    (
+      docId: string,
+      input: AreaAdminDocUploadInput
+    ):
+      | { ok: true; doc: AreaAdminDocumentRecord }
+      | { ok: false; error: string } => {
+      if (!activeAdmin || activeAdmin.role !== "AREA_ADMIN") {
+        return {
+          ok: false,
+          error: "Only signed-in Area Executive Admins can renew their documents.",
+        };
+      }
+      const existing = areaAdminDocuments.find((d) => d.id === docId);
+      if (!existing) {
+        return { ok: false, error: "Document record not found." };
+      }
+      const isOwner =
+        existing.areaAdminId === activeAdmin.id ||
+        existing.areaAdminEmail.trim().toLowerCase() ===
+          activeAdmin.email.trim().toLowerCase();
+      if (!isOwner) {
+        return {
+          ok: false,
+          error: "You can only renew documents belonging to your Area Admin account.",
+        };
+      }
+
+      const renewed = areaDocumentService.renewAreaDocumentRecord(
+        existing,
+        activeAdmin,
+        input
+      );
+      setAreaAdminDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? renewed : d))
+      );
+
+      const adminNotifs =
+        areaDocumentService.buildSubmissionNotificationsForAdmins(
+          renewed,
+          true
+        );
+      setNotifications((prev) => [...adminNotifs, ...prev]);
+
+      return { ok: true, doc: renewed };
+    },
+    [activeAdmin, areaAdminDocuments]
+  );
+
+  const approveAreaAdminDocument = useCallback(
+    (docId: string): { ok: true } | { ok: false; error: string } => {
+      if (!activeAdmin || activeAdmin.role !== "SUPER_ADMIN") {
+        return {
+          ok: false,
+          error:
+            "Only Super Admin can approve Area Admin document submissions.",
+        };
+      }
+      const existing = areaAdminDocuments.find((d) => d.id === docId);
+      if (!existing) {
+        return { ok: false, error: "Area Admin document record not found." };
+      }
+      if (existing.status !== "PENDING") {
+        return {
+          ok: false,
+          error: "Only Pending submissions can be approved.",
+        };
+      }
+
+      const updated = areaDocumentService.reviewAreaDocumentRecord(
+        existing,
+        activeAdmin,
+        "APPROVED"
+      );
+      setAreaAdminDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? updated : d))
+      );
+
+      const areaExecAlert =
+        areaDocumentService.buildReviewNotificationForAreaAdmin(
+          updated,
+          activeAdmin.name,
+          "APPROVED"
+        );
+      setNotifications((prev) => [
+        areaExecAlert,
+        ...prev.map((n) =>
+          n.areaAdminDocId === docId
+            ? { ...n, documentApprovalStatus: "APPROVED" as const }
+            : n
+        ),
+      ]);
+
+      return { ok: true };
+    },
+    [activeAdmin, areaAdminDocuments]
+  );
+
+  const rejectAreaAdminDocument = useCallback(
+    (
+      docId: string,
+      reason: string
+    ): { ok: true } | { ok: false; error: string } => {
+      if (!activeAdmin || activeAdmin.role !== "SUPER_ADMIN") {
+        return {
+          ok: false,
+          error:
+            "Only Super Admin can reject Area Admin document submissions.",
+        };
+      }
+      const existing = areaAdminDocuments.find((d) => d.id === docId);
+      if (!existing) {
+        return { ok: false, error: "Area Admin document record not found." };
+      }
+      if (existing.status !== "PENDING") {
+        return {
+          ok: false,
+          error: "Only Pending submissions can be rejected.",
+        };
+      }
+
+      const updated = areaDocumentService.reviewAreaDocumentRecord(
+        existing,
+        activeAdmin,
+        "REJECTED",
+        reason
+      );
+      setAreaAdminDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? updated : d))
+      );
+
+      const areaExecAlert =
+        areaDocumentService.buildReviewNotificationForAreaAdmin(
+          updated,
+          activeAdmin.name,
+          "REJECTED"
+        );
+      setNotifications((prev) => [
+        areaExecAlert,
+        ...prev.map((n) =>
+          n.areaAdminDocId === docId
+            ? { ...n, documentApprovalStatus: "REJECTED" as const }
+            : n
+        ),
+      ]);
+
+      return { ok: true };
+    },
+    [activeAdmin, areaAdminDocuments]
+  );
+
   const resetDemoState = useCallback(() => {
     setMembers(seedDemoMembers);
     setDistricts(seedDistricts);
@@ -2583,6 +2940,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setMeetings(seedMeetings);
     setAttendance(seedAttendanceRecords);
     setAreaAdmins(seedAreaAdmins);
+    setAreaAdminDocuments(mockAreaAdminDocuments);
     setNotifications([
       ...build30DayLicenseNotifications(
         seedDemoMembers,
@@ -2614,6 +2972,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaAdmins,
       activeAdmin,
       notifications,
+      areaAdminDocuments,
       getDocumentMetaWithMemoryPreview,
       submitRegistrationApplication,
       processDemoPayment,
@@ -2652,6 +3011,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       rejectFirstTimeLicense,
       approveRenewalLicense,
       rejectRenewalLicense,
+      ensureStarterDocsForAreaAdmin,
+      uploadAreaAdminDocument,
+      renewAreaAdminDocument,
+      approveAreaAdminDocument,
+      rejectAreaAdminDocument,
       resetDemoState,
     }),
     [
@@ -2667,6 +3031,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaAdmins,
       activeAdmin,
       notifications,
+      areaAdminDocuments,
       getDocumentMetaWithMemoryPreview,
       submitRegistrationApplication,
       processDemoPayment,
@@ -2705,6 +3070,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       rejectFirstTimeLicense,
       approveRenewalLicense,
       rejectRenewalLicense,
+      ensureStarterDocsForAreaAdmin,
+      uploadAreaAdminDocument,
+      renewAreaAdminDocument,
+      approveAreaAdminDocument,
+      rejectAreaAdminDocument,
       resetDemoState,
     ]
   );

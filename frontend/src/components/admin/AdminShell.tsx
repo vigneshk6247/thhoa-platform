@@ -14,6 +14,7 @@ import {
   Crown,
   Eye,
   FileSpreadsheet,
+  FileText,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -25,6 +26,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { computeAreaDocEffectiveStatus } from "@/services/areaDocument.service";
 import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import {
   filterMembersByAreas,
@@ -63,6 +65,7 @@ export function AdminShell({
     signOutAdmin,
     members,
     notifications,
+    areaAdminDocuments,
   } = usePortal();
 
   const pendingCount = members.filter(
@@ -75,6 +78,20 @@ export function AdminShell({
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
   const assignedAreaLabel = formatAdminAssignedAreas(activeAdmin);
   const statewideLicenseStats = computeMemberLicenseStats(members);
+  const pendingAreaDocsCount = areaAdminDocuments.filter(
+    (d) => computeAreaDocEffectiveStatus(d) === "PENDING"
+  ).length;
+  const myAreaDocsAttentionCount = activeAdmin
+    ? areaAdminDocuments.filter((d) => {
+        const isMine =
+          d.areaAdminId === activeAdmin.id ||
+          d.areaAdminEmail.trim().toLowerCase() ===
+            activeAdmin.email.trim().toLowerCase();
+        if (!isMine) return false;
+        const eff = computeAreaDocEffectiveStatus(d);
+        return eff === "EXPIRED" || eff === "REJECTED";
+      }).length
+    : 0;
   const areaLicenseStats = computeMemberLicenseStats(
     assignedAreas.length > 0
       ? filterMembersByAreas(members, assignedAreas)
@@ -97,13 +114,14 @@ export function AdminShell({
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
     { label: "All Members", href: "/admin/members", icon: Users },
+    { label: "Hostels Directory", href: "/admin/hostels", icon: Building2 },
     {
       label: "License Management",
       href: "/admin/licenses",
       icon: FileSpreadsheet,
       badge:
-        statewideLicenseStats.pendingFirstTimeApprovals > 0
-          ? statewideLicenseStats.pendingFirstTimeApprovals
+        statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount > 0
+          ? statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount
           : undefined,
     },
     { label: "District & Area Management", href: "/admin/areas", icon: MapPin },
@@ -131,6 +149,13 @@ export function AdminShell({
     { label: "Dashboard", href: "/admin/area/dashboard", icon: LayoutDashboard },
     { label: "Area Members", href: "/admin/area/members", icon: Users },
     { label: "My Hostels", href: "/admin/area/hostels", icon: Building2 },
+    {
+      label: "My Documents",
+      href: "/admin/area/documents",
+      icon: FileText,
+      badge:
+        myAreaDocsAttentionCount > 0 ? myAreaDocsAttentionCount : undefined,
+    },
     {
       label: "License Management",
       href: "/admin/area/licenses",

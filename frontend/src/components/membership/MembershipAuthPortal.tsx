@@ -36,6 +36,9 @@ export function MembershipAuthPortal() {
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<"annual" | "lifetime" | null>(
+    null
+  );
 
   const demoHints = authService.getDemoOwnerAccountsHint();
 
@@ -309,29 +312,61 @@ export function MembershipAuthPortal() {
 
                 <div className="mt-6 rounded-2xl border border-white/10 bg-[#182C45]/75 p-5">
                   <div className="grid gap-3 border-b border-white/10 pb-4 sm:grid-cols-2">
-                    <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#2FD1C8]">
-                        Ordinary Annual Plan
-                      </p>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan("annual")}
+                      aria-pressed={selectedPlan === "annual"}
+                      className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                        selectedPlan === "annual"
+                          ? "border-[#2FD1C8] bg-[#147D78]/20 ring-2 ring-[#2FD1C8]/40"
+                          : "border-white/10 bg-white/5 hover:border-[#2FD1C8]/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#2FD1C8]">
+                          Ordinary Annual Plan
+                        </p>
+                        {selectedPlan === "annual" && (
+                          <span className="rounded-full bg-[#2FD1C8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#101E32]">
+                            Selected
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-white">
                         ₹{ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
                         <span className="ml-1 text-xs font-medium text-slate-300">
                           / year
                         </span>
                       </p>
-                    </div>
-                    <div className="rounded-xl border border-[#D6A94F]/45 bg-[#D6A94F]/10 p-3">
-                      <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#D6A94F]">
-                        <Crown className="h-3 w-3" />
-                        <span>Elite Lifetime Plan</span>
-                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan("lifetime")}
+                      aria-pressed={selectedPlan === "lifetime"}
+                      className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                        selectedPlan === "lifetime"
+                          ? "border-[#D6A94F] bg-[#D6A94F]/20 ring-2 ring-[#D6A94F]/50"
+                          : "border-[#D6A94F]/45 bg-[#D6A94F]/10 hover:border-[#D6A94F]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#D6A94F]">
+                          <Crown className="h-3 w-3" />
+                          <span>Elite Lifetime Plan</span>
+                        </p>
+                        {selectedPlan === "lifetime" && (
+                          <span className="rounded-full bg-[#D6A94F] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#101E32]">
+                            Selected
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-[#D6A94F]">
                         ₹{ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
                         <span className="ml-1 text-xs font-medium text-slate-200">
                           / lifetime
                         </span>
                       </p>
-                    </div>
+                    </button>
                   </div>
 
                   <ol className="mt-4 space-y-2.5 text-xs text-slate-200 sm:text-sm">
@@ -352,13 +387,31 @@ export function MembershipAuthPortal() {
 
               <div className="mt-8 space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Button asChild variant="outlineLight" size="lg" className="w-full">
+                  <Button
+                    asChild
+                    variant={selectedPlan === "annual" ? "teal" : "outlineLight"}
+                    size="lg"
+                    className={`w-full ${
+                      selectedPlan === "annual"
+                        ? "ring-2 ring-[#2FD1C8]/50"
+                        : ""
+                    }`}
+                  >
                     <Link href="/membership/register?plan=annual">
                       <span>Register Annual</span>
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   </Button>
-                  <Button asChild variant="gold" size="lg" className="w-full">
+                  <Button
+                    asChild
+                    variant={selectedPlan === "annual" ? "outlineLight" : "gold"}
+                    size="lg"
+                    className={`w-full ${
+                      selectedPlan === "lifetime"
+                        ? "ring-2 ring-[#D6A94F]/60"
+                        : ""
+                    }`}
+                  >
                     <Link href="/membership/register?plan=lifetime">
                       <Crown className="h-4 w-4" />
                       <span>Register Lifetime</span>

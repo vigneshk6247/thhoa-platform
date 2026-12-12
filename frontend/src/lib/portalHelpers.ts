@@ -229,6 +229,7 @@ export function getMemberAllHostels(
     return [...owned].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
   const baseDate = member.approvedAt ?? member.submittedAt ?? member.registrationDate;
+  const nameBoardPreview = member.documents?.nameBoardPhoto?.previewUrl;
   const primaryRecord: HostelRecord = {
     id: `primary-${member.id}`,
     ownerId: member.id,
@@ -240,6 +241,22 @@ export function getMemberAllHostels(
     pinCode: member.pinCode,
     contactNumber: member.phone,
     additionalInfo: "Primary Registered Hostel",
+    nameBoardPhotoUrl: nameBoardPreview,
+    photos: nameBoardPreview
+      ? [
+          {
+            id: `primary-photo-${member.id}-board`,
+            label: "Hostel Name Board",
+            fileName:
+              member.documents?.nameBoardPhoto?.fileName ?? "name-board.jpg",
+            mimeType: member.documents?.nameBoardPhoto?.mimeType ?? "image/jpeg",
+            fileKey: member.documents?.nameBoardPhoto?.fileKey,
+            previewUrl: nameBoardPreview,
+            uploadedAt:
+              member.documents?.nameBoardPhoto?.uploadedAt ?? baseDate,
+          },
+        ]
+      : undefined,
     registrationStatus: isMemberApproved(member)
       ? "APPROVED"
       : "PENDING_VERIFICATION",
