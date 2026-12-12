@@ -1,176 +1,168 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import Link from "next/link";
-import { motion, useInView, useReducedMotion } from "framer-motion";
-import {
-  ArrowDown,
-  ArrowRight,
-  CheckCircle2,
-  MapPin,
-} from "lucide-react";
-import { associationConfig } from "@/data/association";
-import { BECOME_A_MEMBER_HREF } from "@/data/navigation";
-import { Container } from "@/components/shared/Container";
-import { Button } from "@/components/ui/button";
-import {
-  HOME_EASE,
-  MagneticWrap,
-  MaskedTextLine,
-  Reveal,
-} from "@/components/home/HomeMotion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useInView, useReducedMotion } from "framer-motion";
+
+const INTRO_VIDEOS = ["/images/intro1.mp4", "/images/intro2.mp4"] as const;
+const CROSSFADE_LEAD_SECONDS = 0.55;
 
 export function HeroSection() {
   const sectionRef = useRef<HTMLElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRefs = useRef<[HTMLVideoElement | null, HTMLVideoElement | null]>([
+    null,
+    null,
+  ]);
+  const isTransitioningRef = useRef(false);
+  const crossfadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const inView = useInView(sectionRef, { amount: 0.05 });
   const reducedMotion = useReducedMotion();
 
+  const [activeIndex, setActiveIndex] = useState<0 | 1>(0);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const shouldPlay = inView && !isHovered && !reducedMotion;
+
+  const triggerVideoMerge = useCallback(
+    (nextIndex: 0 | 1) => {
+      if (isTransitioningRef.current) return;
+      const incoming = videoRefs.current[nextIndex];
+      const outgoingIndex: 0 | 1 = nextIndex === 0 ? 1 : 0;
+      const outgoing = videoRefs.current[outgoingIndex];
+      if (!incoming) return;
+
+      isTransitioningRef.current = true;
+      incoming.muted = true;
+      incoming.defaultMuted = true;
+      incoming.volume = 0;
+
+      try {
+        incoming.currentTime = 0;
+      } catch {
+        // Ignore seek error before metadata loads
+      }
+
+      if (shouldPlay) {
+        const playPromise = incoming.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            // Autoplay may be deferred by browser policy
+          });
+        }
+      }
+
+      setActiveIndex(nextIndex);
+
+      if (crossfadeTimerRef.current) {
+        clearTimeout(crossfadeTimerRef.current);
+      }
+      crossfadeTimerRef.current = setTimeout(() => {
+        if (outgoing && !outgoing.paused) {
+          outgoing.pause();
+        }
+        isTransitioningRef.current = false;
+      }, 750);
+    },
+    [shouldPlay]
+  );
+
+  // Sync play/pause cleanly on hover, viewport visibility, and reduced motion
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
+    const activeVideo = videoRefs.current[activeIndex];
+    const inactiveIndex: 0 | 1 = activeIndex === 0 ? 1 : 0;
+    const inactiveVideo = videoRefs.current[inactiveIndex];
 
-    // Enforce silent playback
-    video.muted = true;
-    video.defaultMuted = true;
-    video.volume = 0;
+    videoRefs.current.forEach((vid) => {
+      if (!vid) return;
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.volume = 0;
+    });
 
-    if (reducedMotion) {
-      video.pause();
-      return;
-    }
-
-    if (inView) {
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // Autoplay may be deferred by browser policy until interaction
-        });
+    if (shouldPlay) {
+      if (activeVideo && activeVideo.paused) {
+        const playPromise = activeVideo.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            // Autoplay may be deferred until user interaction
+          });
+        }
       }
     } else {
-      video.pause();
+      activeVideo?.pause();
+      inactiveVideo?.pause();
     }
-  }, [inView, reducedMotion]);
+  }, [activeIndex, shouldPlay]);
+
+  useEffect(() => {
+    return () => {
+      if (crossfadeTimerRef.current) {
+        clearTimeout(crossfadeTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <section
+      id="home-hero"
       ref={sectionRef}
-      className="relative flex min-h-[540px] items-center overflow-hidden bg-[#0B1728] py-16 text-white sm:min-h-[600px] sm:py-20 lg:min-h-[640px] lg:py-24"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="relative flex min-h-[600px] items-center overflow-hidden bg-[#0B1728] text-white sm:min-h-[680px] lg:min-h-[760px]"
     >
-      {/* Responsive Silent Looping Background Video */}
+      {/* Continuous Crossfading Background Videos (intro1.mp4 <-> intro2.mp4) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden bg-[#0B1728]"
+        className="absolute inset-0 overflow-hidden bg-[#0B1728]"
       >
-        <video
-          ref={videoRef}
-          src="/images/banner-bg.mp4"
-          autoPlay={!reducedMotion}
-          loop
-          muted
-          playsInline
-          preload="auto"
-          controls={false}
-          disablePictureInPicture
-          tabIndex={-1}
-          aria-hidden="true"
-          onLoadedMetadata={(e) => {
-            e.currentTarget.muted = true;
-            e.currentTarget.volume = 0;
-          }}
-          className="h-full w-full object-cover object-center opacity-75 sm:opacity-80 lg:opacity-95"
-        />
-        {/* Readability Gradient Scrims (Balanced Center Contrast + Smooth Edges) */}
-        <div className="absolute inset-0 bg-[#0B1728]/50" />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0B1728]/65 via-[#0B1728]/45 to-[#0B1728]" />
+        {INTRO_VIDEOS.map((src, idx) => {
+          const typedIndex = idx as 0 | 1;
+          const isActive = activeIndex === typedIndex;
+          const nextIndex: 0 | 1 = typedIndex === 0 ? 1 : 0;
+
+          return (
+            <video
+              key={src}
+              ref={(el) => {
+                videoRefs.current[typedIndex] = el;
+              }}
+              src={src}
+              autoPlay={typedIndex === 0 && !reducedMotion}
+              muted
+              playsInline
+              preload="auto"
+              controls={false}
+              disablePictureInPicture
+              aria-hidden="true"
+              onLoadedMetadata={(e) => {
+                e.currentTarget.muted = true;
+                e.currentTarget.volume = 0;
+              }}
+              onTimeUpdate={(e) => {
+                if (!isActive || !shouldPlay) return;
+                const video = e.currentTarget;
+                if (
+                  video.duration > 1 &&
+                  video.duration - video.currentTime <= CROSSFADE_LEAD_SECONDS
+                ) {
+                  triggerVideoMerge(nextIndex);
+                }
+              }}
+              onEnded={() => {
+                if (!isActive || !shouldPlay) return;
+                triggerVideoMerge(nextIndex);
+              }}
+              className={`absolute inset-0 h-full w-full object-cover object-center brightness-[1.04] contrast-[1.03] transition-opacity duration-700 ease-in-out ${
+                isActive ? "z-[2] opacity-100" : "z-[1] opacity-0"
+              }`}
+            />
+          );
+        })}
+
+        {/* Minimal edge gradients only so transparent top navbar stays legible & video remains vivid */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-32 bg-gradient-to-b from-[#0B1728]/55 via-[#0B1728]/20 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-16 bg-gradient-to-t from-[#0B1728]/35 to-transparent" />
       </div>
-
-      <Container className="relative z-10">
-        <div className="mx-auto max-w-3xl text-center">
-          {/* Centered Editorial Hero Content with Masked Line Reveals */}
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              <MaskedTextLine immediate delay={0.08} duration={0.55}>
-                <span className="block">A Stronger Voice for Every</span>
-              </MaskedTextLine>
-              <MaskedTextLine immediate delay={0.16} duration={0.6}>
-                <span className="relative mt-1 inline-block text-[#D6A94F]">
-                  <span>Hostel &amp; PG Owner.</span>
-                  <motion.span
-                    aria-hidden="true"
-                    initial={reducedMotion ? { scaleX: 1 } : { scaleX: 0 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{
-                      duration: 0.65,
-                      delay: 0.4,
-                      ease: HOME_EASE,
-                    }}
-                    className="absolute inset-x-0 -bottom-1 h-[3px] origin-center rounded-full bg-gradient-to-r from-[#D6A94F] via-[#f2d085] to-[#147D78]"
-                  />
-                </span>
-              </MaskedTextLine>
-            </h1>
-
-            <Reveal immediate delay={0.22} duration={0.5}>
-              <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">
-                {associationConfig.heroSubheadline} Legally registered to protect
-                owners&apos; rights, champion statutory compliance, and represent
-                hostel operators across Tamil Nadu.
-              </p>
-            </Reveal>
-
-            <Reveal immediate variant="scale-in" delay={0.28} duration={0.45}>
-              <div className="mt-8 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
-                <MagneticWrap>
-                  <Button
-                    asChild
-                    variant="gold"
-                    size="lg"
-                    className="group relative overflow-hidden transition-all duration-300 hover:shadow-xl hover:shadow-[#D6A94F]/25"
-                  >
-                    <Link href={BECOME_A_MEMBER_HREF}>
-                      <span>Become a Member</span>
-                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                    </Link>
-                  </Button>
-                </MagneticWrap>
-                <MagneticWrap>
-                  <Button
-                    asChild
-                    variant="outlineLight"
-                    size="lg"
-                    className="transition-all duration-300 hover:border-[#D6A94F]/60 hover:bg-white/15"
-                  >
-                    <Link href="#about-association">
-                      <span>Explore Association</span>
-                    </Link>
-                  </Button>
-                </MagneticWrap>
-              </div>
-            </Reveal>
-
-            <Reveal immediate delay={0.34} duration={0.5}>
-              <div className="mt-10 border-t border-white/15 pt-6">
-                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs font-medium text-slate-300 sm:text-sm">
-                  <span className="inline-flex items-center gap-2 text-white">
-                    <MapPin className="h-4 w-4 text-[#D6A94F]" />
-                    <span>Active across:</span>
-                  </span>
-                  {associationConfig.activeDistricts.map((district) => (
-                    <span
-                      key={district}
-                      className="inline-flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#147D78]" />
-                      <span>{district}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </div>
-      </Container>
     </section>
   );
 }
