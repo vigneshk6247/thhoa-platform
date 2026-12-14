@@ -28,12 +28,12 @@ const serviceIcons: Record<string, LucideIcon> = {
 };
 
 const SERVICE_IMAGES: Record<string, string> = {
-  "membership-services": "/images/post4.jpeg",
-  "owner-support-welfare": "/images/post3.jpeg",
-  "compliance-legal-guidance": "/images/post1.jpeg",
-  "government-representation": "/images/tn-3.png",
-  "industry-awareness": "/images/post2.jpeg",
-  "collective-protection": "/images/tem1.png",
+  "membership-services": "/images/membership1.jpg",
+  "owner-support-welfare": "/images/welfare.jpg",
+  "compliance-legal-guidance": "/images/legal.jpg",
+  "government-representation": "/images/govt.jpg",
+  "industry-awareness": "/images/industry.jpg",
+  "collective-protection": "/images/protection.jpg",
 };
 
 const AUTO_SCROLL_PX_PER_SEC = 34;

@@ -15,7 +15,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "TNHOA members and office bearers convening to strengthen collective representation across Tamil Nadu.",
     category: "Association Meetings",
-    image: "/images/post4.jpeg",
+    image: "/images/gallery1.png",
     aspect: "landscape",
   },
   {
@@ -24,7 +24,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Committee deliberations on licensing support, local body coordination, and owner welfare initiatives.",
     category: "Association Meetings",
-    image: "/images/post1.jpeg",
+    image: "/images/gallery2.png",
     aspect: "portrait",
   },
   {
@@ -33,7 +33,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Workshops and awareness programs promoting safety, hygiene, and statutory compliance standards.",
     category: "Workshops & Awareness Programs",
-    image: "/images/post2.jpeg",
+    image: "/images/gallery3.png",
     aspect: "landscape",
   },
   {
@@ -42,7 +42,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Building mutual support and unity among hostel and PG owners operating across Chennai and neighboring districts.",
     category: "Member & Community Activities",
-    image: "/images/post3.jpeg",
+    image: "/images/gallery4.png",
     aspect: "square",
   },
   {
@@ -51,7 +51,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Representing IT hostels and PG accommodations catering to Tamil Nadu's technology and working workforce.",
     category: "Hostel & PG Facilities",
-    image: "/images/tn-3.png",
+    image: "/images/gallery5.png",
     aspect: "landscape",
   },
   {
@@ -70,7 +70,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Advancing safe, transparent, and well-regulated hostel and PG living environments across IT corridors.",
     category: "Hostel & PG Facilities",
-    image: "/images/tem1.png",
+    image: "/images/gallery6.png",
     aspect: "landscape",
   },
   {
@@ -79,7 +79,7 @@ export const galleryPhotos: GalleryPhoto[] = [
     caption:
       "Collaborative welfare activities supporting hostel owners and local community engagement.",
     category: "Member & Community Activities",
-    image: "/images/donat_image.png",
+    image: "/images/gallery7.png",
     aspect: "square",
   },
 ];

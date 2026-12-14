@@ -10,7 +10,7 @@ export const eventsData: EventItem[] = [
     displayDate: "Schedule TBA (Sample Preview)",
     displayTime: "10:00 AM – 01:30 PM",
     location: "OMR / Thoraipakkam Zone, Chennai",
-    coverImage: "/images/post2.jpeg",
+    coverImage: "/images/meeting1.jpg",
     description:
       "Illustrative member workshop guiding Men's and Ladies' hostel owners through documentation, fire safety norms, police verification registers, and Single Window System license submissions.",
     agenda: [
@@ -30,7 +30,7 @@ export const eventsData: EventItem[] = [
     displayDate: "Monthly Zonal Cycle (Sample)",
     displayTime: "03:00 PM – 05:30 PM",
     location: "Thoraipakkam Registered Office & Zonal Hall",
-    coverImage: "/images/post1.jpeg",
+    coverImage: "/images/meeting2.jpg",
     description:
       "Sample monthly zonal meeting structure covering local civic coordination, branch reporting, electricity tariff uniformity, and operational support for OMR & IT corridor hostel owners.",
     agenda: [
@@ -50,7 +50,7 @@ export const eventsData: EventItem[] = [
     displayDate: "Quarterly Program (Sample)",
     displayTime: "11:00 AM – 02:00 PM",
     location: "Kanchipuram & Thiruvallur Chapters",
-    coverImage: "/images/post3.jpeg",
+    coverImage: "/images/meeting3.jpg",
     description:
       "Awareness program aligned with TNHOA's published mission to promote safe, hygienic, and professionally managed accommodation for IT professionals and working communities.",
     agenda: [
@@ -69,7 +69,7 @@ export const eventsData: EventItem[] = [
     displayDate: "Annual Association Calendar",
     displayTime: "Full-Day Session",
     location: "Chennai, Tamil Nadu",
-    coverImage: "/images/post4.jpeg",
+    coverImage: "/images/meeting4.jpg",
     description:
       "Archival overview of TNHOA's Annual General Body Meeting uniting hostel and PG owners across Tamil Nadu to review annual compliance milestones, bylaws, and collective welfare initiatives.",
     agenda: [

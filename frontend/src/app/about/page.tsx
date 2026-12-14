@@ -52,7 +52,7 @@ export default function AboutPage() {
               <div className="grid grid-cols-12 gap-4">
                 <div className="col-span-7 relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-lg">
                   <SafeImage
-                    src="/images/post3.jpeg"
+                    src="/images/about1.png"
                     alt="TNHOA community leadership gathering"
                     fill
                     sizes="(max-width: 1024px) 60vw, 350px"
@@ -62,7 +62,7 @@ export default function AboutPage() {
                 <div className="col-span-5 flex flex-col gap-4">
                   <div className="relative aspect-square overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-md">
                     <SafeImage
-                      src="/images/post2.jpeg"
+                      src="/images/about2.png"
                       alt="TNHOA workshop and safety training"
                       fill
                       sizes="(max-width: 1024px) 40vw, 240px"
@@ -302,7 +302,7 @@ export default function AboutPage() {
             <div className="lg:col-span-6">
               <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-white/15 bg-[#182C45]">
                 <SafeImage
-                  src="/images/post4.jpeg"
+                  src="/images/about2.png"
                   alt="Statewide TNHOA meeting participants"
                   fill
                   sizes="(max-width: 1024px) 100vw, 560px"

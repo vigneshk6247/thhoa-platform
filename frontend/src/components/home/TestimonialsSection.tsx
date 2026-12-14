@@ -286,7 +286,7 @@ export function TestimonialsSection() {
                     shiftPx={4}
                   >
                     <SafeImage
-                      src="/images/post3.jpeg"
+                      src="/images/members1.jpg"
                       alt="TNHOA community members"
                       fill
                       sizes="64px"

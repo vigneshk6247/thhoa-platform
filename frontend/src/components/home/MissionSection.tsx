@@ -38,19 +38,19 @@ const iconMap: Record<string, LucideIcon> = {
 
 const MISSION_STORY_IMAGES = [
   {
-    src: "/images/post4.jpeg",
+    src: "/images/unity.jpg",
     caption: "Annual General Meeting & Unified Owner Assembly",
   },
   {
-    src: "/images/post3.jpeg",
+    src: "/images/welfare.jpg",
     caption: "Community Welfare & Peer Solidarity Initiatives",
   },
   {
-    src: "/images/post1.jpeg",
+    src: "/images/legal.jpg",
     caption: "Statutory Compliance & Regulatory Advisory Sessions",
   },
   {
-    src: "/images/post2.jpeg",
+    src: "/images/safety.jpg",
     caption: "Safety, CCTV & Resident Standards Training",
   },
   {

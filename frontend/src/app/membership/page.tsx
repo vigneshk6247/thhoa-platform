@@ -89,7 +89,7 @@ export default function MembershipPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="relative aspect-[3/4] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-md">
                   <SafeImage
-                    src="/images/post1.jpeg"
+                    src="/images/gallery2.png"
                     alt="Safe Hostel and PG association meeting"
                     fill
                     sizes="(max-width: 1024px) 50vw, 280px"
@@ -98,7 +98,7 @@ export default function MembershipPage() {
                 </div>
                 <div className="relative mt-8 aspect-[3/4] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-md">
                   <SafeImage
-                    src="/images/post4.jpeg"
+                    src="/images/membership.png"
                     alt="Trusted PG Owners Association members"
                     fill
                     sizes="(max-width: 1024px) 50vw, 280px"
