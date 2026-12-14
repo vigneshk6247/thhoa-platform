@@ -1,0 +1,533 @@
+const crypto = require("node:crypto");
+const express = require("express");
+const multer = require("multer");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { z } = require("zod");
+const { config } = require("../config");
+const { matchesDeclaredFileType } = require("../fileValidation");
+const { protect, allowRoles } = require("../auth");
+const {
+  User, MembershipApplication, Hostel, Notification, Area, District,
+  AreaDocument, Document, Content, License, AuditLog, ContactEnquiry, Meeting, Membership,
+} = require("../models");
+const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
+
+const router = express.Router();
+router.use(protect);
+
+router.patch("/me/profile", asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    ownerName: z.string().trim().min(2).max(120).optional(),
+    phone: z.string().trim().regex(/^[+\d\s()-]{10,16}$/).optional(),
+    email: z.string().email().max(254).optional(),
+    hostelName: z.string().trim().min(2).max(160).optional(),
+    hostelCategory: z.enum(["MENS", "WOMENS"]).optional(),
+    bedCapacity: z.number().int().min(5).max(5000).optional(),
+    district: z.string().trim().min(2).max(80).optional(),
+    area: z.string().trim().min(2).max(120).optional(),
+    address: z.string().trim().min(10).max(500).optional(),
+    pinCode: z.string().trim().regex(/^[1-9]\d{5}$/).optional(),
+  }), req.body);
+  if (input.email && input.email.trim().toLowerCase() !== req.user.email) {
+    throw new HttpError(400, "Changing an account email requires a separate email verification flow.");
+  }
+  delete input.email;
+  Object.assign(req.user, input);
+  await req.user.save();
+  const applicationFields = [
+    "ownerName", "phone", "hostelName", "hostelCategory", "bedCapacity",
+    "district", "area", "address", "pinCode",
+  ];
+  const applicationUpdates = Object.fromEntries(
+    applicationFields
+      .filter((field) => input[field] !== undefined)
+      .map((field) => [field, input[field]])
+  );
+  if (Object.keys(applicationUpdates).length) {
+    await MembershipApplication.updateMany(
+      { user: req.user._id },
+      { $set: applicationUpdates }
+    );
+  }
+  const hostelUpdates = Object.fromEntries(
+    ["hostelName", "hostelCategory", "bedCapacity", "district", "area", "address", "pinCode"]
+      .filter((field) => input[field] !== undefined)
+    .map((field) => [
+      field === "hostelName" ? "name" : field === "hostelCategory" ? "category" : field,
+      input[field],
+    ])
+  );
+  if (Object.keys(hostelUpdates).length) {
+    await Hostel.updateOne(
+      { owner: req.user._id, isPrimaryBranch: true },
+      { $set: hostelUpdates }
+    );
+  }
+  res.json({
+    user: {
+      id: req.user.id,
+      email: req.user.email,
+      ownerName: req.user.ownerName,
+      phone: req.user.phone,
+      role: req.user.role,
+    },
+  });
+}));
+
+router.get("/me/membership", asyncHandler(async (req, res) => {
+  const [memberships, applications] = await Promise.all([
+    Membership.find({ owner: req.user._id }).populate("branchIds", "name area district status").sort({ createdAt: -1 }),
+    MembershipApplication.find({ user: req.user._id }).sort({ createdAt: -1 }),
+  ]);
+  res.json({ memberships, applications });
+}));
+
+router.get("/me/hostels", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const filter = req.user.role === "AREA_ADMIN"
+    ? { area: { $in: req.user.assignedAreas } }
+    : { owner: req.user._id };
+  res.json({ items: await Hostel.find(filter).sort({ createdAt: -1 }) });
+}));
+
+router.get("/me/notifications", asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const filter = { recipient: req.user._id };
+  const [items, total] = await Promise.all([
+    Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    Notification.countDocuments(filter),
+  ]);
+  res.json(pageResult(items, total, page, limit));
+}));
+
+router.patch("/me/notifications/:notificationId/read", asyncHandler(async (req, res) => {
+  const item = await Notification.findOneAndUpdate(
+    { _id: req.params.notificationId, recipient: req.user._id },
+    { $set: { readAt: new Date() } },
+    { new: true }
+  );
+  if (!item) throw new HttpError(404, "Notification not found.");
+  res.json({ notification: item });
+}));
+
+router.post("/me/notifications/read-all", asyncHandler(async (req, res) => {
+  const result = await Notification.updateMany(
+    { recipient: req.user._id, readAt: { $exists: false } },
+    { $set: { readAt: new Date() } }
+  );
+  res.json({ modifiedCount: result.modifiedCount });
+}));
+
+router.get("/admin/members", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const appFilter = {};
+  if (req.query.status) appFilter.membershipStatus = req.query.status;
+  if (req.query.area) appFilter.area = req.query.area;
+  if (req.user.role === "AREA_ADMIN") {
+    appFilter.area = { $in: req.user.assignedAreas };
+  }
+  const [items, total] = await Promise.all([
+    MembershipApplication.find(appFilter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    MembershipApplication.countDocuments(appFilter),
+  ]);
+  res.json(pageResult(items, total, page, limit));
+}));
+
+router.get("/admin/dashboard", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const applicationFilter = req.user.role === "AREA_ADMIN"
+    ? { area: { $in: req.user.assignedAreas } }
+    : {};
+  const hostelFilter = req.user.role === "AREA_ADMIN"
+    ? {
+        $or: [
+          { owner: req.user._id },
+          ...(req.user.assignedAreas.length
+            ? [{ area: { $in: req.user.assignedAreas } }]
+            : []),
+        ],
+      }
+    : {};
+  const hostelIds = await Hostel.find(hostelFilter).distinct("_id");
+  const [totalApplications, pendingApplications, activeMembers, totalHostels, pendingLicenses, expiredLicenses, upcomingMeetings, unreadNotifications] = await Promise.all([
+    MembershipApplication.countDocuments(applicationFilter),
+    MembershipApplication.countDocuments({ ...applicationFilter, applicationStatus: "PENDING_APPROVAL" }),
+    MembershipApplication.countDocuments({ ...applicationFilter, membershipStatus: "ACTIVE" }),
+    Hostel.countDocuments(hostelFilter),
+    License.countDocuments({ hostel: { $in: hostelIds }, status: { $in: ["PENDING_APPROVAL", "PENDING_RENEWAL_APPROVAL"] } }),
+    License.countDocuments({ hostel: { $in: hostelIds }, expiryDate: { $lt: new Date() } }),
+    Meeting.countDocuments({ ...(req.user.role === "AREA_ADMIN" ? { area: { $in: req.user.assignedAreas } } : {}), status: "UPCOMING", date: { $gte: new Date() } }),
+    Notification.countDocuments({ recipient: req.user._id, readAt: { $exists: false } }),
+  ]);
+  res.json({ totalApplications, pendingApplications, activeMembers, totalHostels, pendingLicenses, expiredLicenses, upcomingMeetings, unreadNotifications });
+}));
+
+router.get("/admin/licenses", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const hostelFilter = req.user.role === "AREA_ADMIN"
+    ? {
+        $or: [
+          { owner: req.user._id },
+          ...(req.user.assignedAreas.length
+            ? [{ area: { $in: req.user.assignedAreas } }]
+            : []),
+        ],
+      }
+    : {};
+  const hostelIds = await Hostel.find(hostelFilter).distinct("_id");
+  const filter = { hostel: { $in: hostelIds } };
+  if (req.query.status) filter.status = req.query.status;
+  const [items, total] = await Promise.all([
+    License.find(filter).populate("hostel", "name area district").populate("document", "kind originalName mimeType size").sort({ expiryDate: 1 }).skip(skip).limit(limit),
+    License.countDocuments(filter),
+  ]);
+  res.json(pageResult(items, total, page, limit));
+}));
+
+router.get("/admin/certificates", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const items = await MembershipApplication.find({ membershipStatus: "ACTIVE" }).select(
+    "ownerName email phone hostelName district area membershipNumber subscriptionTier validityDate approvedAt"
+  ).sort({ ownerName: 1 });
+  res.json({ items });
+}));
+
+router.get("/admin/documents", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const filter = {};
+  if (req.query.applicationId) filter.application = req.query.applicationId;
+  if (req.query.hostelId) filter.hostel = req.query.hostelId;
+  if (req.query.status) filter.reviewStatus = req.query.status;
+  const items = await Document.find(filter).select("-storedName -sha256").populate("owner", "email ownerName").sort({ createdAt: -1 });
+  res.json({ items });
+}));
+
+router.post("/admin/documents/:documentId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }), req.body);
+  if (input.decision === "REJECTED" && !input.reason) throw new HttpError(400, "A rejection reason is required.");
+  const document = await Document.findByIdAndUpdate(
+    req.params.documentId,
+    { $set: { reviewStatus: input.decision, rejectionReason: input.decision === "REJECTED" ? input.reason : undefined, reviewedBy: req.user._id, reviewedAt: new Date() } },
+    { new: true, runValidators: true }
+  ).select("-storedName -sha256");
+  if (!document) throw new HttpError(404, "Document not found.");
+  await audit(req, `DOCUMENT_${input.decision}`, "Document", document.id);
+  res.json({ document });
+}));
+
+router.get("/admin/audit-logs", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const [items, total] = await Promise.all([
+    AuditLog.find().populate("actor", "email ownerName role").sort({ createdAt: -1 }).skip(skip).limit(limit),
+    AuditLog.countDocuments(),
+  ]);
+  res.json(pageResult(items, total, page, limit));
+}));
+
+router.get("/admin/enquiries", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const filter = req.query.status ? { status: req.query.status } : {};
+  const [items, total] = await Promise.all([
+    ContactEnquiry.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    ContactEnquiry.countDocuments(filter),
+  ]);
+  res.json(pageResult(items, total, page, limit));
+}));
+
+router.patch("/admin/enquiries/:enquiryId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const { status } = parse(z.object({ status: z.enum(["NEW", "IN_PROGRESS", "CLOSED"]) }), req.body);
+  const enquiry = await ContactEnquiry.findByIdAndUpdate(req.params.enquiryId, { $set: { status } }, { new: true });
+  if (!enquiry) throw new HttpError(404, "Enquiry not found.");
+  await audit(req, "ENQUIRY_STATUS_UPDATED", "ContactEnquiry", enquiry.id, { status });
+  res.json({ enquiry });
+}));
+
+router.patch("/admin/members/:userId/status", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const { status } = parse(z.object({ status: z.enum(["ACTIVE", "SUSPENDED"]) }), req.body);
+  const user = await User.findByIdAndUpdate(req.params.userId, { $set: { status }, $inc: { tokenVersion: 1 } }, { new: true });
+  if (!user) throw new HttpError(404, "User not found.");
+  await MembershipApplication.updateMany(
+    { user: user._id, membershipStatus: { $in: ["ACTIVE", "SUSPENDED"] } },
+    { $set: { membershipStatus: status === "ACTIVE" ? "ACTIVE" : "SUSPENDED" } }
+  );
+  await Membership.updateMany(
+    { owner: user._id, status: { $in: ["ACTIVE", "SUSPENDED"] } },
+    { $set: { status: status === "ACTIVE" ? "ACTIVE" : "SUSPENDED" } }
+  );
+  await audit(req, `MEMBER_${status}`, "User", user.id);
+  res.json({ user: { id: user.id, email: user.email, status: user.status } });
+}));
+
+router.get("/admin/areas", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const filter = req.user.role === "AREA_ADMIN" ? { name: { $in: req.user.assignedAreas } } : {};
+  res.json({ items: await Area.find(filter).sort({ district: 1, name: 1 }) });
+}));
+
+router.get("/admin/districts", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  res.json({ items: await District.find({ active: true }).sort({ name: 1 }) });
+}));
+
+router.post("/admin/districts", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    name: z.string().trim().min(2).max(100),
+    state: z.string().trim().min(2).max(100).default("Tamil Nadu"),
+  }), req.body);
+  if (await District.exists({ name: input.name })) {
+    throw new HttpError(409, "This district already exists.");
+  }
+  const district = await District.create(input);
+  await audit(req, "DISTRICT_CREATED", "District", district.id);
+  res.status(201).json({ district });
+}));
+
+router.post("/admin/areas", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    district: z.string().trim().min(2).max(80),
+    name: z.string().trim().min(2).max(120),
+    code: z.string().trim().min(2).max(20),
+    description: z.string().trim().max(500).optional(),
+  }), req.body);
+  if (!(await District.exists({ name: input.district, active: true }))) {
+    throw new HttpError(400, "Select an active district before creating an area.");
+  }
+  const area = await Area.create(input);
+  await audit(req, "AREA_CREATED", "Area", area.id);
+  res.status(201).json({ area });
+}));
+
+router.patch("/admin/areas/:areaId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    district: z.string().trim().min(2).max(80).optional(),
+    name: z.string().trim().min(2).max(120).optional(),
+    code: z.string().trim().min(2).max(20).optional(),
+    description: z.string().trim().max(500).optional(),
+    active: z.boolean().optional(),
+  }), req.body);
+  if (input.district && !(await District.exists({ name: input.district, active: true }))) {
+    throw new HttpError(400, "Select an active district.");
+  }
+  const area = await Area.findByIdAndUpdate(req.params.areaId, { $set: input }, { new: true, runValidators: true });
+  if (!area) throw new HttpError(404, "Area not found.");
+  await audit(req, "AREA_UPDATED", "Area", area.id);
+  res.json({ area });
+}));
+
+router.get("/admin/area-admins", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const items = await User.find({ role: "AREA_ADMIN" }).select("email ownerName phone status assignedAreas createdAt");
+  res.json({ items });
+}));
+
+router.get("/admin/administrators", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const items = await User.find({
+    role: { $in: ["ADMIN", "SUPER_ADMIN"] },
+    status: "ACTIVE",
+  }).select("email ownerName phone role assignedAreas createdAt").sort({ ownerName: 1 });
+  res.json({ items });
+}));
+
+router.patch("/admin/area-admins/:userId/status", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const { status } = parse(z.object({ status: z.enum(["ACTIVE", "SUSPENDED"]) }), req.body);
+  const user = await User.findOneAndUpdate(
+    { _id: req.params.userId, role: "AREA_ADMIN" },
+    { $set: { status }, $inc: { tokenVersion: 1 } },
+    { new: true }
+  );
+  if (!user) throw new HttpError(404, "Area Admin not found.");
+  await audit(req, `AREA_ADMIN_${status}`, "User", user.id);
+  res.json({ user: { id: user.id, status } });
+}));
+
+router.put("/admin/area-admins/:userId/areas", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const { areas } = parse(z.object({ areas: z.array(z.string().trim().min(2)).min(1).max(20) }), req.body);
+  const known = await Area.find({ name: { $in: areas }, active: true }).select("name");
+  if (known.length !== new Set(areas).size) throw new HttpError(400, "One or more areas do not exist or are inactive.");
+  const user = await User.findById(req.params.userId);
+  if (!user) throw new HttpError(404, "User not found.");
+  user.role = "AREA_ADMIN";
+  user.assignedAreas = [...new Set(areas)];
+  await user.save();
+  await audit(req, "AREA_ADMIN_ASSIGNED", "User", user.id, { areas: user.assignedAreas });
+  res.json({ user: { id: user.id, email: user.email, role: user.role, assignedAreas: user.assignedAreas } });
+}));
+
+router.delete("/admin/area-admins/:userId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const user = await User.findOneAndUpdate(
+    { _id: req.params.userId, role: "AREA_ADMIN" },
+    { $set: { role: "MEMBER", assignedAreas: [] }, $inc: { tokenVersion: 1 } },
+    { new: true }
+  );
+  if (!user) throw new HttpError(404, "Area Admin not found.");
+  await audit(req, "AREA_ADMIN_REMOVED", "User", user.id);
+  res.status(204).end();
+}));
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: async (req, file, callback) => {
+      try {
+        const directory = path.resolve(config.uploadDir);
+        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+        callback(null, directory);
+      } catch (error) { callback(error); }
+    },
+    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
+  }),
+  limits: { fileSize: config.maxUploadMb * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    const allowed = ["application/pdf", "image/jpeg", "image/png"];
+    callback(allowed.includes(file.mimetype) ? null : new HttpError(415, "Only PDF, JPEG, or PNG files are accepted."), allowed.includes(file.mimetype));
+  },
+});
+
+router.get("/area-documents", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const filter = req.user.role === "AREA_ADMIN" ? { areaAdmin: req.user._id } : {};
+  if (req.query.status) filter.status = req.query.status;
+  res.json({ items: await AreaDocument.find(filter)
+    .populate("areaAdmin", "email ownerName phone")
+    .populate("document", "kind originalName mimeType size")
+    .sort({ createdAt: -1 }) });
+}));
+
+router.post("/area-documents", allowRoles("AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+  if (!req.file) throw new HttpError(400, "A document file is required.");
+  let input;
+  try {
+    input = parse(z.object({
+      area: z.string().trim().min(2),
+      documentName: z.string().trim().min(2).max(160),
+      licenseType: z.enum(["FSSAI", "BUILDING_STABILITY", "FIRE_SAFETY", "SANITARY", "SINGLE_WINDOW", "OTHER"]).default("OTHER"),
+      licenseNumber: z.string().trim().max(100).optional(),
+      issueDate: z.coerce.date().optional(),
+      expiryDate: z.coerce.date().optional(),
+      notes: z.string().trim().max(1000).optional(),
+    }), req.body);
+  } catch (error) {
+    await fs.rm(req.file.path, { force: true });
+    throw error;
+  }
+  if (!req.user.assignedAreas.includes(input.area)) {
+    await fs.rm(req.file.path, { force: true });
+    throw new HttpError(403, "Area is outside your assignment.");
+  }
+  const buffer = await fs.readFile(req.file.path);
+  if (!matchesDeclaredFileType(req.file, buffer)) {
+    await fs.rm(req.file.path, { force: true });
+    throw new HttpError(415, "File content does not match its declared type.");
+  }
+  const doc = await Document.create({
+    owner: req.user._id,
+    kind: "OTHER",
+    originalName: path.basename(req.file.originalname),
+    storedName: req.file.filename,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
+  });
+  const areaDocument = await AreaDocument.create({
+    ...input,
+    areaAdmin: req.user._id,
+    document: doc._id,
+    history: [{ action: "UPLOADED", actor: req.user._id }],
+  });
+  res.status(201).json({ areaDocument });
+}));
+
+router.post("/area-documents/:documentId/renew", allowRoles("AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+  if (!req.file) throw new HttpError(400, "A document file is required.");
+  const areaDocument = await AreaDocument.findOne({ _id: req.params.documentId, areaAdmin: req.user._id });
+  if (!areaDocument) {
+    await fs.rm(req.file.path, { force: true });
+    throw new HttpError(404, "Area document not found.");
+  }
+  let input;
+  try {
+    input = parse(z.object({
+      documentName: z.string().trim().min(2).max(160).optional(),
+      licenseType: z.enum(["FSSAI", "BUILDING_STABILITY", "FIRE_SAFETY", "SANITARY", "SINGLE_WINDOW", "OTHER"]).optional(),
+      licenseNumber: z.string().trim().max(100).optional(),
+      issueDate: z.coerce.date().optional(),
+      expiryDate: z.coerce.date().optional(),
+      notes: z.string().trim().max(1000).optional(),
+    }), req.body);
+  } catch (error) {
+    await fs.rm(req.file.path, { force: true });
+    throw error;
+  }
+  const buffer = await fs.readFile(req.file.path);
+  if (!matchesDeclaredFileType(req.file, buffer)) {
+    await fs.rm(req.file.path, { force: true });
+    throw new HttpError(415, "File content does not match its declared type.");
+  }
+  const document = await Document.create({
+    owner: req.user._id,
+    kind: "OTHER",
+    originalName: path.basename(req.file.originalname),
+    storedName: req.file.filename,
+    mimeType: req.file.mimetype,
+    size: req.file.size,
+    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
+  });
+  Object.assign(areaDocument, input);
+  areaDocument.document = document._id;
+  areaDocument.status = "PENDING";
+  areaDocument.isRenewal = true;
+  areaDocument.rejectionReason = undefined;
+  areaDocument.reviewedBy = undefined;
+  areaDocument.reviewedAt = undefined;
+  areaDocument.history.push({ action: "RENEWED", actor: req.user._id });
+  await areaDocument.save();
+  res.status(201).json({ areaDocument });
+}));
+
+router.post("/admin/area-documents/:documentId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }), req.body);
+  if (input.decision === "REJECTED" && !input.reason) throw new HttpError(400, "A rejection reason is required.");
+  const areaDocument = await AreaDocument.findOneAndUpdate(
+    { _id: req.params.documentId, status: "PENDING" },
+    { $set: { status: input.decision, rejectionReason: input.decision === "REJECTED" ? input.reason : undefined, reviewedBy: req.user._id, reviewedAt: new Date() },
+      $push: { history: { action: input.decision, actor: req.user._id, reason: input.reason } } },
+    { new: true, runValidators: true }
+  );
+  if (!areaDocument) throw new HttpError(404, "Pending area document not found.");
+  await Notification.create({
+    recipient: areaDocument.areaAdmin,
+    title: `Area document ${input.decision.toLowerCase()}`,
+    message: input.decision === "APPROVED" ? `${areaDocument.documentName} was approved.` : `${areaDocument.documentName} was rejected: ${input.reason}`,
+    category: "AREA_ADMIN_DOCUMENT",
+    data: { areaDocumentId: areaDocument.id },
+  });
+  await audit(req, `AREA_DOCUMENT_${input.decision}`, "AreaDocument", areaDocument.id);
+  res.json({ areaDocument });
+}));
+
+router.get("/admin/content/type/:type", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const type = z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]).parse(req.params.type.toUpperCase());
+  res.json({ items: await Content.find({ type }).sort({ updatedAt: -1 }) });
+}));
+
+router.post("/admin/content", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    type: z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]),
+    slug: z.string().trim().min(2).max(180).optional(),
+    title: z.string().trim().min(2).max(200),
+    status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
+    publishAt: z.coerce.date().optional(),
+    data: z.record(z.string(), z.unknown()),
+  }), req.body);
+  const item = await Content.create({ ...input, author: req.user._id });
+  await audit(req, "CONTENT_CREATED", "Content", item.id, { type: item.type });
+  res.status(201).json({ item });
+}));
+
+router.patch("/admin/content/:contentId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    slug: z.string().trim().min(2).max(180).optional(),
+    title: z.string().trim().min(2).max(200).optional(),
+    status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
+    publishAt: z.coerce.date().optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+  }), req.body);
+  const item = await Content.findByIdAndUpdate(req.params.contentId, { $set: input }, { new: true, runValidators: true });
+  if (!item) throw new HttpError(404, "Content not found.");
+  await audit(req, "CONTENT_UPDATED", "Content", item.id);
+  res.json({ item });
+}));
+
+module.exports = router;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   CreditCard,
@@ -12,12 +12,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { membershipTiers } from "@/data/membership";
-import { ELITE_DEMO_MEMBERSHIP_FEE } from "@/data/portalMockData";
 import {
   isLifetimeSubscriptionEligible,
   resolveLinkedMemberForAdmin,
 } from "@/lib/portalHelpers";
 import { paymentService } from "@/services/payment.service";
+import { startRazorpayCheckout } from "@/services/razorpay.service";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,11 +35,27 @@ export function SubscriptionOptionsCard({
     activeAdmin,
     areaAdmins,
     members,
-    updateSubscriptionTier,
+    refreshCurrentSession,
   } = usePortal();
 
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
+  const [elitePlan, setElitePlan] = useState<{
+    fee: number;
+    paymentMode: "dummy" | "razorpay";
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void paymentService.getEliteMembershipPlan().then((plan) => {
+      if (active) setElitePlan(plan);
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not load membership pricing.");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const linkedMember =
     mode === "admin" && activeAdmin
@@ -71,30 +87,34 @@ export function SubscriptionOptionsCard({
         ? "Member • Area Executive Admin"
         : "Association Member";
 
-  const handleSimulatedLifetimePurchase = async (
-    outcome: "SUCCESS" | "FAILED" | "CANCELLED"
-  ) => {
+  const handleLifetimePurchase = async () => {
     setPurchasing(true);
     try {
-      const res = await paymentService.simulatePayment(
-        outcome,
-        ELITE_DEMO_MEMBERSHIP_FEE
-      );
-      if (res.paymentStatus === "SUCCESS" && res.paymentRef) {
-        updateSubscriptionTier("ELITE_LIFETIME", {
-          paymentRef: res.paymentRef,
-          amountPaid: res.amount,
-        });
-        toast.success(
-          `Elite Lifetime Subscription purchased! Ref: ${res.paymentRef}`
-        );
+      const order = await paymentService.createSubscriptionOrder();
+      if (order.provider === "DUMMY") {
+        const result = await paymentService.simulatePayment(order.paymentId, "SUCCESS");
+        if (result.paymentStatus !== "SUCCESS") {
+          throw new Error("The demo payment did not complete successfully.");
+        }
+        await refreshCurrentSession();
+        toast.success(`Elite Lifetime Subscription activated. Ref: ${result.paymentRef}`);
         setPurchaseOpen(false);
-      } else if (outcome === "FAILED") {
-        toast.error("Simulated payment failed. Please retry.");
       } else {
-        toast.info("Lifetime subscription purchase cancelled.");
-        setPurchaseOpen(false);
+        await startRazorpayCheckout(
+          order,
+          async () => {
+            await refreshCurrentSession();
+            toast.success("Elite Lifetime Subscription activated.");
+            setPurchaseOpen(false);
+          },
+          () => {
+            toast.info("Payment cancelled.");
+            setPurchaseOpen(false);
+          }
+        );
       }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not complete the subscription payment.");
     } finally {
       setPurchasing(false);
     }
@@ -300,7 +320,7 @@ export function SubscriptionOptionsCard({
 
               <div className="mt-3 flex items-baseline gap-2">
                 <span className="font-heading text-2xl font-extrabold text-[#D6A94F]">
-                  ₹{ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                  {elitePlan ? `₹${elitePlan.fee.toLocaleString("en-IN")}` : "Loading fee…"}
                 </span>
                 <span className="text-xs text-white/70">
                   one-time lifetime membership pack
@@ -330,8 +350,7 @@ export function SubscriptionOptionsCard({
               >
                 <CreditCard className="h-4 w-4" />
                 <span>
-                  Purchase Lifetime Pack (₹
-                  {ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")})
+                  Purchase Lifetime Pack
                 </span>
               </Button>
             </div>
@@ -375,7 +394,7 @@ export function SubscriptionOptionsCard({
               <div className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/5 px-4 py-3">
                 <span>Payable Demo Amount</span>
                 <strong className="font-heading text-lg text-[#D6A94F]">
-                  ₹{ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                  {elitePlan ? `₹${elitePlan.fee.toLocaleString("en-IN")}` : "Loading fee…"}
                 </strong>
               </div>
             </div>
@@ -384,31 +403,24 @@ export function SubscriptionOptionsCard({
               <Button
                 type="button"
                 variant="gold"
-                disabled={purchasing}
-                onClick={() => handleSimulatedLifetimePurchase("SUCCESS")}
+                disabled={purchasing || !elitePlan}
+                onClick={handleLifetimePurchase}
               >
                 {purchasing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Processing Demo Purchase...</span>
+                    <span>Processing Payment...</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
-                      Simulate Payment Success (₹
-                      {ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")})
+                      {elitePlan?.paymentMode === "dummy"
+                        ? "Simulate Demo Payment Success"
+                        : "Continue to Secure Payment"}
                     </span>
                   </>
                 )}
-              </Button>
-              <Button
-                type="button"
-                variant="outlineLight"
-                disabled={purchasing}
-                onClick={() => handleSimulatedLifetimePurchase("FAILED")}
-              >
-                Simulate Payment Failed
               </Button>
               <Button
                 type="button"

@@ -96,14 +96,13 @@ export interface EventItem {
   slug: string;
   title: string;
   category: EventCategory;
-  status: "Upcoming (Sample)" | "Past (Archive)";
+  status: "Upcoming" | "Past";
   displayDate: string;
   displayTime: string;
   location: string;
   coverImage: string;
   description: string;
   agenda: string[];
-  isSampleData: boolean;
 }
 
 export type NewsCategory =
@@ -123,7 +122,6 @@ export interface NewsArticle {
   readingTime: string;
   coverImage: string;
   featured?: boolean;
-  isSampleContent: boolean;
   author: string;
   content: string[];
   keyTakeaways: string[];

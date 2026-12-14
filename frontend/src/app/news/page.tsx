@@ -8,9 +8,11 @@ import { CTASection } from "@/components/home/CTASection";
 export const metadata: Metadata = {
   title: "News, Circulars & Updates",
   description:
-    "Read official policy milestones, sample circulars, meeting notices, and industry updates from the Tamil Nadu IT Hostel & PG Owners Welfare Association.",
+    "Read published circulars, meeting notices, and industry updates from the Tamil Nadu IT Hostel & PG Owners Welfare Association.",
   alternates: { canonical: "/news" },
 };
+
+export const dynamic = "force-dynamic";
 
 export default async function NewsPage() {
   const articles = await tnhoaService.getNews();

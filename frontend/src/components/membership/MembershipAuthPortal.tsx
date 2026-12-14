@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -19,16 +19,12 @@ import {
   UserPlus,
 } from "lucide-react";
 import { memberSignInSchema, type MemberSignInInput } from "@/schemas/membership";
-import { authService } from "@/services/auth.service";
-import {
-  ANNUAL_DEMO_MEMBERSHIP_FEE,
-  ELITE_DEMO_MEMBERSHIP_FEE,
-} from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { paymentService, type MembershipPlanPricing } from "@/services/payment.service";
 
 export function MembershipAuthPortal() {
   const router = useRouter();
@@ -39,13 +35,23 @@ export function MembershipAuthPortal() {
   const [selectedPlan, setSelectedPlan] = useState<"annual" | "lifetime" | null>(
     null
   );
+  const [pricing, setPricing] = useState<MembershipPlanPricing | null>(null);
 
-  const demoHints = authService.getDemoOwnerAccountsHint();
+  useEffect(() => {
+    let active = true;
+    void paymentService.getMembershipPlanPricing().then((result) => {
+      if (active) setPricing(result);
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not load membership pricing.");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<MemberSignInInput>({
     resolver: zodResolver(memberSignInSchema),
@@ -58,7 +64,6 @@ export function MembershipAuthPortal() {
   const onSubmit = async (data: MemberSignInInput) => {
     setAuthError(null);
     setIsSubmitting(true);
-    await new Promise((r) => setTimeout(r, 350));
     const result = await signInMember(data.email, data.password);
     setIsSubmitting(false);
 
@@ -69,12 +74,6 @@ export function MembershipAuthPortal() {
 
     toast.success(`Signed in as ${result.member.ownerName}`);
     router.push("/member/dashboard");
-  };
-
-  const applyDemoAccount = (email: string, password: string) => {
-    setAuthError(null);
-    setValue("email", email, { shouldValidate: true });
-    setValue("password", password, { shouldValidate: true });
   };
 
   return (
@@ -90,7 +89,7 @@ export function MembershipAuthPortal() {
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#147D78]" />
               <div>
                 <p className="font-heading text-sm font-bold text-[#101E32]">
-                  Active Demo Session: {activeMember.ownerName}
+                  Signed in as {activeMember.ownerName}
                 </p>
                 <p className="text-xs text-[#687586]">
                   Status: {activeMember.membershipStatus} • Ref:{" "}
@@ -107,16 +106,16 @@ export function MembershipAuthPortal() {
           </div>
         )}
 
-        {/* Transparent Demo Mode Notice */}
+        {/* Session and data security notice */}
         <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 px-5 py-4 text-xs text-[#172B43]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#936c1f]" />
           <p className="leading-relaxed">
             <strong className="text-[#101E32]">
-              Frontend Demo Membership Portal:
+              Secure Member Portal:
             </strong>{" "}
-            Demo accounts and session data are temporary and run entirely in
-            your browser. Plaintext passwords and sensitive identity documents
-            (such as Aadhaar files) are never saved to browser storage.
+            Sign-in, registration, and application data are handled by the
+            TNHOA backend. Passwords and identity documents are not saved to
+            browser storage.
           </p>
         </div>
 
@@ -246,40 +245,14 @@ export function MembershipAuthPortal() {
                 </form>
               </div>
 
-              {/* New Account Registration Guidance (when no seeded dummy accounts) */}
-              {demoHints.length > 0 ? (
-                <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
-                    Quick-Fill Demo Owner Accounts
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {demoHints.map((hint) => (
-                      <button
-                        key={hint.email}
-                        type="button"
-                        onClick={() =>
-                          applyDemoAccount(hint.email, hint.password)
-                        }
-                        className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B43] transition-colors hover:border-[#147D78] hover:text-[#147D78] cursor-pointer"
-                      >
-                        Use {hint.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4 text-xs text-[#687586]">
-                  <p className="font-bold text-[#101E32]">
-                    First-time visitor?
-                  </p>
-                  <p className="mt-1 leading-relaxed">
-                    Use <strong className="text-[#101E32]">New Member – Sign Up</strong>{" "}
-                    to register your hostel, receive a sequential{" "}
-                    <strong className="text-[#101E32]">TNHOA-008+</strong> ID, and
-                    sign in with your registered email &amp; password.
-                  </p>
-                </div>
-              )}
+              <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4 text-xs text-[#687586]">
+                <p className="font-bold text-[#101E32]">First-time visitor?</p>
+                <p className="mt-1 leading-relaxed">
+                  Use <strong className="text-[#101E32]">New Member – Sign Up</strong>{" "}
+                  to create an account, verify your email, and submit your
+                  membership application.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -306,8 +279,8 @@ export function MembershipAuthPortal() {
 
                 <p className="mt-3 text-sm leading-relaxed text-slate-300">
                   Register your hostel or PG branch with TNHOA through our
-                  guided 4-step application, document upload, review, and demo
-                  fee workflow.
+                  guided 4-step application, email verification, secure document
+                  upload, and online payment workflow.
                 </p>
 
                 <div className="mt-6 rounded-2xl border border-white/10 bg-[#182C45]/75 p-5">
@@ -333,7 +306,7 @@ export function MembershipAuthPortal() {
                         )}
                       </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-white">
-                        ₹{ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                        {pricing ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}` : "Loading fee…"}
                         <span className="ml-1 text-xs font-medium text-slate-300">
                           / year
                         </span>
@@ -361,7 +334,7 @@ export function MembershipAuthPortal() {
                         )}
                       </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-[#D6A94F]">
-                        ₹{ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}
+                        {pricing ? `₹${pricing.eliteLifetimeFee.toLocaleString("en-IN")}` : "Loading fee…"}
                         <span className="ml-1 text-xs font-medium text-slate-200">
                           / lifetime
                         </span>
@@ -374,7 +347,7 @@ export function MembershipAuthPortal() {
                       "Step 1: Owner Credentials & Plan Selection (Annual or Lifetime)",
                       "Step 2: Hostel Name, Capacity, Area & Address",
                       "Step 3: Passport Photo, Name-Board, Aadhaar & Optional Licence",
-                      "Step 4: Review Application & Complete Plan Demo Payment",
+                      "Step 4: Verify your email, submit, and complete payment",
                     ].map((step) => (
                       <li key={step} className="flex items-start gap-2.5">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#D6A94F]" />

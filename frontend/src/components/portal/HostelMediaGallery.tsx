@@ -37,10 +37,10 @@ interface HostelMediaGalleryProps {
   compact?: boolean;
   editable?: boolean;
   onReplaceLogo?: (file: File) => void | Promise<void>;
-  onDeleteLogo?: () => void;
+  onDeleteLogo?: () => void | Promise<void>;
   onAddPhotos?: (files: FileList) => void | Promise<void>;
   onReplacePhoto?: (photoId: string, file: File) => void | Promise<void>;
-  onDeletePhoto?: (photoId: string) => void;
+  onDeletePhoto?: (photoId: string) => void | Promise<void>;
 }
 
 export function HostelMediaGallery({

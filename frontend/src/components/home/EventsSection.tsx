@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, Calendar, Clock, Info, MapPin } from "lucide-react";
-import { eventsData } from "@/data/events";
+import { ArrowRight, Calendar, Clock, MapPin } from "lucide-react";
+import { tnhoaService } from "@/services/api";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -17,7 +17,9 @@ import {
   TiltGlowCard,
 } from "@/components/home/HomeMotion";
 
-export function EventsSection() {
+export async function EventsSection() {
+  const eventsData = await tnhoaService.getEvents();
+  if (eventsData.length === 0) return null;
   const highlightedEvents = eventsData.slice(0, 3);
 
   return (
@@ -28,7 +30,7 @@ export function EventsSection() {
             <SectionHeading
               eyebrow="Events & Programmes"
               title="Zonal Meets, Compliance Workshops & General Body Sessions"
-              description="TNHOA conducts a minimum of ten official zonal, monthly, and general body meetings every year. Below is an illustrative schedule preview."
+              description="View published TNHOA meetings, workshops, and association programmes."
             />
           </MaskedTextLine>
           <Reveal variant="slide-right" delay={0.08}>
@@ -47,16 +49,6 @@ export function EventsSection() {
             </MagneticWrap>
           </Reveal>
         </div>
-
-        <Reveal delay={0.06}>
-          <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-[#D6A94F]/35 bg-[#D6A94F]/10 px-4 py-2.5 text-xs font-medium text-[#172B43]">
-            <Info className="h-4 w-4 shrink-0 text-[#936c1f]" />
-            <span>
-              Sample / Demo Schedule: Confirmed event dates are announced
-              officially through association circulars and WhatsApp notices.
-            </span>
-          </div>
-        </Reveal>
 
         <StaggerGroup
           staggerDelay={0.08}

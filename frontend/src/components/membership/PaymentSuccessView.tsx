@@ -22,7 +22,7 @@ export function PaymentSuccessView() {
           <CheckCircle2 className="h-9 w-9" />
         </div>
         <div className="mt-5 inline-flex">
-          <Badge variant="goldSolid">Demo Payment Recorded</Badge>
+          <Badge variant="goldSolid">Payment Recorded</Badge>
         </div>
         <h2 className="mt-4 font-heading text-2xl font-extrabold sm:text-3xl">
           Your membership application has been submitted successfully.
@@ -40,7 +40,7 @@ export function PaymentSuccessView() {
               Application Reference
             </p>
             <p className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
-              {activeApplication?.applicationRef ?? "TNHOA-APP-2026-DEMO"}
+              {activeApplication?.applicationRef ?? "Not available"}
             </p>
           </div>
           <div>
@@ -48,7 +48,7 @@ export function PaymentSuccessView() {
               Payment Reference
             </p>
             <p className="mt-1 font-heading text-lg font-extrabold text-[#147D78]">
-              {activeApplication?.paymentRef ?? "TNHOA-TXN-DEMO"}
+              {activeApplication?.paymentRef ?? "Verified by TNHOA"}
             </p>
           </div>
           <div>
@@ -56,8 +56,7 @@ export function PaymentSuccessView() {
               Amount Paid
             </p>
             <p className="mt-1 text-sm font-bold text-[#101E32]">
-              ₹{(activeApplication?.amountPaid ?? 3000).toLocaleString("en-IN")}{" "}
-              paid in demo mode
+              ₹{(activeApplication?.amountPaid ?? 0).toLocaleString("en-IN")}
             </p>
           </div>
           <div>
@@ -65,8 +64,12 @@ export function PaymentSuccessView() {
               Payment Status
             </p>
             <div className="mt-1">
-              <Badge variant="teal">
-                {activeApplication?.paymentStatus ?? "SUCCESS"}
+              <Badge
+                variant={
+                  activeApplication?.paymentStatus === "SUCCESS" ? "teal" : "gold"
+                }
+              >
+                {activeApplication?.paymentStatus ?? "—"}
               </Badge>
             </div>
           </div>
@@ -78,7 +81,7 @@ export function PaymentSuccessView() {
               <Badge variant="gold">
                 <Clock className="h-3 w-3" />
                 <span>
-                  {activeApplication?.applicationStatus ?? "PENDING_APPROVAL"}
+                  {activeApplication?.applicationStatus ?? "—"}
                 </span>
               </Badge>
             </div>

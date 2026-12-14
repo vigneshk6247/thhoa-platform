@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { dataUrlToBlob, getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
+import { apiDownload } from "@/services/api-client";
 import {
   computeLicenseEffectiveStatus,
   getDaysRemaining,
@@ -40,7 +41,7 @@ import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ export default function AdminApprovalsPage() {
     fileName: string;
     mimeType: string;
     fileKey?: string;
+    backendDocumentId?: string;
     previewUrl: string;
     isTempObjectUrl?: boolean;
   } | null>(null);
@@ -91,31 +93,87 @@ export default function AdminApprovalsPage() {
     fileName: string;
     mimeType: string;
     fileKey?: string;
+    backendDocumentId?: string;
     previewUrl: string;
   }) => {
-    const stored = doc.fileKey
-      ? await getOriginalFileFromIdb(doc.fileKey)
-      : null;
-    const blob =
-      stored?.blob ??
-      (doc.previewUrl.startsWith("data:")
-        ? await dataUrlToBlob(doc.previewUrl)
-        : null);
-    if (!blob) {
+    try {
+      const stored = doc.fileKey
+        ? await getOriginalFileFromIdb(doc.fileKey)
+        : null;
+      const blob =
+        (doc.backendDocumentId
+          ? await apiDownload(
+              `/applications/documents/${encodeURIComponent(doc.backendDocumentId)}/download`
+            )
+          : null) ??
+        stored?.blob ??
+        (doc.previewUrl.startsWith("data:")
+          ? await dataUrlToBlob(doc.previewUrl)
+          : null);
+      if (!blob) {
+        toast.error(
+          `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
+        );
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = stored?.fileName || doc.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast.success(`Downloaded ${stored?.fileName || doc.fileName}`);
+    } catch (error) {
       toast.error(
-        `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
+        error instanceof Error ? error.message : "Could not download the document."
       );
-      return;
     }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = stored?.fileName || doc.fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    toast.success(`Downloaded ${stored?.fileName || doc.fileName}`);
+  };
+
+  const handleOpenVerificationDoc = async (doc: {
+    label: string;
+    fileName: string;
+    mimeType: string;
+    fileKey?: string;
+    backendDocumentId?: string;
+    previewUrl?: string;
+  }) => {
+    let tempObjectUrl: string | undefined;
+    try {
+      let resolvedUrl = doc.previewUrl ?? "";
+      if (doc.backendDocumentId) {
+        const blob = await apiDownload(
+          `/applications/documents/${encodeURIComponent(doc.backendDocumentId)}/download`
+        );
+        tempObjectUrl = URL.createObjectURL(blob);
+        resolvedUrl = tempObjectUrl;
+      } else if (doc.fileKey) {
+        const stored = await getOriginalFileFromIdb(doc.fileKey);
+        if (stored?.blob) {
+          tempObjectUrl = URL.createObjectURL(stored.blob);
+          resolvedUrl = tempObjectUrl;
+        }
+      }
+
+      if (!resolvedUrl) {
+        toast.error(
+          `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
+        );
+        return;
+      }
+      setDocPreviewModal({
+        ...doc,
+        previewUrl: resolvedUrl,
+        isTempObjectUrl: Boolean(tempObjectUrl),
+      });
+    } catch (error) {
+      if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
+      toast.error(
+        error instanceof Error ? error.message : "Could not open the document."
+      );
+    }
   };
 
   useEffect(() => {
@@ -281,8 +339,8 @@ export default function AdminApprovalsPage() {
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F4F2ED]">
-                            <SafeImage
-                              src={member.ownerPhoto || "/images/user-icon.webp"}
+                            <MemberProfilePhoto
+                              member={member}
                               alt={member.ownerName}
                               fill
                               sizes="40px"
@@ -381,10 +439,8 @@ export default function AdminApprovalsPage() {
                 <div className="flex items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
                   <div className="flex items-center gap-4">
                     <div className="relative h-16 w-16 overflow-hidden rounded-2xl border border-[#E5E7EB]">
-                      <SafeImage
-                        src={
-                          selectedMember.ownerPhoto || "/images/user-icon.webp"
-                        }
+                      <MemberProfilePhoto
+                        member={selectedMember}
                         alt={selectedMember.ownerName}
                         fill
                         sizes="64px"
@@ -518,7 +574,7 @@ export default function AdminApprovalsPage() {
                           <span>Submitted Verification Documents</span>
                         </h3>
                         <span className="text-[11px] text-[#687586]">
-                          Live previews for current-session uploads; metadata recorded for demo seeds
+                          Verification files uploaded with this application
                         </span>
                       </div>
 
@@ -560,6 +616,7 @@ export default function AdminApprovalsPage() {
                                             fileName: doc.fileName,
                                             mimeType: doc.mimeType,
                                             fileKey: doc.fileKey,
+                                            backendDocumentId: doc.backendDocumentId,
                                             previewUrl: doc.previewUrl as string,
                                           })
                                         }
@@ -577,41 +634,23 @@ export default function AdminApprovalsPage() {
                                         </span>
                                       </button>
                                     </div>
-                                  ) : doc.fileKey || doc.previewUrl ? (
+                                  ) : doc.fileKey ||
+                                    doc.backendDocumentId ||
+                                    doc.previewUrl ? (
                                     <Button
                                       type="button"
                                       variant="outline"
                                       size="sm"
-                                      onClick={async () => {
-                                        let resolvedUrl = doc.previewUrl || "";
-                                        let isTempObjectUrl = false;
-                                        if (doc.fileKey) {
-                                          const stored =
-                                            await getOriginalFileFromIdb(
-                                              doc.fileKey
-                                            );
-                                          if (stored?.blob) {
-                                            resolvedUrl = URL.createObjectURL(
-                                              stored.blob
-                                            );
-                                            isTempObjectUrl = true;
-                                          }
-                                        }
-                                        if (!resolvedUrl) {
-                                          toast.error(
-                                            `Original file data for "${doc.fileName}" is unavailable. Ask the member to upload the file again.`
-                                          );
-                                          return;
-                                        }
-                                        setDocPreviewModal({
+                                      onClick={() =>
+                                        handleOpenVerificationDoc({
                                           label,
                                           fileName: doc.fileName,
                                           mimeType: doc.mimeType,
                                           fileKey: doc.fileKey,
-                                          previewUrl: resolvedUrl,
-                                          isTempObjectUrl,
-                                        });
-                                      }}
+                                          backendDocumentId: doc.backendDocumentId,
+                                          previewUrl: doc.previewUrl,
+                                        })
+                                      }
                                     >
                                       <Eye className="h-3.5 w-3.5" />
                                       <span>Open Document Preview</span>
@@ -811,9 +850,9 @@ export default function AdminApprovalsPage() {
         }
         confirmLabel="Approve Membership"
         confirmVariant="teal"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!approveTarget) return;
-          approveMemberApplication(approveTarget.id);
+          await approveMemberApplication(approveTarget.id);
           toast.success(
             `Approved ${approveTarget.ownerName}. Area Certificate and Common Digital ID Card generated.`
           );
@@ -836,9 +875,9 @@ export default function AdminApprovalsPage() {
         requireReason
         reasonLabel="Rejection Reason"
         reasonPlaceholder="e.g., Building name board photograph is blurred; please upload a clear front signage photo."
-        onConfirm={(reason) => {
+        onConfirm={async (reason) => {
           if (!rejectTarget) return;
-          rejectMemberApplication(rejectTarget.id, reason);
+          await rejectMemberApplication(rejectTarget.id, reason);
           toast.info(`Rejected ${rejectTarget.ownerName}'s application.`);
           setRejectTarget(null);
         }}
@@ -907,21 +946,34 @@ export default function AdminApprovalsPage() {
                     variant="outline"
                     size="sm"
                     onClick={async () => {
-                      const stored = docPreviewModal.fileKey
-                        ? await getOriginalFileFromIdb(docPreviewModal.fileKey)
-                        : null;
-                      const blob =
-                        stored?.blob ??
-                        (docPreviewModal.previewUrl.startsWith("data:")
-                          ? await dataUrlToBlob(docPreviewModal.previewUrl)
-                          : null);
-                      if (!blob) {
-                        toast.error("Original document binary unavailable.");
-                        return;
+                      try {
+                        const stored = docPreviewModal.fileKey
+                          ? await getOriginalFileFromIdb(docPreviewModal.fileKey)
+                          : null;
+                        const blob =
+                          (docPreviewModal.backendDocumentId
+                            ? await apiDownload(
+                                `/applications/documents/${encodeURIComponent(docPreviewModal.backendDocumentId)}/download`
+                              )
+                            : null) ??
+                          stored?.blob ??
+                          (docPreviewModal.previewUrl.startsWith("data:")
+                            ? await dataUrlToBlob(docPreviewModal.previewUrl)
+                            : null);
+                        if (!blob) {
+                          toast.error("Original document binary unavailable.");
+                          return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        window.open(url, "_blank", "noopener,noreferrer");
+                        setTimeout(() => URL.revokeObjectURL(url), 60000);
+                      } catch (error) {
+                        toast.error(
+                          error instanceof Error
+                            ? error.message
+                            : "Could not open the document."
+                        );
                       }
-                      const url = URL.createObjectURL(blob);
-                      window.open(url, "_blank", "noopener,noreferrer");
-                      setTimeout(() => URL.revokeObjectURL(url), 60000);
                     }}
                   >
                     <ExternalLink className="h-4 w-4" />

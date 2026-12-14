@@ -4,9 +4,9 @@ import { PageHero } from "@/components/shared/PageHero";
 import { DemoPaymentPanel } from "@/components/membership/DemoPaymentPanel";
 
 export const metadata: Metadata = {
-  title: "Demo Membership Payment",
+  title: "Membership Payment",
   description:
-    "Simulated ₹3,000/year TNHOA membership application payment step (frontend demo mode).",
+    "Complete your TNHOA membership application payment using the configured payment provider.",
   alternates: { canonical: "/membership/payment" },
 };
 
@@ -14,15 +14,15 @@ export default function MembershipPaymentPage() {
   return (
     <>
       <PageHero
-        eyebrow="Step 5 — Demo Fee Simulation"
-        title="Annual Membership Fee: ₹3,000"
-        description="Simulate a payment outcome to complete your demo membership submission."
+        eyebrow="Step 5 — Membership Payment"
+        title="Complete Membership Payment"
+        description="Pay the server-calculated membership fee to submit your application for review."
         breadcrumbs={[
           { label: "Membership", href: "/membership" },
           { label: "Register", href: "/membership/register" },
-          { label: "Demo Payment" },
+          { label: "Payment" },
         ]}
-        badge="Simulation Only"
+        badge="Secure Payment"
       />
 
       <section className="bg-[#F4F2ED] py-12 sm:py-16">

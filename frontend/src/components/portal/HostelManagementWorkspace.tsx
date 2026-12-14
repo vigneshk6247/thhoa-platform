@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
@@ -34,12 +34,16 @@ import {
 import { hostelFormSchema, type HostelFormInput } from "@/schemas/membership";
 import {
   MAX_HOSTEL_PHOTOS,
+  hostelService,
   normalizeHostelPhotos,
 } from "@/services/hostel.service";
 import { paymentService } from "@/services/payment.service";
-import type { HostelPhotoItem, HostelRecord } from "@/types/portal";
+import { startRazorpayCheckout } from "@/services/razorpay.service";
+import type { AreaRecord, HostelPhotoItem, HostelRecord } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { HostelMediaGallery } from "@/components/portal/HostelMediaGallery";
+import { MemberLicenseSection } from "@/components/licenses/MemberLicenseSection";
+import { portalService } from "@/services/portal.service";
 import {
   buildHostelPhotoItem,
   HostelPhotosUploader,
@@ -66,6 +70,7 @@ export function HostelManagementWorkspace({
     areas,
     addHostel,
     updateHostel,
+    refreshCurrentSession,
   } = usePortal();
 
   const isAreaAdminActor = actor === "AREA_ADMIN";
@@ -96,18 +101,56 @@ export function HostelManagementWorkspace({
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("add") === "1"
   );
+  const [freshHostelAreas, setFreshHostelAreas] = useState<AreaRecord[] | null>(
+    null
+  );
+  const hostelAreaOptions = freshHostelAreas ?? areas;
   const [editingHostel, setEditingHostel] = useState<HostelRecord | null>(null);
   const [viewingHostelId, setViewingHostelId] = useState<string | null>(null);
   const [areaTab, setAreaTab] = useState<"mine" | "area">("mine");
   const [logoValue, setLogoValue] = useState<HostelLogoValue | undefined>();
   const [photoItems, setPhotoItems] = useState<HostelPhotoItem[]>([]);
 
-  // Demo payment gate for external area branch registration
+  // An additional area branch must be paid through the backend payment flow.
   const [pendingSubmitData, setPendingSubmitData] =
     useState<HostelFormInput | null>(null);
   const [paying, setPaying] = useState(false);
+  const [branchFee, setBranchFee] = useState<number | null>(null);
+  const [paymentOrder, setPaymentOrder] = useState<
+    Awaited<ReturnType<typeof paymentService.createBranchOrder>> | null
+  >(null);
 
   const formRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showForm) return;
+    let active = true;
+    void portalService
+      .listPublicAreas()
+      .then((items) => {
+        if (active) setFreshHostelAreas(items);
+      })
+      .catch((error) => {
+        toast.error(
+          error instanceof Error ? error.message : "Could not load active areas."
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [showForm]);
+
+  useEffect(() => {
+    let active = true;
+    void paymentService.getMembershipPlanPricing().then((pricing) => {
+      if (active) setBranchFee(pricing.branchFee);
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not load branch pricing.");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     register,
@@ -194,74 +237,160 @@ export function HostelManagementWorkspace({
     }, 60);
   };
 
-  const commitHostelCreation = (
-    data: HostelFormInput,
-    payment?: { paymentRef?: string; feePaid?: number }
-  ) => {
-    const created = addHostel(
-      data,
-      {
-        logoPreviewUrl: logoValue?.previewUrl,
-        logoFileName: logoValue?.fileName,
-        logoFileKey: logoValue?.fileKey,
-        buildingPhotoUrl: photoItems[0]?.previewUrl,
-        nameBoardPhotoUrl: photoItems[1]?.previewUrl,
-        photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
-      },
-      payment
-    );
-    if (!created) {
-      toast.error("Unable to add hostel branch. Please verify form details.");
-      return;
+  const uploadBranchMedia = async (hostelId: string) => {
+    const uploads = [
+      ...(logoValue?.fileKey
+        ? [{
+            fileKey: logoValue.fileKey,
+            kind: "OTHER" as const,
+            media: {
+              mediaType: "LOGO" as const,
+              mediaId: "logo",
+              label: "Hostel Logo",
+            },
+          }]
+        : []),
+      ...photoItems
+        .filter((photo) => photo.fileKey)
+        .map((photo) => ({
+          fileKey: photo.fileKey as string,
+          kind: photo.label.toLowerCase().includes("name board")
+            ? ("nameBoardPhoto" as const)
+            : ("OTHER" as const),
+          media: {
+            mediaType: "PHOTO" as const,
+            mediaId: photo.id,
+            label: photo.label,
+          },
+        })),
+    ];
+    const uploaded = new Set<string>();
+    for (const upload of uploads) {
+      if (uploaded.has(upload.fileKey)) continue;
+      await hostelService.uploadHostelDocument(
+        hostelId,
+        upload.kind,
+        upload.fileKey,
+        upload.media
+      );
+      uploaded.add(upload.fileKey);
     }
-    toast.success(
-      `Hostel "${created.name}" registered in ${created.area} successfully.`
-    );
-    setShowForm(false);
-    setEditingHostel(null);
-    setPendingSubmitData(null);
   };
 
-  const onSubmit = (data: HostelFormInput) => {
+  const finishBranchPayment = async (hostelId: string) => {
+    let uploadError: unknown;
+    try {
+      await uploadBranchMedia(hostelId);
+    } catch (error) {
+      uploadError = error;
+    }
+    await refreshCurrentSession();
+    setShowForm(false);
+    setPendingSubmitData(null);
+    setPaymentOrder(null);
+    if (uploadError) {
+      throw new Error(
+        `Payment was verified and the branch was registered, but a media upload failed: ${uploadError instanceof Error ? uploadError.message : "unknown upload error"}.`
+      );
+    }
+    toast.success("Payment verified; the branch is awaiting Super Admin approval.");
+  };
+
+  const onSubmit = async (data: HostelFormInput) => {
     if (editingHostel) {
-      updateHostel(editingHostel.id, data, {
-        logoPreviewUrl: logoValue?.previewUrl ?? null,
-        logoFileName: logoValue?.fileName ?? null,
-        logoFileKey: logoValue?.fileKey ?? null,
-        photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
-      });
-      toast.success(`Hostel "${data.name}" details updated.`);
-      setShowForm(false);
-      setEditingHostel(null);
+      try {
+        await updateHostel(editingHostel.id, data, {
+          logoPreviewUrl: logoValue?.previewUrl ?? null,
+          logoFileName: logoValue?.fileName ?? null,
+          logoFileKey: logoValue?.fileKey ?? null,
+          photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
+        });
+        toast.success(`Hostel "${data.name}" details updated.`);
+        setShowForm(false);
+        setEditingHostel(null);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not update hostel.");
+      }
       return;
     }
 
     if (isAreaUnlocked(data.area)) {
-      commitHostelCreation(data, { feePaid: 0 });
+      try {
+        const created = await addHostel(data, {
+          logoPreviewUrl: logoValue?.previewUrl,
+          logoFileName: logoValue?.fileName,
+          logoFileKey: logoValue?.fileKey,
+          buildingPhotoUrl: photoItems[0]?.previewUrl,
+          nameBoardPhotoUrl: photoItems[1]?.previewUrl,
+          photos: photoItems.slice(0, MAX_HOSTEL_PHOTOS),
+        });
+        toast.success(`Hostel "${created.name}" registered in ${created.area}.`);
+        setShowForm(false);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not register hostel.");
+      }
     } else {
       setPendingSubmitData(data);
+      setPaymentOrder(null);
+    }
+  };
+
+  const handlePaymentStart = async () => {
+    if (!pendingSubmitData) return;
+    setPaying(true);
+    try {
+      const location = hostelAreaOptions.find(
+        (area) => area.name === pendingSubmitData.area
+      );
+      if (!location) throw new Error("Select an active area.");
+      const order = await paymentService.createBranchOrder({
+        ...pendingSubmitData,
+        district: location.districtName,
+        category: linkedMember?.hostelCategory,
+      });
+      if (order.provider === "DUMMY") {
+        setPaymentOrder(order);
+        return;
+      }
+      await startRazorpayCheckout(
+        order,
+        async (verification) => {
+          if (!verification.hostelId) {
+            throw new Error("Payment was verified, but no branch ID was returned.");
+          }
+          await finishBranchPayment(verification.hostelId);
+        },
+        () => setPaying(false)
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not start payment.");
+    } finally {
+      setPaying(false);
     }
   };
 
   const handleSimulatedPayment = async (
     outcome: "SUCCESS" | "FAILED" | "CANCELLED"
   ) => {
-    if (!pendingSubmitData) return;
+    if (!paymentOrder || paymentOrder.provider !== "DUMMY") return;
     setPaying(true);
     try {
-      const res = await paymentService.simulatePayment(outcome);
-      if (res.paymentStatus === "SUCCESS" && res.paymentRef) {
-        commitHostelCreation(pendingSubmitData, {
-          paymentRef: res.paymentRef,
-          feePaid: res.amount,
-        });
+      const result = await paymentService.simulatePayment(
+        paymentOrder.paymentId,
+        outcome
+      );
+      if (result.paymentStatus === "SUCCESS" && result.hostelId) {
+        await finishBranchPayment(result.hostelId);
       } else {
         toast.error(
-          outcome === "FAILED"
-            ? "Demo payment failed. Please retry."
-            : "Branch registration payment cancelled."
+          result.paymentStatus === "FAILED"
+            ? "Simulated payment failed. Please retry."
+            : "Payment was cancelled."
         );
+        setPaymentOrder(null);
       }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Payment could not be completed.");
     } finally {
       setPaying(false);
     }
@@ -308,7 +437,7 @@ export function HostelManagementWorkspace({
           <p className="mt-1 text-xs text-[#687586]">
             {isAreaAdminActor
               ? "As an Area Executive Admin, you can register and manage hostel branches freely within your assigned area(s), or expand into new zones."
-              : "Branches added in your primary or previously paid area are complimentary; registering a branch in a new area requires a ₹3,000 zone fee."}
+              : `Branches added in your primary or previously paid area are complimentary; a new area requires ${branchFee === null ? "a configured zone fee" : `₹${branchFee.toLocaleString("en-IN")}`} per branch.`}
           </p>
         </div>
 
@@ -362,7 +491,9 @@ export function HostelManagementWorkspace({
               <Badge variant={selectedAreaFree ? "teal" : "goldSolid"}>
                 {selectedAreaFree
                   ? "₹0 — Free in Registered / Assigned Area"
-                  : "₹3,000 — New External Area Fee"}
+                  : branchFee === null
+                    ? "New Area Fee"
+                    : `₹${branchFee.toLocaleString("en-IN")} — New Area Fee`}
               </Badge>
             )}
           </div>
@@ -410,10 +541,14 @@ export function HostelManagementWorkspace({
                   disabled={Boolean(editingHostel)}
                   className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#101E32] disabled:bg-[#F4F2ED]"
                 >
-                  {areas.map((a) => (
+                  {hostelAreaOptions.map((a) => (
                     <option key={a.id} value={a.name}>
                       {a.name}{" "}
-                      {isAreaUnlocked(a.name) ? "(Free Zone)" : "(₹3,000)"}
+                      {isAreaUnlocked(a.name)
+                        ? "(Free Zone)"
+                        : branchFee === null
+                          ? "(Fee loading)"
+                          : `(₹${branchFee.toLocaleString("en-IN")})`}
                     </option>
                   ))}
                 </select>
@@ -511,14 +646,14 @@ export function HostelManagementWorkspace({
                   ? "Save Branch Updates"
                   : selectedAreaFree
                     ? "Register Branch (Free)"
-                    : "Proceed to Zone Payment (₹3,000)"}
+                    : "Proceed to Secure Payment"}
               </Button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Demo Payment Simulation Dialog for New Area */}
+      {/* Backend branch-payment workflow */}
       {pendingSubmitData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
           <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl">
@@ -526,12 +661,18 @@ export function HostelManagementWorkspace({
               <div className="flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-[#D6A94F]" />
                 <h3 className="font-heading text-base font-extrabold text-[#101E32]">
-                  New Area Branch Fee — ₹3,000
+                  New Area Branch Fee
+                  {paymentOrder
+                    ? ` — ₹${(paymentOrder.amountPaise / 100).toLocaleString("en-IN")}`
+                    : ""}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setPendingSubmitData(null)}
+                onClick={() => {
+                  setPendingSubmitData(null);
+                  setPaymentOrder(null);
+                }}
                 className="rounded-lg p-1 text-[#687586] hover:bg-[#F4F2ED]"
               >
                 <X className="h-4 w-4" />
@@ -546,34 +687,54 @@ export function HostelManagementWorkspace({
               <strong className="text-[#101E32]">
                 {pendingSubmitData.area}
               </strong>
-              ). Complete this frontend demo payment to unlock{" "}
-              {pendingSubmitData.area} permanently for future branches too.
+              ). Complete the backend-verified payment to submit this branch.
+              It becomes active only after Super Admin approval.
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
-              <Button
-                type="button"
-                variant="gold"
-                disabled={paying}
-                onClick={() => handleSimulatedPayment("SUCCESS")}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>
-                  {paying ? "Processing..." : "Simulate Payment Success (₹3,000)"}
-                </span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={paying}
-                onClick={() => handleSimulatedPayment("FAILED")}
-              >
-                Simulate Payment Failed
-              </Button>
+              {!paymentOrder && (
+                <Button
+                  type="button"
+                  variant="gold"
+                  disabled={paying}
+                  onClick={handlePaymentStart}
+                >
+                  {paying ? "Processing..." : "Continue to Payment"}
+                </Button>
+              )}
+              {paymentOrder?.provider === "DUMMY" && (
+                <>
+                  <p className="rounded-xl bg-[#D6A94F]/10 p-3 text-xs text-[#172B43]">
+                    Demo payment mode is active. No money will be charged.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="gold"
+                    disabled={paying}
+                    onClick={() => handleSimulatedPayment("SUCCESS")}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>
+                      {paying ? "Processing..." : "Simulate Payment Success"}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={paying}
+                    onClick={() => handleSimulatedPayment("FAILED")}
+                  >
+                    Simulate Payment Failure
+                  </Button>
+                </>
+              )}
               <Button
                 type="button"
                 variant="ghost"
                 disabled={paying}
-                onClick={() => setPendingSubmitData(null)}
+                onClick={() => {
+                  setPendingSubmitData(null);
+                  setPaymentOrder(null);
+                }}
               >
                 Cancel
               </Button>
@@ -833,6 +994,10 @@ export function HostelManagementWorkspace({
         </div>
       )}
 
+      {isAreaAdminActor && areaTab === "mine" && linkedMember && (
+        <MemberLicenseSection member={linkedMember} />
+      )}
+
       {/* View Branch & Gallery Modal */}
       {(() => {
         const viewingHostel = viewingHostelId
@@ -904,20 +1069,28 @@ export function HostelManagementWorkspace({
                   onReplaceLogo={async (file) => {
                     const item = await buildHostelPhotoItem(file, "Hostel Logo");
                     if (!item) return;
-                    updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
-                      logoPreviewUrl: item.previewUrl,
-                      logoFileName: item.fileName,
-                      logoFileKey: item.fileKey,
-                    });
-                    toast.success("Hostel logo updated.");
+                    try {
+                      await updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
+                        logoPreviewUrl: item.previewUrl,
+                        logoFileName: item.fileName,
+                        logoFileKey: item.fileKey,
+                      });
+                      toast.success("Hostel logo updated.");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not update hostel logo.");
+                    }
                   }}
-                  onDeleteLogo={() => {
-                    updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
-                      logoPreviewUrl: null,
-                      logoFileName: null,
-                      logoFileKey: null,
-                    });
-                    toast.info("Hostel logo removed.");
+                  onDeleteLogo={async () => {
+                    try {
+                      await updateHostel(viewingHostel.id, toHostelInput(viewingHostel), {
+                        logoPreviewUrl: null,
+                        logoFileName: null,
+                        logoFileKey: null,
+                      });
+                      toast.info("Hostel logo removed.");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not remove hostel logo.");
+                    }
                   }}
                   onAddPhotos={async (files) => {
                     const current = normalizeHostelPhotos(viewingHostel);
@@ -943,17 +1116,21 @@ export function HostelManagementWorkspace({
                       if (item) created.push(item);
                     }
                     if (created.length > 0) {
-                      updateHostel(
-                        viewingHostel.id,
-                        toHostelInput(viewingHostel),
-                        {
-                          photos: [...current, ...created].slice(
-                            0,
-                            MAX_HOSTEL_PHOTOS
-                          ),
-                        }
-                      );
-                      toast.success(`Added ${created.length} photo(s).`);
+                      try {
+                        await updateHostel(
+                          viewingHostel.id,
+                          toHostelInput(viewingHostel),
+                          {
+                            photos: [...current, ...created].slice(
+                              0,
+                              MAX_HOSTEL_PHOTOS
+                            ),
+                          }
+                        );
+                        toast.success(`Added ${created.length} photo(s).`);
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "Could not save hostel photos.");
+                      }
                     }
                   }}
                   onReplacePhoto={async (photoId, file) => {
@@ -964,27 +1141,35 @@ export function HostelManagementWorkspace({
                       existing?.label ?? "Hostel Photo"
                     );
                     if (!item) return;
-                    updateHostel(
-                      viewingHostel.id,
-                      toHostelInput(viewingHostel),
-                      {
-                        photos: current.map((p) =>
-                          p.id === photoId ? { ...item, id: photoId } : p
-                        ),
-                      }
-                    );
-                    toast.success("Hostel photograph replaced.");
+                    try {
+                      await updateHostel(
+                        viewingHostel.id,
+                        toHostelInput(viewingHostel),
+                        {
+                          photos: current.map((p) =>
+                            p.id === photoId ? { ...item, id: photoId } : p
+                          ),
+                        }
+                      );
+                      toast.success("Hostel photograph replaced.");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not replace hostel photo.");
+                    }
                   }}
-                  onDeletePhoto={(photoId) => {
+                  onDeletePhoto={async (photoId) => {
                     const current = normalizeHostelPhotos(viewingHostel);
-                    updateHostel(
-                      viewingHostel.id,
-                      toHostelInput(viewingHostel),
-                      {
-                        photos: current.filter((p) => p.id !== photoId),
-                      }
-                    );
-                    toast.info("Hostel photograph deleted.");
+                    try {
+                      await updateHostel(
+                        viewingHostel.id,
+                        toHostelInput(viewingHostel),
+                        {
+                          photos: current.filter((p) => p.id !== photoId),
+                        }
+                      );
+                      toast.info("Hostel photograph deleted.");
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Could not delete hostel photo.");
+                    }
                   }}
                 />
               </div>

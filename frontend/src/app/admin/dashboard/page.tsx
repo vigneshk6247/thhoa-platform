@@ -20,7 +20,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Button } from "@/components/ui/button";
 
 export default function SuperAdminDashboardPage() {
@@ -32,7 +32,6 @@ export default function SuperAdminDashboardPage() {
     areaAdmins,
     meetings,
     notifications,
-    resetDemoState,
   } = usePortal();
 
   const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
@@ -147,8 +146,8 @@ export default function SuperAdminDashboardPage() {
                 >
                   <div className="flex items-center gap-3.5">
                     <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-                      <SafeImage
-                        src={member.ownerPhoto || "/images/user-icon.webp"}
+                      <MemberProfilePhoto
+                        member={member}
                         alt={member.ownerName}
                         fill
                         sizes="48px"
@@ -360,15 +359,6 @@ export default function SuperAdminDashboardPage() {
 
         {!isReadOnlyAdmin && (
           <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={resetDemoState}
-              className="text-xs text-[#687586]"
-            >
-              Reset Demo Data to Initial Defaults
-            </Button>
           </div>
         )}
       </div>

@@ -1,5 +1,7 @@
 import type { HostelFormInput } from "@/schemas/membership";
 import type { HostelPhotoItem, HostelRecord } from "@/types/portal";
+import { getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
+import { apiRequest } from "@/services/api-client";
 
 export const MAX_HOSTEL_PHOTOS = 5;
 
@@ -37,6 +39,83 @@ export function normalizeHostelPhotos(
 }
 
 export const hostelService = {
+  async createHostel(
+    data: HostelFormInput & {
+      district: string;
+      category?: "MENS" | "WOMENS";
+    }
+  ) {
+    const { hostel } = await apiRequest<{ hostel: { id?: string; _id?: string } }>(
+      "/hostels",
+      { method: "POST", body: JSON.stringify(data) }
+    );
+    const id = hostel.id ?? hostel._id;
+    if (!id) throw new Error("The API returned a hostel without an ID.");
+    return id;
+  },
+
+  async updateHostel(
+    hostelId: string,
+    data: HostelFormInput & {
+      district: string;
+      category?: "MENS" | "WOMENS";
+    }
+  ) {
+    await apiRequest(`/hostels/${encodeURIComponent(hostelId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async reviewHostel(
+    hostelId: string,
+    decision: "APPROVED" | "REJECTED",
+    reason?: string
+  ) {
+    await apiRequest(`/hostels/${encodeURIComponent(hostelId)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, reason }),
+    });
+  },
+
+  async uploadHostelDocument(
+    hostelId: string,
+    kind: "passportPhoto" | "nameBoardPhoto" | "aadhaarCard" | "hostelLicence" | "OTHER",
+    fileKey: string,
+    media?: {
+      mediaType: "LOGO" | "PHOTO";
+      mediaId: string;
+      label: string;
+    }
+  ) {
+    const original = await getOriginalFileFromIdb(fileKey);
+    if (!original) {
+      throw new Error("The selected file is no longer available. Please upload it again.");
+    }
+    const formData = new FormData();
+    formData.append("kind", kind);
+    if (media) {
+      formData.append("mediaType", media.mediaType);
+      formData.append("mediaId", media.mediaId);
+      formData.append("label", media.label);
+    }
+    formData.append("file", original.blob, original.fileName);
+    const { document } = await apiRequest<{
+      document: { id: string; kind: string };
+    }>(`/hostels/${encodeURIComponent(hostelId)}/documents`, {
+      method: "POST",
+      body: formData,
+    });
+    return document;
+  },
+
+  deleteHostelMedia(hostelId: string, mediaId: string) {
+    return apiRequest<void>(
+      `/hostels/${encodeURIComponent(hostelId)}/media/${encodeURIComponent(mediaId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   createHostelRecord(
     ownerId: string,
     data: HostelFormInput,

@@ -16,7 +16,6 @@ import {
   Lock,
   LogOut,
   ShieldCheck,
-  Shield,
   User,
 } from "lucide-react";
 import { associationConfig } from "@/data/association";
@@ -27,8 +26,6 @@ import {
   inferHostelCategory,
 } from "@/lib/licenseHelpers";
 import {
-  formatAdminAssignedAreas,
-  getAdminAssignedAreas,
   getScopedMemberNotifications,
   isMemberApproved,
 } from "@/lib/portalHelpers";
@@ -49,46 +46,36 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const router = useRouter();
   const {
     activeMember,
+    activeAdmin,
     areaAdmins,
-    switchDemoAdminRole,
     signOutMember,
     notifications,
   } = usePortal();
 
   const assignedAreaExec = activeMember
-    ? areaAdmins.find(
-        (e) =>
-          e.active &&
-          ((e.memberId && e.memberId === activeMember.id) ||
-            e.email.trim().toLowerCase() ===
-              activeMember.email.trim().toLowerCase())
-      )
+    ? activeAdmin?.role === "AREA_ADMIN"
+      ? {
+          id: activeAdmin.id,
+          memberId: activeMember.backendUserId ?? activeMember.id,
+          name: activeAdmin.name,
+          email: activeAdmin.email,
+          phone: activeAdmin.phone ?? "",
+          photo: activeAdmin.photo ?? "",
+          assignedDistrict: activeAdmin.assignedDistrict ?? "",
+          assignedDistricts: activeAdmin.assignedDistricts,
+          assignedArea: activeAdmin.assignedArea,
+          assignedAreas: activeAdmin.assignedAreas,
+          active: true,
+        }
+      : areaAdmins.find(
+          (e) =>
+            e.active &&
+            ((e.memberId &&
+              e.memberId === (activeMember.backendUserId ?? activeMember.id)) ||
+              e.email.trim().toLowerCase() ===
+                activeMember.email.trim().toLowerCase())
+        )
     : undefined;
-
-  const handleOpenAreaAdmin = () => {
-    if (!assignedAreaExec) return;
-    switchDemoAdminRole({
-      id: assignedAreaExec.id,
-      name: assignedAreaExec.name,
-      email: assignedAreaExec.email,
-      phone: assignedAreaExec.phone,
-      photo: assignedAreaExec.photo,
-      role: "AREA_ADMIN",
-      memberIdNumber:
-        activeMember?.membershipNumber ?? activeMember?.applicationRef,
-      designation: "Area Admin",
-      assignedDistrict: assignedAreaExec.assignedDistrict,
-      assignedDistricts: assignedAreaExec.assignedDistricts,
-      assignedArea: assignedAreaExec.assignedArea,
-      assignedAreas: getAdminAssignedAreas(assignedAreaExec),
-      subscriptionTier: "ELITE_LIFETIME",
-      title: `Area Executive Admin — ${formatAdminAssignedAreas(assignedAreaExec)}`,
-    });
-    toast.success(
-      `Switched to Area Executive Panel (${formatAdminAssignedAreas(assignedAreaExec)}).`
-    );
-    router.push("/admin/area/meetings");
-  };
 
   const memberNotifications = getScopedMemberNotifications(
     notifications,
@@ -122,7 +109,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
 
   const handleLogout = () => {
     signOutMember();
-    toast.info("Signed out of demo member session.");
+    toast.info("Signed out of Member Portal.");
     router.push("/membership");
   };
 
@@ -138,7 +125,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
               Member Sign-In Required
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#687586]">
-              Please sign in with your hostel owner demo account (or complete
+              Please sign in with your hostel owner account (or complete
               registration) to access the TNHOA Owner Panel.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
@@ -183,16 +170,6 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
           </div>
 
           <div className="flex items-center gap-3">
-            {assignedAreaExec && (
-              <button
-                type="button"
-                onClick={handleOpenAreaAdmin}
-                className="hidden items-center gap-1.5 rounded-lg border border-[#D6A94F]/40 bg-[#D6A94F]/15 px-3 py-1.5 text-xs font-semibold text-[#D6A94F] transition-colors hover:bg-[#D6A94F]/25 sm:inline-flex cursor-pointer"
-              >
-                <Shield className="h-3.5 w-3.5" />
-                <span>Area Admin Panel</span>
-              </button>
-            )}
             <Link
               href="/member/notifications"
               aria-label="Member notifications"

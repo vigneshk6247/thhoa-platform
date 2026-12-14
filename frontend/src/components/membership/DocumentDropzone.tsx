@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FileText,
   Image as ImageIcon,
@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
 import { saveOriginalFileToIdb } from "@/lib/indexedDbFiles";
+import { apiDownload } from "@/services/api-client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -84,6 +85,45 @@ export function DocumentDropzone({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [remotePreview, setRemotePreview] = useState<{
+    documentId: string;
+    url: string;
+  } | null>(null);
+  const isImage = value?.mimeType.startsWith("image/");
+
+  useEffect(() => {
+    const documentId =
+      kind === "passportPhoto" &&
+      isImage &&
+      !value?.previewUrl
+        ? value?.backendDocumentId
+        : undefined;
+    if (!documentId) return;
+    let active = true;
+    let objectUrl: string | undefined;
+    void apiDownload(
+      `/applications/documents/${encodeURIComponent(documentId)}/preview`
+    )
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) {
+          setRemotePreview({ documentId, url: objectUrl });
+        } else {
+          URL.revokeObjectURL(objectUrl);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setLocalError(
+            error instanceof Error ? error.message : "Could not load existing profile photo."
+          );
+        }
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [kind, isImage, value?.backendDocumentId, value?.previewUrl]);
 
   const allowedTypes = acceptPdf ? [...IMAGE_TYPES, ...PDF_TYPES] : IMAGE_TYPES;
   const acceptAttr = acceptPdf
@@ -97,14 +137,14 @@ export function DocumentDropzone({
     if (!allowedTypes.includes(file.type)) {
       setLocalError(
         acceptPdf
-          ? "Unsupported format. Upload JPG, JPEG, PNG, WEBP, or PDF."
-          : "Unsupported format. Upload JPG, JPEG, PNG, or WEBP."
+          ? "Unsupported format. Upload JPG, JPEG, PNG, WebP, or PDF."
+          : "Unsupported format. Upload JPG, JPEG, PNG, or WebP."
       );
       return;
     }
 
     if (file.size > MAX_FILE_BYTES) {
-      setLocalError("File exceeds the 5 MB demo upload limit.");
+      setLocalError("File exceeds the 5 MB upload limit.");
       return;
     }
 
@@ -153,7 +193,6 @@ export function DocumentDropzone({
   };
 
   const displayError = localError || error;
-  const isImage = value?.mimeType.startsWith("image/");
 
   return (
     <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
@@ -213,17 +252,22 @@ export function DocumentDropzone({
           </p>
           <p className="mt-1 text-[11px] text-[#687586]">
             {acceptPdf
-              ? "Supports JPG, JPEG, PNG, WEBP, PDF (max 5 MB)"
-              : "Supports JPG, JPEG, PNG, WEBP (max 5 MB)"}
+              ? "Supports JPG, JPEG, PNG, WebP, PDF (max 5 MB)"
+              : "Supports JPG, JPEG, PNG, WebP (max 5 MB)"}
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-4 rounded-xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5 min-w-0">
-            {isImage && value.previewUrl ? (
+            {isImage && (value.previewUrl || remotePreview?.documentId === value.backendDocumentId) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={value.previewUrl}
+                src={
+                  value.previewUrl ??
+                  (remotePreview?.documentId === value.backendDocumentId
+                    ? remotePreview.url
+                    : undefined)
+                }
                 alt={`${label} preview`}
                 className="h-16 w-16 shrink-0 rounded-xl border border-[#E5E7EB] object-cover bg-white"
               />
@@ -241,7 +285,10 @@ export function DocumentDropzone({
                 {value.fileName}
               </p>
               <p className="mt-0.5 text-xs text-[#687586]">
-                {formatBytes(value.fileSize)} • In-memory demo preview
+                {formatBytes(value.fileSize)} •{" "}
+                {value.backendDocumentId
+                  ? "Saved to TNHOA"
+                  : "Preview stored in this browser"}
               </p>
             </div>
           </div>

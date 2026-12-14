@@ -27,12 +27,18 @@ export default function MemberDocumentsPage() {
     Promise.resolve().then(() => setDraftDocs(docs));
   }, [activeMember, getDocumentMetaWithMemoryPreview]);
 
-  const handleSaveDocuments = () => {
+  const handleSaveDocuments = async () => {
     if (!activeMember) return;
     const { hostelLicence: _omitOrdinary, ...verificationDocs } = draftDocs;
     void _omitOrdinary;
-    updateActiveMemberDocuments(verificationDocs);
-    toast.success("Verification document updates saved.");
+    try {
+      await updateActiveMemberDocuments(verificationDocs);
+      toast.success("Verification document updates saved.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not save documents."
+      );
+    }
   };
 
   return (

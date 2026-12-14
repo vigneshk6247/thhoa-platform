@@ -1,4 +1,3 @@
-import { mockAdminAccounts } from "@/data/mockAreaExecutives";
 import type {
   AdminRole,
   AreaAdminAssignment,
@@ -11,48 +10,6 @@ import type {
   MemberNotification,
   MembershipStatus,
 } from "@/types/portal";
-
-/**
- * Generates the next sequential ID using TNHOA-001, TNHOA-002, ... format,
- * ensuring zero collision with official administrator IDs and existing members.
- */
-export function generateNextMemberId(
-  members: Pick<MemberAccount, "applicationRef" | "membershipNumber">[] = []
-): string {
-  let maxSerial = 0;
-  for (const admin of mockAdminAccounts) {
-    if (!admin.memberIdNumber) continue;
-    const m = /^(?:TNHOA-?|TN)(\d+)$/i.exec(admin.memberIdNumber.trim());
-    if (m) {
-      const parsed = Number.parseInt(m[1], 10);
-      if (Number.isFinite(parsed) && parsed > maxSerial) {
-        maxSerial = parsed;
-      }
-    }
-  }
-  for (const m of members) {
-    for (const val of [m.applicationRef, m.membershipNumber]) {
-      if (!val) continue;
-      const match = /^(?:TNHOA-?|TN)(\d+)$/i.exec(val.trim());
-      if (match) {
-        const parsed = Number.parseInt(match[1], 10);
-        if (Number.isFinite(parsed) && parsed > maxSerial) {
-          maxSerial = parsed;
-        }
-      }
-    }
-  }
-  return `TNHOA-${String(maxSerial + 1).padStart(3, "0")}`;
-}
-
-/**
- * Generates a fallback TNHOA membership ID starting from TNHOA-001.
- */
-export function generateDummyMembershipNumber(district: string): string {
-  void district;
-  const serial = Math.floor(1 + Math.random() * 999);
-  return `TNHOA-${String(serial).padStart(3, "0")}`;
-}
 
 /**
  * Computes a 1-year validity date formatted as YYYY-MM-DD.
@@ -135,7 +92,9 @@ export function filterMembersByAreas(
     if (keySet.has(normalizeAreaKey(m.area))) return true;
     if (!hostels?.length) return false;
     return hostels.some(
-      (h) => h.ownerId === m.id && keySet.has(normalizeAreaKey(h.area))
+      (h) =>
+        h.ownerId === (m.backendUserId ?? m.id) &&
+        keySet.has(normalizeAreaKey(h.area))
     );
   });
 }
@@ -203,7 +162,9 @@ export function filterMembersByArea(
     if (normalizeAreaKey(m.area) === normalized) return true;
     if (!hostels?.length) return false;
     return hostels.some(
-      (h) => h.ownerId === m.id && normalizeAreaKey(h.area) === normalized
+      (h) =>
+        h.ownerId === (m.backendUserId ?? m.id) &&
+        normalizeAreaKey(h.area) === normalized
     );
   });
 }
@@ -216,12 +177,13 @@ export function getMemberAllHostels(
   member: MemberAccount,
   hostels: HostelRecord[]
 ): HostelRecord[] {
-  const owned = hostels.filter((h) => h.ownerId === member.id);
+  const ownerId = member.backendUserId ?? member.id;
+  const owned = hostels.filter((h) => h.ownerId === ownerId);
   const norm = (s: string) => s.trim().toLowerCase();
   const hasPrimary = owned.some(
     (h) =>
       h.isPrimaryBranch ||
-      h.id === `hst-${member.id}` ||
+      h.id === `hst-${ownerId}` ||
       (norm(h.name) === norm(member.hostelName) &&
         normalizeAreaKey(h.area) === normalizeAreaKey(member.area))
   );
@@ -232,7 +194,7 @@ export function getMemberAllHostels(
   const nameBoardPreview = member.documents?.nameBoardPhoto?.previewUrl;
   const primaryRecord: HostelRecord = {
     id: `primary-${member.id}`,
-    ownerId: member.id,
+    ownerId,
     name: member.hostelName,
     bedCapacity: member.bedCapacity,
     district: member.district,
@@ -441,7 +403,7 @@ export function buildAreaCredentialRecords(
     validityDate,
     approvalStatus: "APPROVED",
     isPrimaryArea: true,
-    feePaid: member.amountPaid ?? 3000,
+    feePaid: primaryLead?.feePaid ?? member.amountPaid ?? 0,
     paymentRef: member.paymentRef,
   });
 
@@ -491,7 +453,7 @@ export function createMeetingNotificationsForArea(
   officialAdmins: Pick<
     import("@/types/portal").AdminUser,
     "id" | "name" | "role" | "designation"
-  >[] = mockAdminAccounts,
+  >[] = [],
   creator?: { id?: string; role: AdminRole | "HOSTEL_OWNER"; name: string }
 ): MemberNotification[] {
   void allMembers;
@@ -972,7 +934,7 @@ export function createAreaAssignmentAdminNotifications(params: {
     memberId,
     memberName,
     membershipId,
-    officialAdmins = mockAdminAccounts,
+    officialAdmins = [],
   } = params;
   const today = new Date().toISOString().slice(0, 10);
 

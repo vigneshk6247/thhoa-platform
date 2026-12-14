@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/gallery" },
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function GalleryPage() {
   const { photos } = await tnhoaService.getGallery();
 

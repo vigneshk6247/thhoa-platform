@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLenis } from "lenis/react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
-import { galleryCategories } from "@/data/gallery";
 import type { GalleryPhoto } from "@/types";
 import { cn } from "@/lib/utils";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -19,6 +18,10 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
   const lenis = useLenis();
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const galleryCategories = [
+    "All",
+    ...Array.from(new Set(photos.map((photo) => photo.category))),
+  ];
 
   const filteredPhotos = useMemo(() => {
     const matches =

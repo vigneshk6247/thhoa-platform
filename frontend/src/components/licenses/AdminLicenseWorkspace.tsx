@@ -43,6 +43,7 @@ import {
 import type {
   HostelCategory,
   HostelLicenseRecord,
+  HostelRecord,
   LicenseEffectiveStatus,
   LicenseType,
   MemberAccount,
@@ -62,6 +63,12 @@ import { Input } from "@/components/ui/input";
 
 interface AdminLicenseWorkspaceProps {
   mode: "SUPER_ADMIN" | "AREA_ADMIN";
+}
+
+interface LicenseWorkspaceMember extends MemberAccount {
+  licenseHostelId: string;
+  workspaceKey: string;
+  branchStatus?: HostelRecord["registrationStatus"];
 }
 
 const STATUS_FILTER_OPTIONS: {
@@ -89,7 +96,9 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
     rejectFirstTimeLicense,
     approveRenewalLicense,
     rejectRenewalLicense,
+    refreshCurrentSession,
   } = usePortal();
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const assignedAreas = useMemo(
     () => getAdminAssignedAreas(activeAdmin),
@@ -104,6 +113,43 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
         ? filterMembersByAreas(members, assignedAreas, hostels)
         : members,
     [mode, members, hostels, assignedAreas]
+  );
+  const reviewMembers = useMemo<LicenseWorkspaceMember[]>(
+    () =>
+      scopedMembers.flatMap((member) => {
+        const ownerId = member.backendUserId ?? member.id;
+        const ownedHostels = hostels.filter(
+          (hostel) => hostel.ownerId === ownerId
+        );
+        if (ownedHostels.length === 0) {
+          return [
+            {
+              ...member,
+              licenses: {},
+              licenseHostelId: "",
+              workspaceKey: `${member.id}:unregistered`,
+              branchStatus: undefined,
+            },
+          ];
+        }
+        return ownedHostels.map((hostel) => ({
+          ...member,
+          hostelName: hostel.name,
+          hostelCategory: hostel.category ?? member.hostelCategory,
+          bedCapacity: hostel.bedCapacity,
+          district: hostel.district ?? member.district,
+          area: hostel.area,
+          address: hostel.address,
+          pinCode: hostel.pinCode,
+          licenses:
+            hostel.licenses ??
+            (hostel.isPrimaryBranch ? member.licenses : {}),
+          licenseHostelId: hostel.id,
+          workspaceKey: hostel.id,
+          branchStatus: hostel.registrationStatus,
+        }));
+      }),
+    [scopedMembers, hostels]
   );
 
   const [search, setSearch] = useState("");
@@ -125,17 +171,18 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   const [rejectTarget, setRejectTarget] = useState<{
     member: MemberAccount;
     type: LicenseType;
+    hostelId: string;
     isRenewal: boolean;
   } | null>(null);
 
   const stats = useMemo(
-    () => computeMemberLicenseStats(scopedMembers),
-    [scopedMembers]
+    () => computeMemberLicenseStats(reviewMembers),
+    [reviewMembers]
   );
 
   const filteredMembers = useMemo(
     () =>
-      filterMembersByLicenseCriteria(scopedMembers, {
+      filterMembersByLicenseCriteria(reviewMembers, {
         search,
         district: mode === "SUPER_ADMIN" ? districtFilter : "All",
         area: mode === "SUPER_ADMIN" ? areaFilter : "All",
@@ -144,7 +191,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
         status: statusFilter,
       }),
     [
-      scopedMembers,
+      reviewMembers,
       search,
       mode,
       districtFilter,
@@ -156,8 +203,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   );
 
   const selectedMember = useMemo(
-    () => scopedMembers.find((m) => m.id === selectedMemberId) ?? null,
-    [scopedMembers, selectedMemberId]
+    () =>
+      reviewMembers.find((member) => member.workspaceKey === selectedMemberId) ??
+      null,
+    [reviewMembers, selectedMemberId]
   );
 
   const availableAreas = useMemo(() => {
@@ -192,6 +241,20 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
     setCategoryFilter("ALL");
     setLicenseTypeFilter("ALL");
     setStatusFilter("ALL");
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await refreshCurrentSession();
+      toast.success("License records refreshed.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not refresh license records."
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   return (
@@ -278,15 +341,27 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
           </span>
         </div>
 
-        <Button
-          type="button"
-          variant="teal"
-          size="sm"
-          onClick={handleExportExcel}
-        >
-          <FileSpreadsheet className="h-4 w-4" />
-          <span>Download Excel (.xlsx)</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+            <span>Refresh Licenses</span>
+          </Button>
+          <Button
+            type="button"
+            variant="teal"
+            size="sm"
+            onClick={handleExportExcel}
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            <span>Download Excel (.xlsx)</span>
+          </Button>
+        </div>
       </div>
 
       {/* Filters Toolbar */}
@@ -484,7 +559,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
 
                 return (
                   <tr
-                    key={member.id}
+                    key={member.workspaceKey}
                     className="transition-colors hover:bg-[#F4F2ED]/45"
                   >
                     <td className="px-4 py-3.5">
@@ -509,6 +584,11 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                         {member.district}
                       </p>
                       <p className="text-[11px] text-[#687586]">{member.area}</p>
+                      {member.branchStatus === "PENDING_VERIFICATION" && (
+                        <Badge variant="goldSolid" className="mt-1">
+                          Branch pending Super Admin approval
+                        </Badge>
+                      )}
                     </td>
                     <td className="px-3 py-3.5">{renderCellBadge("FSSAI")}</td>
                     <td className="px-3 py-3.5">
@@ -532,7 +612,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => setSelectedMemberId(member.id)}
+                        onClick={() => setSelectedMemberId(member.workspaceKey)}
                       >
                         <Eye className="h-3.5 w-3.5" />
                         <span>Inspect</span>
@@ -573,6 +653,11 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                           ? "Women's Hostel (5 Licenses)"
                           : "Men's Hostel (4 Licenses)"}
                       </Badge>
+                      {selectedMember.branchStatus === "PENDING_VERIFICATION" && (
+                        <Badge variant="goldSolid">
+                          Hostel branch awaiting approval
+                        </Badge>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-[#687586]">
                       ID:{" "}
@@ -606,9 +691,11 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                     const canSuperApproveFirstTime =
                       mode === "SUPER_ADMIN" &&
                       !isReadOnlyAdmin &&
+                      Boolean(selectedMember.licenseHostelId) &&
                       eff === "PENDING_APPROVAL";
                     const canAreaApproveRenewal =
                       mode === "AREA_ADMIN" &&
+                      Boolean(selectedMember.licenseHostelId) &&
                       eff === "PENDING_RENEWAL_APPROVAL" &&
                       isAreaCoveredByAdmin(selectedMember.area, activeAdmin);
 
@@ -717,10 +804,11 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                                 type="button"
                                 variant="teal"
                                 size="sm"
-                                onClick={() => {
-                                  const res = approveFirstTimeLicense(
+                                onClick={async () => {
+                                  const res = await approveFirstTimeLicense(
                                     selectedMember.id,
-                                    type
+                                    type,
+                                    selectedMember.licenseHostelId
                                   );
                                   if (res.ok) {
                                     toast.success(
@@ -743,6 +831,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                                   setRejectTarget({
                                     member: selectedMember,
                                     type,
+                                    hostelId: selectedMember.licenseHostelId,
                                     isRenewal: false,
                                   })
                                 }
@@ -768,10 +857,11 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                                 type="button"
                                 variant="gold"
                                 size="sm"
-                                onClick={() => {
-                                  const res = approveRenewalLicense(
+                                onClick={async () => {
+                                  const res = await approveRenewalLicense(
                                     selectedMember.id,
-                                    type
+                                    type,
+                                    selectedMember.licenseHostelId
                                   );
                                   if (res.ok) {
                                     toast.success(
@@ -794,6 +884,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                                   setRejectTarget({
                                     member: selectedMember,
                                     type,
+                                    hostelId: selectedMember.licenseHostelId,
                                     isRenewal: true,
                                   })
                                 }
@@ -865,17 +956,19 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
         requireReason
         reasonLabel="Rejection Reason"
         reasonPlaceholder="e.g., Document scan is unclear or expired date does not match certificate."
-        onConfirm={(reason) => {
+        onConfirm={async (reason) => {
           if (!rejectTarget) return;
           const res = rejectTarget.isRenewal
-            ? rejectRenewalLicense(
+            ? await rejectRenewalLicense(
                 rejectTarget.member.id,
                 rejectTarget.type,
+                rejectTarget.hostelId,
                 reason ?? ""
               )
-            : rejectFirstTimeLicense(
+            : await rejectFirstTimeLicense(
                 rejectTarget.member.id,
                 rejectTarget.type,
+                rejectTarget.hostelId,
                 reason ?? ""
               );
           if (res.ok) {

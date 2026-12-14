@@ -31,6 +31,7 @@ export interface UploadedDocumentMeta {
   required: boolean;
   expiryDate?: string;
   fileKey?: string;
+  backendDocumentId?: string;
   /** Preview URL (compact data URL or session object URL) */
   previewUrl?: string;
 }
@@ -74,6 +75,7 @@ export interface LicenseHistoryEntry {
   fileName: string;
   mimeType: string;
   fileKey?: string;
+  backendDocumentId?: string;
   previewUrl?: string;
   uploadedAt: string;
   actorName: string;
@@ -84,6 +86,8 @@ export interface LicenseHistoryEntry {
 
 export interface HostelLicenseRecord {
   type: LicenseType;
+  backendLicenseId?: string;
+  backendHostelId?: string;
   label: string;
   licenseNumber?: string;
   issueDate?: string;
@@ -92,6 +96,7 @@ export interface HostelLicenseRecord {
   fileSize?: number;
   mimeType?: string;
   fileKey?: string;
+  backendDocumentId?: string;
   previewUrl?: string;
   uploadedAt?: string;
   approvalStatus: LicenseApprovalStatus;
@@ -122,6 +127,8 @@ export type SubscriptionTier = "ORDINARY_ANNUAL" | "ELITE_LIFETIME";
 
 export interface MemberAccount {
   id: string;
+  backendUserId?: string;
+  backendApplicationId?: string;
   applicationRef: string;
   membershipNumber?: string;
   paymentRef?: string;
@@ -131,6 +138,7 @@ export interface MemberAccount {
   subscriptionActivatedAt?: string;
   ownerName: string;
   ownerPhoto?: string;
+  ownerPhotoDocumentId?: string;
   phone: string;
   email: string;
   hostelName: string;
@@ -174,7 +182,9 @@ export interface AreaRecord {
 export type BranchRegistrationStatus =
   | "APPROVED"
   | "ACTIVE"
-  | "PENDING_VERIFICATION";
+  | "PENDING_VERIFICATION"
+  | "REJECTED"
+  | "SUSPENDED";
 
 export interface HostelPhotoItem {
   id: string;
@@ -191,6 +201,7 @@ export interface HostelRecord {
   id: string;
   ownerId: string;
   name: string;
+  category?: HostelCategory;
   bedCapacity: number;
   district?: string;
   area: string;
@@ -208,6 +219,9 @@ export interface HostelRecord {
   paymentRef?: string;
   feePaid?: number;
   registrationStatus?: BranchRegistrationStatus;
+  rejectionReason?: string;
+  reviewedAt?: string;
+  licenses?: Partial<Record<LicenseType, HostelLicenseRecord>>;
   certificateNumber?: string;
   registeredDate?: string;
   isPrimaryBranch?: boolean;
@@ -284,7 +298,6 @@ export interface MeetingRecord {
   targetAudience?: MeetingTargetAudience;
   hostelName?: string;
   ownerContact?: string;
-  isMockData: boolean;
 }
 
 export type AttendanceStatus = "PRESENT" | "ABSENT" | "EXPECTED";
@@ -399,6 +412,7 @@ export interface AreaAdminDocumentHistoryEntry {
   fileName: string;
   mimeType: string;
   fileKey?: string;
+  backendDocumentId?: string;
   previewUrl?: string;
   submittedAt: string;
   actorName: string;
@@ -423,6 +437,7 @@ export interface AreaAdminDocumentRecord {
   fileSize: number;
   mimeType: string;
   fileKey?: string;
+  backendDocumentId?: string;
   previewUrl?: string;
   status: AreaAdminDocumentStatus;
   isRenewal?: boolean;
@@ -431,6 +446,5 @@ export interface AreaAdminDocumentRecord {
   reviewedAt?: string;
   rejectionReason?: string;
   notes?: string;
-  isMockData?: boolean;
   history: AreaAdminDocumentHistoryEntry[];
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Clock, FileText } from "lucide-react";
-import { newsArticles } from "@/data/news";
+import { tnhoaService } from "@/services/api";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -17,7 +17,9 @@ import {
   TiltGlowCard,
 } from "@/components/home/HomeMotion";
 
-export function NewsSection() {
+export async function NewsSection() {
+  const newsArticles = await tnhoaService.getNews();
+  if (newsArticles.length === 0) return null;
   const featured = newsArticles.find((n) => n.featured) ?? newsArticles[0];
   const recent = newsArticles.filter((n) => n.id !== featured.id).slice(0, 3);
 
@@ -29,7 +31,7 @@ export function NewsSection() {
             <SectionHeading
               eyebrow="News, Circulars & Updates"
               title="Policy Milestones & Member Bulletins"
-              description="Official policy achievements alongside sample circular and advisory previews for Tamil Nadu hostel & PG owners."
+              description="Association news, circulars, and policy updates for Tamil Nadu hostel and PG owners."
             />
           </MaskedTextLine>
           <Reveal variant="slide-right" delay={0.08}>
@@ -140,11 +142,6 @@ export function NewsSection() {
                       <Badge variant="teal" className="px-2.5 py-0.5 text-[10px]">
                         {article.category}
                       </Badge>
-                      {article.isSampleContent && (
-                        <Badge variant="muted" className="px-2 py-0.5 text-[10px]">
-                          Sample Preview
-                        </Badge>
-                      )}
                       <span className="text-[#687586]">{article.readingTime}</span>
                     </div>
                     <h3 className="mt-2 font-heading text-base font-bold leading-snug text-[#101E32] transition-colors group-hover:text-[#147D78]">

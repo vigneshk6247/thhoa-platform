@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, Crown, Info, ShieldCheck } from "lucide-react";
-import {
-  membershipComparison,
-  membershipFaqs,
-  membershipFeeVerificationNotice,
-  membershipTiers,
-} from "@/data/membership";
 import { MembershipAuthPortal } from "@/components/membership/MembershipAuthPortal";
+import { tnhoaService } from "@/services/api";
 import { Container } from "@/components/shared/Container";
 import { PageHero } from "@/components/shared/PageHero";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -25,11 +20,19 @@ import { CTASection } from "@/components/home/CTASection";
 export const metadata: Metadata = {
   title: "Membership",
   description:
-    "Explore Ordinary Membership (₹2,000/branch/year) and Elite Membership (₹20,000/branch lifetime) with TNHOA for hostel and PG owners in Tamil Nadu.",
+    "Explore TNHOA membership plans, benefits, and the registration process for hostel and PG owners in Tamil Nadu.",
   alternates: { canonical: "/membership" },
 };
 
-export default function MembershipPage() {
+export const dynamic = "force-dynamic";
+
+export default async function MembershipPage() {
+  const {
+    tiers: membershipTiers,
+    comparison: membershipComparison,
+    faqs: membershipFaqs,
+    feeNotice: membershipFeeVerificationNotice,
+  } = await tnhoaService.getMembershipData();
   return (
     <>
       <PageHero

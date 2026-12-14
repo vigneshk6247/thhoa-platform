@@ -17,18 +17,18 @@ tnhoa-platform/
 │   │   ├── lib/       # Shared utilities
 │   │   └── types/     # Strict TypeScript interfaces
 │   └── public/images/ # Official TNHOA logo & association photography
-├── backend/           # Placeholder for future Node.js / Express.js REST APIs
-├── database/          # Placeholder for future MongoDB / Mongoose schemas
+├── backend/           # Node.js / Express.js API, Swagger, auth, payments, and workflows
+├── database/          # MongoDB backend notes; Mongoose models live in backend/src/
 └── README.md
 ```
 
-> **Current Phase Scope**: Frontend-only implementation. No backend APIs, MongoDB connections, authentication, or admin dashboards are implemented in this phase. All `Become a Member` CTAs navigate to `/membership-coming-soon`, and the Contact form validates locally in transparent demo mode.
+> The backend API is implemented in `backend/` and documented at `backend/README.md`. The frontend portal still contains demo/local state and is not yet wired to these APIs. `Become a Member` public CTAs continue to use the Coming Soon experience; the separate registration wizard is available for API integration. The contact form still validates locally until connected to the enquiry endpoint.
 
 ## Implemented Routes
 
 - `/` — Association Homepage (13 structured institutional sections)
 - `/about` — History, Founding Members, Vision, Mission, Objectives, Achievements & Statewide Reach
-- `/membership` — Ordinary (`₹2,000/branch/year`) & Elite (`₹20,000/branch lifetime`) comparison & FAQs
+- `/membership` — Ordinary (`₹3,000/branch/year`) & Elite (`₹20,000/branch lifetime`) comparison & FAQs
 - `/membership-coming-soon` — Dedicated Coming Soon portal experience
 - `/events` — Upcoming (sample) & archival events with category/status/search filters
 - `/news` & `/news/[slug]` — Featured policy bulletins & sample circular previews with reading progress & sharing

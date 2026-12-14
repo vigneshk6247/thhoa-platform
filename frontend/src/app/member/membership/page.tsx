@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -7,9 +8,10 @@ import {
   FileCheck2,
   ShieldCheck,
 } from "lucide-react";
-import { ANNUAL_DEMO_MEMBERSHIP_FEE } from "@/data/portalMockData";
+import { toast } from "sonner";
 import { isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
+import { paymentService, type MembershipPlanPricing } from "@/services/payment.service";
 import { MemberShell } from "@/components/member/MemberShell";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
@@ -17,6 +19,22 @@ import { Badge } from "@/components/ui/badge";
 
 export default function MemberMembershipPage() {
   const { activeMember } = usePortal();
+  const [pricing, setPricing] = useState<MembershipPlanPricing | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void paymentService.getMembershipPlanPricing().then((result) => {
+      if (active) setPricing(result);
+    }).catch((error) => {
+      if (active) {
+        setPricing(null);
+        toast.error(error instanceof Error ? error.message : "Could not load membership pricing.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const isPaid = activeMember?.paymentStatus === "SUCCESS";
   const isApproved = activeMember ? isMemberApproved(activeMember) : false;
@@ -33,7 +51,9 @@ export default function MemberMembershipPage() {
     {
       step: "02",
       title: "Payment Successful",
-      description: `Annual demo membership fee of ₹${ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")} recorded in simulation mode.`,
+      description: pricing
+        ? `Annual membership payment of ₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")} is processed by the configured payment gateway.`
+        : "Membership payment is processed by the configured payment gateway.",
       status: isPaid ? "Completed" : "Pending",
       done: isPaid,
     },
@@ -100,7 +120,7 @@ export default function MemberMembershipPage() {
               <div className="mt-2 flex flex-wrap gap-2">
                 <MembershipStatusBadge status={activeMember.membershipStatus} />
                 <Badge variant="muted">
-                  Fee: ₹{ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")}/yr
+                  Fee: {pricing ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}` : "Loading"}/yr
                 </Badge>
               </div>
             </div>

@@ -16,7 +16,7 @@ interface ConfirmActionDialogProps {
   requireReason?: boolean;
   reasonLabel?: string;
   reasonPlaceholder?: string;
-  onConfirm: (reason?: string) => void;
+  onConfirm: (reason?: string) => void | Promise<void>;
 }
 
 export function ConfirmActionDialog({
@@ -33,16 +33,28 @@ export function ConfirmActionDialog({
 }: ConfirmActionDialogProps) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (requireReason && reason.trim().length < 5) {
       setError("Please enter a clear reason (at least 5 characters).");
       return;
     }
-    onConfirm(reason.trim() || undefined);
-    setReason("");
+    setConfirming(true);
     setError(null);
-    onOpenChange(false);
+    try {
+      await onConfirm(reason.trim() || undefined);
+      setReason("");
+      onOpenChange(false);
+    } catch (confirmError) {
+      setError(
+        confirmError instanceof Error
+          ? confirmError.message
+          : "The action could not be completed."
+      );
+    } finally {
+      setConfirming(false);
+    }
   };
 
   return (
@@ -111,9 +123,10 @@ export function ConfirmActionDialog({
               type="button"
               variant={confirmVariant}
               size="sm"
+              disabled={confirming}
               onClick={handleConfirm}
             >
-              {confirmLabel}
+              {confirming ? "Processing..." : confirmLabel}
             </Button>
           </div>
         </Dialog.Content>

@@ -20,9 +20,8 @@ export default function AdminDistrictAreaPage() {
   const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
 
   const [newDistrictName, setNewDistrictName] = useState("");
-  const [selectedDistrictId, setSelectedDistrictId] = useState<string>(
-    districts[0]?.id ?? ""
-  );
+  const [selectedDistrictOverride, setSelectedDistrictId] = useState("");
+  const selectedDistrictId = selectedDistrictOverride || districts[0]?.id || "";
   const [newAreaName, setNewAreaName] = useState("");
   const [newAreaCode, setNewAreaCode] = useState("");
   const [newAreaDesc, setNewAreaDesc] = useState("");
@@ -37,7 +36,7 @@ export default function AdminDistrictAreaPage() {
 
   const [inspectArea, setInspectArea] = useState<AreaRecord | null>(null);
 
-  const handleAddDistrict = (e: React.FormEvent) => {
+  const handleAddDistrict = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newDistrictName.trim().length < 2) {
       toast.error("Enter a valid district name.");
@@ -51,29 +50,39 @@ export default function AdminDistrictAreaPage() {
       toast.error("This district already exists.");
       return;
     }
-    const created = addDistrict(newDistrictName);
-    setSelectedDistrictId(created.id);
-    setNewDistrictName("");
-    toast.success(`Added district: ${created.name}`);
+    try {
+      const created = await addDistrict(newDistrictName);
+      setSelectedDistrictId(created.id);
+      setNewDistrictName("");
+      toast.success(`Added district: ${created.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not add district.");
+    }
   };
 
-  const handleAddArea = (e: React.FormEvent) => {
+  const handleAddArea = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDistrictId || newAreaName.trim().length < 2) {
       toast.error("Select a district and enter an area name.");
       return;
     }
-    const created = addArea(
-      selectedDistrictId,
-      newAreaName,
-      newAreaCode || "TN-AREA",
-      newAreaDesc
-    );
-    if (created) {
+    if (!newAreaCode.trim()) {
+      toast.error("Enter an area code.");
+      return;
+    }
+    try {
+      const created = await addArea(
+        selectedDistrictId,
+        newAreaName,
+        newAreaCode,
+        newAreaDesc
+      );
       toast.success(`Added area: ${created.name}`);
       setNewAreaName("");
       setNewAreaCode("");
       setNewAreaDesc("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not add area.");
     }
   };
 
@@ -84,16 +93,20 @@ export default function AdminDistrictAreaPage() {
     setEditDesc(area.description ?? "");
   };
 
-  const handleSaveAreaEdit = (e: React.FormEvent) => {
+  const handleSaveAreaEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingArea || editName.trim().length < 2) return;
-    updateArea(editingArea.id, {
-      name: editName,
-      code: editCode,
-      description: editDesc,
-    });
-    toast.success(`Updated area: ${editName}`);
-    setEditingArea(null);
+    try {
+      await updateArea(editingArea.id, {
+        name: editName,
+        code: editCode,
+        description: editDesc,
+      });
+      toast.success(`Updated area: ${editName}`);
+      setEditingArea(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update area.");
+    }
   };
 
   const filteredAreas = useMemo(() => {

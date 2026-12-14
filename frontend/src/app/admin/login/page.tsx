@@ -13,13 +13,11 @@ import {
   ArrowUpRight,
   Eye,
   EyeOff,
-  Info,
   Loader2,
   Shield,
 } from "lucide-react";
 import { associationConfig } from "@/data/association";
 import { adminLoginSchema, type AdminLoginInput } from "@/schemas/membership";
-import { authService } from "@/services/auth.service";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { BannerBackdrop } from "@/components/shared/BannerBackdrop";
@@ -34,12 +32,9 @@ export default function AdminLoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const demoAdmins = authService.getDemoAdminAccountsHint();
-
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<AdminLoginInput>({
     resolver: zodResolver(adminLoginSchema),
@@ -49,7 +44,6 @@ export default function AdminLoginPage() {
   const onSubmit = async (values: AdminLoginInput) => {
     setErrorMsg(null);
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 300));
     const res = await signInAdmin(values.email, values.password);
     setSubmitting(false);
 
@@ -150,7 +144,7 @@ export default function AdminLoginPage() {
                       Role-Based Admin Sign In
                     </h2>
                     <p className="text-xs text-[#687586]">
-                      Frontend mock authentication only
+                      Sign in with an administrator account provisioned by TNHOA.
                     </p>
                   </div>
                 </div>
@@ -201,7 +195,7 @@ export default function AdminLoginPage() {
                       <Input
                         id="admin-password"
                         type={showPassword ? "text" : "password"}
-                        placeholder="Enter demo admin password"
+                        placeholder="Enter your admin password"
                         className="pr-11"
                         {...register("password")}
                       />
@@ -250,62 +244,14 @@ export default function AdminLoginPage() {
 
             <div className="lg:col-span-5 space-y-4">
               <div className="rounded-3xl bg-[#101E32] p-6 text-white shadow-lg">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
-                  <Info className="h-4 w-4" />
-                  <span>Official TNHOA Role Credentials</span>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                  Super Admin (Treasurer) has full approval & edit access. Admins (President, Secretary, Vice Presidents, Joint Secretaries) have read-only inspection, meeting scheduling, and notifications:
+                <p className="text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
+                  Secure administrator access
                 </p>
-
-                <div className="mt-4 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
-                  {demoAdmins.map((admin) => (
-                    <div
-                      key={admin.email}
-                      className="rounded-2xl border border-white/15 bg-[#182C45]/80 p-3.5 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge
-                          variant={
-                            admin.role === "SUPER_ADMIN"
-                              ? "goldSolid"
-                              : admin.role === "ADMIN"
-                                ? "teal"
-                                : "lightOutline"
-                          }
-                        >
-                          {admin.role === "SUPER_ADMIN"
-                            ? "SUPER ADMIN"
-                            : admin.role === "ADMIN"
-                              ? "ADMIN (READ-ONLY)"
-                              : "AREA ADMIN"}
-                        </Badge>
-                        {admin.memberIdNumber && (
-                          <span className="font-mono text-[10px] font-bold text-[#D6A94F]">
-                            {admin.memberIdNumber}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-2 font-bold text-white">{admin.title}</p>
-                      <p className="mt-0.5 text-slate-300">{admin.email}</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setErrorMsg(null);
-                          setValue("email", admin.email, {
-                            shouldValidate: true,
-                          });
-                          setValue("password", admin.password, {
-                            shouldValidate: true,
-                          });
-                        }}
-                        className="mt-2.5 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer"
-                      >
-                        Use {admin.designation || admin.title}
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                  Admin accounts are created by the association. Role-based
+                  permissions and area scope are loaded from the backend after
+                  sign-in. No demo credentials are provided in the frontend.
+                </p>
               </div>
             </div>
           </div>
@@ -313,7 +259,7 @@ export default function AdminLoginPage() {
       </section>
 
       <footer className="relative z-10 border-t border-white/10 py-4 text-center text-xs text-slate-400">
-        TNHOA Administration Panel (Demo) • Separated from Public Website
+        TNHOA Administration Panel • Separated from Public Website
       </footer>
     </div>
   );

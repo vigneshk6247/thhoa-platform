@@ -14,7 +14,6 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  filterMembersByArea,
   filterMembersByAreas,
   formatAdminAssignedAreas,
   getAdminAssignedAreas,
@@ -131,7 +130,7 @@ export default function AreaAdminMeetingsPage() {
     setFormOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: typeof fieldErrors = {};
 
@@ -169,10 +168,6 @@ export default function AreaAdminMeetingsPage() {
 
     setFieldErrors({});
 
-    const targetAreaApprovedCount = filterMembersByArea(
-      members,
-      resolvedTargetArea
-    ).filter(isMemberApproved).length;
     const timeRange = `${startTime.trim()} – ${endTime.trim()}`;
     const payload = {
       title: title.trim(),
@@ -186,30 +181,31 @@ export default function AreaAdminMeetingsPage() {
       additionalDetails: `Arranged by Area Executive Admin (${resolvedTargetArea})`,
     };
 
-    if (editingMeeting) {
-      updateMeeting(
-        editingMeeting.id,
-        payload,
-        editingMeeting.posterTemplate,
-        undefined,
-        {
+    try {
+      if (editingMeeting) {
+        await updateMeeting(
+          editingMeeting.id,
+          payload,
+          editingMeeting.posterTemplate,
+          undefined,
+          {
+            startTime: startTime.trim(),
+            endTime: endTime.trim(),
+            imageUrl: imageDoc?.previewUrl,
+          }
+        );
+        toast.success(`Meeting updated for ${resolvedTargetArea}.`);
+      } else {
+        await createMeeting(payload, "teal-community", undefined, {
           startTime: startTime.trim(),
           endTime: endTime.trim(),
           imageUrl: imageDoc?.previewUrl,
-        }
-      );
-      toast.success(
-        `Updated meeting and updated notifications for ${targetAreaApprovedCount} approved member(s) in ${resolvedTargetArea}.`
-      );
-    } else {
-      createMeeting(payload, "teal-community", undefined, {
-        startTime: startTime.trim(),
-        endTime: endTime.trim(),
-        imageUrl: imageDoc?.previewUrl,
-      });
-      toast.success(
-        `Meeting created! Auto-notified ${targetAreaApprovedCount} approved member(s) in ${resolvedTargetArea}.`
-      );
+        });
+        toast.success(`Meeting created for ${resolvedTargetArea}.`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save meeting.");
+      return;
     }
 
     setFormOpen(false);
@@ -657,13 +653,15 @@ export default function AreaAdminMeetingsPage() {
         }
         confirmLabel="Confirm Cancellation"
         confirmVariant="default"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!cancelTarget) return;
-          cancelMeeting(cancelTarget.id);
-          toast.info(
-            `Meeting cancelled and ${approvedAreaCount} area member(s) notified.`
-          );
-          setCancelTarget(null);
+          try {
+            await cancelMeeting(cancelTarget.id);
+            toast.info(`Meeting cancelled for ${assignedArea}.`);
+            setCancelTarget(null);
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not cancel meeting.");
+          }
         }}
       />
     </AdminShell>

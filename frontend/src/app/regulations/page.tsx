@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/regulations" },
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function RegulationsPage() {
   const { metadata: regMeta, items } = await tnhoaService.getRegulations();
 
@@ -22,7 +24,7 @@ export default async function RegulationsPage() {
         title="Association Rules & Regulations"
         description="All members of the Tamil Nadu IT Hostel & PG Owners Welfare Association adhere to these bylaws to maintain discipline, statutory compliance, and collective welfare."
         breadcrumbs={[{ label: "Rules & Regulations" }]}
-        badge="10 Official Sections"
+        badge="Published Regulations"
       />
 
       <section className="bg-[#F4F2ED] py-16 sm:py-20">

@@ -6,7 +6,6 @@ import {
   buildAreaCredentialRecords,
   isMemberApproved,
 } from "@/lib/portalHelpers";
-import { seedAdminUsers } from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
@@ -16,17 +15,16 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminIdCardsPage() {
-  const { members, hostels, areas, activeAdmin } = usePortal();
+  const { members, hostels, areas, activeAdmin, administrators } = usePortal();
   const [search, setSearch] = useState("");
-  const [selectedOfficialId, setSelectedOfficialId] = useState<string>(
-    activeAdmin && seedAdminUsers.some((a) => a.id === activeAdmin.id)
-      ? activeAdmin.id
-      : seedAdminUsers[0].id
-  );
+  const [selectedOfficialId, setSelectedOfficialId] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
   const activeOfficial =
-    seedAdminUsers.find((a) => a.id === selectedOfficialId) ?? seedAdminUsers[0];
+    administrators.find((a) => a.id === selectedOfficialId) ??
+    administrators.find((a) => a.id === activeAdmin?.id) ??
+    administrators[0] ??
+    null;
 
   const approvedMembers = useMemo(
     () => members.filter(isMemberApproved),
@@ -64,18 +62,18 @@ export default function AdminIdCardsPage() {
                 <span>Executive Office Bearers</span>
               </p>
               <h2 className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
-                Super Admin &amp; Admin Digital ID Cards ({seedAdminUsers.length})
+                Administrator Digital ID Cards ({administrators.length})
               </h2>
               <p className="text-xs text-[#687586]">
                 Generated using the unified TNHOA portrait ID layout with each administrator&apos;s official designation and unique TNHOA ID.
               </p>
             </div>
-            <Badge variant="goldSolid">TNHOA-001 to TNHOA-007</Badge>
+            <Badge variant="goldSolid">Active administrator accounts</Badge>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="space-y-2.5 lg:col-span-5">
-              {seedAdminUsers.map((admin) => {
+              {administrators.map((admin) => {
                 const isSelected = activeOfficial.id === admin.id;
                 const isSuper = admin.role === "SUPER_ADMIN";
                 return (
@@ -127,7 +125,14 @@ export default function AdminIdCardsPage() {
 
             <div className="lg:col-span-7">
               <div className="rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-5 sm:p-6">
-                <DigitalIdCard admin={activeOfficial} />
+                {activeOfficial ? (
+                  <DigitalIdCard admin={activeOfficial} />
+                ) : (
+                  <EmptyState
+                    title="No administrators found"
+                    description="Active administrator accounts will appear here."
+                  />
+                )}
               </div>
             </div>
           </div>

@@ -59,7 +59,6 @@ export const meetingService = {
       createdByRole: options.createdByRole,
       createdByName: options.createdByName,
       targetAudience: input.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES",
-      isMockData: true,
     };
   },
 
@@ -93,7 +92,6 @@ export const meetingService = {
       createdByName: input.ownerName,
       hostelName: input.hostelName,
       ownerContact: input.contactNumber,
-      isMockData: true,
     };
   },
 };

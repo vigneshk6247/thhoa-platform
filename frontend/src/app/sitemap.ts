@@ -1,9 +1,12 @@
 import type { MetadataRoute } from "next";
 import { associationConfig } from "@/data/association";
-import { newsArticles } from "@/data/news";
+import { tnhoaService } from "@/services/api";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = associationConfig.siteUrl;
+  const newsArticles = await tnhoaService.getNews();
   const staticRoutes = [
     "",
     "/about",
@@ -19,7 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const staticEntries: MetadataRoute.Sitemap = staticRoutes.map((route) => ({
     url: `${baseUrl}${route}`,
-    lastModified: new Date("2026-02-01"),
+    lastModified: new Date(),
     changeFrequency: route === "" || route === "/news" ? "weekly" : "monthly",
     priority: route === "" ? 1.0 : 0.8,
   }));

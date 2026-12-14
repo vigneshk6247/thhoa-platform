@@ -39,8 +39,8 @@ export const announcements: AnnouncementItem[] = [
   },
   {
     id: "membership-portal-update",
-    badge: "Portal Active (Demo)",
-    text: "Hostel & PG Owner Membership Portal is open in demo mode for registration, sign-in, and branch management.",
+    badge: "Portal Active",
+    text: "Hostel & PG Owner Membership Portal is open for registration, sign-in, and branch management.",
     href: "/membership",
     ctaLabel: "Open Portal",
     isOfficial: true,

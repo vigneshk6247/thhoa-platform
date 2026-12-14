@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -96,8 +96,37 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function MemberLicenseSection({ member }: { member: MemberAccount }) {
-  const { submitMemberLicense } = usePortal();
+export function MemberLicenseSection({
+  member: sourceMember,
+}: {
+  member: MemberAccount;
+}) {
+  const { submitMemberLicense, hostels } = usePortal();
+  const memberOwnerId = sourceMember.backendUserId ?? sourceMember.id;
+  const memberHostels = useMemo(
+    () => hostels.filter((hostel) => hostel.ownerId === memberOwnerId),
+    [hostels, memberOwnerId]
+  );
+  const [selectedHostelId, setSelectedHostelId] = useState("");
+  const selectedHostel =
+    memberHostels.find((hostel) => hostel.id === selectedHostelId) ??
+    memberHostels.find((hostel) => hostel.isPrimaryBranch) ??
+    memberHostels[0];
+  const member: MemberAccount = selectedHostel
+    ? {
+        ...sourceMember,
+        hostelName: selectedHostel.name,
+        hostelCategory: selectedHostel.category ?? sourceMember.hostelCategory,
+        bedCapacity: selectedHostel.bedCapacity,
+        district: selectedHostel.district ?? sourceMember.district,
+        area: selectedHostel.area,
+        address: selectedHostel.address,
+        pinCode: selectedHostel.pinCode,
+        licenses:
+          selectedHostel.licenses ??
+          (selectedHostel.isPrimaryBranch ? sourceMember.licenses : {}),
+      }
+    : sourceMember;
   const category = inferHostelCategory(member);
   const requiredTypes = getRequiredLicenseTypes(category);
 
@@ -222,6 +251,10 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingType || uploadProgress !== null) return;
+    if (!selectedHostel) {
+      setFormError("No registered hostel branch was found for this account.");
+      return;
+    }
 
     if (licenseNumber.trim().length < 3) {
       setFormError(
@@ -255,7 +288,7 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
 
     let fileKey = pickedFileMeta.fileKey;
     if (selectedFile) {
-      fileKey = `lic-${member.id}-${editingType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      fileKey = `lic-${selectedHostel.id}-${editingType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       await saveOriginalFileToIdb(
         fileKey,
         selectedFile,
@@ -267,7 +300,7 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
     setUploadProgress(95);
     await new Promise((r) => setTimeout(r, 120));
 
-    const res = submitMemberLicense(member.id, editingType, {
+    const res = await submitMemberLicense(member.id, editingType, selectedHostel.id, {
       licenseNumber: licenseNumber.trim(),
       issueDate,
       expiryDate,
@@ -321,10 +354,34 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
               : "Includes the 4 common statutory licenses (Single Window License applies to Women's Hostels only)."}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4F2ED] px-3 py-1.5 text-[11px] font-semibold text-[#101E32]">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#147D78]" />
-          1st-Time: Super Admin • Renewal: Area Executive
-        </span>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          {memberHostels.length > 0 && (
+            <label className="flex flex-col gap-1 text-[10px] font-bold uppercase text-[#687586]">
+              Hostel branch
+              <select
+                value={selectedHostel?.id ?? ""}
+                onChange={(event) => {
+                  setSelectedHostelId(event.target.value);
+                  setEditingType(null);
+                  setPickedFileMeta(null);
+                  setSelectedFile(null);
+                  setSubmissionNotice(null);
+                }}
+                className="h-10 min-w-64 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold normal-case text-[#101E32]"
+              >
+                {memberHostels.map((hostel) => (
+                  <option key={hostel.id} value={hostel.id}>
+                    {hostel.name} — {hostel.area}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4F2ED] px-3 py-1.5 text-[11px] font-semibold text-[#101E32]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#147D78]" />
+            1st-Time: Super Admin • Renewal: Area Executive
+          </span>
+        </div>
       </div>
 
       {submissionNotice && !editingType && (
@@ -364,8 +421,8 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
                 })()}
               </h3>
               <p className="text-xs text-[#687586]">
-                Select PDF, JPG, JPEG, or PNG. Original file format and bytes
-                are saved locally for administrator review and download.
+                Select PDF, JPG, JPEG, or PNG.                 Original file format is uploaded to this hostel branch for
+                administrator review and download.
               </p>
             </div>
             <button
@@ -526,7 +583,7 @@ export function MemberLicenseSection({ member }: { member: MemberAccount }) {
               <div className="flex items-center justify-between text-xs font-semibold text-[#101E32]">
                 <span className="inline-flex items-center gap-1.5">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#147D78]" />
-                  Saving original document locally...
+                  Preparing original document for secure upload...
                 </span>
                 <span>{uploadProgress}%</span>
               </div>

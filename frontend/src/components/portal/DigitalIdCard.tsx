@@ -31,6 +31,8 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { MembershipStatusBadge } from "./MembershipStatusBadge";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
+import { loadMemberProfileImage } from "@/services/profile-photo.service";
 
 interface IdCardSubject {
   idNumber: string;
@@ -39,6 +41,7 @@ interface IdCardSubject {
   roleTone: "super" | "admin" | "area-admin" | "member";
   phone: string;
   photo: string;
+  photoDocumentId?: string;
   validityLabel: string;
   status?: MembershipStatus;
   qrValue: string;
@@ -164,8 +167,11 @@ function PortraitCardBody({
               />
               {/* Centered Circular Profile Photograph with Crisp White Border */}
               <div className="pointer-events-none absolute top-1/2 left-1/2 h-25 w-25 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border-[3px] border-white bg-[#F4F2ED] shadow-sm ring-1 ring-[#D6A94F]/60">
-                <SafeImage
-                  src={subject.photo}
+                <MemberProfilePhoto
+                  member={{
+                    ownerPhoto: subject.photo,
+                    ownerPhotoDocumentId: subject.photoDocumentId,
+                  }}
                   alt={subject.name}
                   fill
                   sizes="48px"
@@ -341,6 +347,7 @@ export function DigitalIdCard({
         roleTone: currentRole === "AREA_ADMIN" ? "area-admin" : "member",
         phone: member.phone,
         photo: member.ownerPhoto || "/images/user-icon.webp",
+        photoDocumentId: member.ownerPhotoDocumentId,
         validityLabel: `Valid: ${member.validityDate ?? "2027-12-08"}`,
         status: member.membershipStatus,
         qrValue: generateCommonIdCardQrData(member, currentRole),
@@ -432,7 +439,9 @@ export function DigitalIdCard({
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
     }
 
-    const ownerImg = await loadImage(subject.photo);
+    const ownerImg = subject.photoDocumentId
+      ? await loadMemberProfileImage(subject.photoDocumentId)
+      : await loadImage(subject.photo);
     if (ownerImg) {
       const qrCenterX = width / 2;
       const qrCenterY = qrY + qrSize / 2;

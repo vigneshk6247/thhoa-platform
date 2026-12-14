@@ -189,10 +189,10 @@ export interface LicenseFilterCriteria {
 /**
  * Filters members against district, area, category, license type, license status, and search text.
  */
-export function filterMembersByLicenseCriteria(
-  members: MemberAccount[],
+export function filterMembersByLicenseCriteria<T extends MemberAccount>(
+  members: T[],
   criteria: LicenseFilterCriteria
-): MemberAccount[] {
+): T[] {
   const q = (criteria.search ?? "").trim().toLowerCase();
 
   return members.filter((member) => {

@@ -102,18 +102,9 @@ export function AreaAdminMyDocumentsWorkspace() {
   const {
     activeAdmin,
     areaAdminDocuments,
-    ensureStarterDocsForAreaAdmin,
     uploadAreaAdminDocument,
     renewAreaAdminDocument,
   } = usePortal();
-
-  const ensuredAdminIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!activeAdmin || activeAdmin.role !== "AREA_ADMIN") return;
-    if (ensuredAdminIdRef.current === activeAdmin.id) return;
-    ensuredAdminIdRef.current = activeAdmin.id;
-    ensureStarterDocsForAreaAdmin(activeAdmin);
-  }, [activeAdmin, ensureStarterDocsForAreaAdmin]);
 
   const myDocuments = useMemo(() => {
     if (!activeAdmin) return [];
@@ -350,8 +341,8 @@ export function AreaAdminMyDocumentsWorkspace() {
     };
 
     const res = renewingDoc
-      ? renewAreaAdminDocument(renewingDoc.id, payload)
-      : uploadAreaAdminDocument(payload);
+      ? await renewAreaAdminDocument(renewingDoc.id, payload)
+      : await uploadAreaAdminDocument(payload);
 
     setSaving(false);
 

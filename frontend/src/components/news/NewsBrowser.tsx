@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, FileText, Info, Search } from "lucide-react";
+import { ArrowRight, Clock, FileText, Search } from "lucide-react";
 import type { NewsArticle } from "@/types";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -38,15 +38,6 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
 
   return (
     <div>
-      <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-5 py-4 text-xs text-[#687586]">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
-        <p>
-          Policy milestones reflect published TNHOA records. Items marked{" "}
-          <strong className="text-[#101E32]">Sample Preview</strong> illustrate
-          circular and notice formats based on published bylaws.
-        </p>
-      </div>
-
       {/* Category & Search */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 md:flex-row md:items-center">
         <div className="flex flex-wrap gap-2">
@@ -109,9 +100,6 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
                 />
                 <div className="absolute top-4 left-4 flex gap-2">
                   <Badge variant="goldSolid">{featured.category}</Badge>
-                  {featured.isSampleContent && (
-                    <Badge variant="lightOutline">Sample Preview</Badge>
-                  )}
                 </div>
               </Link>
 
@@ -174,9 +162,6 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
                     />
                     <div className="absolute top-3.5 left-3.5 flex gap-2">
                       <Badge variant="default">{article.category}</Badge>
-                      {article.isSampleContent && (
-                        <Badge variant="goldSolid">Sample Preview</Badge>
-                      )}
                     </div>
                   </Link>
 

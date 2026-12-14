@@ -15,7 +15,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,8 +146,8 @@ export default function AreaAdminMembersPage() {
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB]">
-                          <SafeImage
-                            src={m.ownerPhoto || "/images/user-icon.webp"}
+                          <MemberProfilePhoto
+                            member={m}
                             alt={m.ownerName}
                             fill
                             sizes="40px"
@@ -211,8 +211,8 @@ export default function AreaAdminMembersPage() {
                 <div className="flex items-start justify-between border-b border-[#E5E7EB] pb-4">
                   <div className="flex items-center gap-3.5">
                     <div className="relative h-14 w-14 overflow-hidden rounded-2xl border border-[#E5E7EB]">
-                      <SafeImage
-                        src={inspectMember.ownerPhoto || "/images/user-icon.webp"}
+                      <MemberProfilePhoto
+                        member={inspectMember}
                         alt={inspectMember.ownerName}
                         fill
                         sizes="56px"

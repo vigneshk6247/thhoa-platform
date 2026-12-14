@@ -8,7 +8,7 @@ import {
   resolveMemberAssociationRole,
 } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import type { MemberAccount } from "@/types/portal";
 
 interface MemberQrCodeProps {
@@ -29,7 +29,6 @@ export function MemberQrCode({
     member.customRoleLabel
   );
   const qrValue = generateCommonIdCardQrData(member, currentRole);
-  const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
   const badgeDiameter = Math.max(28, Math.round(size * 0.32));
 
   return (
@@ -46,8 +45,8 @@ export function MemberQrCode({
           style={{ width: badgeDiameter, height: badgeDiameter }}
           className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border-[3px] border-white bg-[#F4F2ED] shadow-xs ring-1 ring-[#D6A94F]/50"
         >
-          <SafeImage
-            src={ownerPhotoSrc}
+          <MemberProfilePhoto
+            member={member}
             alt=""
             fill
             sizes="36px"

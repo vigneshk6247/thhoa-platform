@@ -17,6 +17,7 @@ import {
   getDaysRemaining,
 } from "@/lib/licenseHelpers";
 import { dataUrlToBlob, getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
+import { apiDownload } from "@/services/api-client";
 import type { HostelLicenseRecord } from "@/types/portal";
 import { LicenseStatusBadge } from "@/components/licenses/LicenseStatusBadge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,18 @@ async function resolveOriginalBlob(license: HostelLicenseRecord): Promise<{
   fileName: string;
   mimeType: string;
 } | null> {
-  // 1. Primary: original uploaded File/Blob in IndexedDB
+  if (license.backendDocumentId) {
+    const blob = await apiDownload(
+      `/hostels/documents/${encodeURIComponent(license.backendDocumentId)}/download`
+    );
+    return {
+      blob,
+      fileName: license.fileName || "document",
+      mimeType: blob.type || license.mimeType || "application/octet-stream",
+    };
+  }
+
+  // Fallback: original uploaded File/Blob in IndexedDB
   if (license.fileKey) {
     const stored = await getOriginalFileFromIdb(license.fileKey);
     if (stored) {
@@ -39,7 +51,7 @@ async function resolveOriginalBlob(license: HostelLicenseRecord): Promise<{
     }
   }
 
-  // 2. Fallback: base64 Data URL stored on the license record (same format)
+  // Fallback: base64 Data URL stored on the license record (same format)
   if (license.previewUrl?.startsWith("data:")) {
     const blob = await dataUrlToBlob(license.previewUrl);
     if (blob) {
@@ -51,7 +63,7 @@ async function resolveOriginalBlob(license: HostelLicenseRecord): Promise<{
     }
   }
 
-  // 3. Local static asset image ONLY when format is a matching image (never fake PDFs)
+  // Final fallback: a matching local image asset, never a placeholder PDF.
   if (
     license.previewUrl?.startsWith("/images/") &&
     license.mimeType?.startsWith("image/")
@@ -79,10 +91,18 @@ async function resolveOriginalBlob(license: HostelLicenseRecord): Promise<{
  * Never fakes, blanks, or converts formats; shows a clear error when unavailable.
  */
 export async function downloadLicenseArtifact(license: HostelLicenseRecord) {
-  const resolved = await resolveOriginalBlob(license);
+  let resolved: Awaited<ReturnType<typeof resolveOriginalBlob>>;
+  try {
+    resolved = await resolveOriginalBlob(license);
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : "Could not download the license document."
+    );
+    return;
+  }
   if (!resolved) {
     toast.error(
-      `Original file data for "${license.fileName ?? license.label}" is unavailable. Upload the actual PDF/JPG/PNG document to enable original-format download.`
+      `The original file for "${license.fileName ?? license.label}" is unavailable. Ask the member to upload it again.`
     );
     return;
   }
@@ -102,10 +122,18 @@ export async function downloadLicenseArtifact(license: HostelLicenseRecord) {
  * Opens the actual uploaded document (PDF or Image) in a new browser tab.
  */
 export async function openLicenseInNewTab(license: HostelLicenseRecord) {
-  const resolved = await resolveOriginalBlob(license);
+  let resolved: Awaited<ReturnType<typeof resolveOriginalBlob>>;
+  try {
+    resolved = await resolveOriginalBlob(license);
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : "Could not open the license document."
+    );
+    return;
+  }
   if (!resolved) {
     toast.error(
-      `Original file data for "${license.fileName ?? license.label}" is unavailable to open in a new tab.`
+      `The original file for "${license.fileName ?? license.label}" is unavailable. Ask the member to upload it again.`
     );
     return;
   }
@@ -137,6 +165,7 @@ export function LicensePreviewModal({
   const [resolvedMime, setResolvedMime] = useState<string>("");
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [previewError, setPreviewError] = useState("");
 
   useEffect(() => {
     if (!open || !license) return;
@@ -149,20 +178,32 @@ export function LicensePreviewModal({
       setLoadingPreview(true);
       setUnavailable(false);
       setResolvedUrl(null);
+      setPreviewError("");
 
-      const resolved = await resolveOriginalBlob(license);
-      if (!active) return;
+      try {
+        const resolved = await resolveOriginalBlob(license);
+        if (!active) return;
 
-      setLoadingPreview(false);
-      if (!resolved) {
+        setLoadingPreview(false);
+        if (!resolved) {
+          setUnavailable(true);
+          return;
+        }
+
+        const url = URL.createObjectURL(resolved.blob);
+        objectUrlToRevoke = url;
+        setResolvedUrl(url);
+        setResolvedMime(resolved.mimeType);
+      } catch (error) {
+        if (!active) return;
+        setLoadingPreview(false);
         setUnavailable(true);
-        return;
+        setPreviewError(
+          error instanceof Error
+            ? error.message
+            : "Could not load the license document."
+        );
       }
-
-      const url = URL.createObjectURL(resolved.blob);
-      objectUrlToRevoke = url;
-      setResolvedUrl(url);
-      setResolvedMime(resolved.mimeType);
     });
 
     return () => {
@@ -292,9 +333,8 @@ export function LicensePreviewModal({
                   {license.fileName || "Document Data Unavailable"}
                 </p>
                 <p className="mt-1 max-w-md">
-                  Original file binary is not stored for this older or seeded
-                  demo record. Re-upload or upload a new PDF, JPG, or PNG
-                  document to view and download the exact original file.
+                  {previewError ||
+                    "The original document is unavailable. Ask the member to upload it again."}
                 </p>
               </div>
             )}

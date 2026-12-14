@@ -1,0 +1,130 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const swaggerUi = require("swagger-ui-express");
+const YAML = require("yaml");
+const mongoose = require("mongoose");
+const { config } = require("./config");
+const { HttpError } = require("./http");
+const authRoutes = require("./routes/auth");
+const applicationRoutes = require("./routes/applications");
+const { router: paymentRoutes, handleWebhook } = require("./routes/payments");
+const hostelRoutes = require("./routes/hostels");
+const meetingRoutes = require("./routes/meetings");
+const portalRoutes = require("./routes/portal");
+const publicRoutes = require("./routes/public");
+
+const app = express();
+const api = express.Router();
+const openapiPath = path.resolve(__dirname, "..", "openapi.yaml");
+const openapiDocument = YAML.parse(fs.readFileSync(openapiPath, "utf8"));
+const allowedOrigins = [
+  ...config.frontendOrigin.split(",").map((item) => item.trim()),
+  "http://localhost:4000",
+];
+
+if (config.nodeEnv === "production") app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use("/api-docs", helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openapiDocument, {
+  explorer: true,
+  customSiteTitle: "TNHOA API — Swagger",
+}));
+app.use(helmet());
+app.use(
+  cors({
+    origin: function (origin, callback) {
+      // Allow requests without an Origin header
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(
+        new Error("Request origin is not allowed.")
+      );
+    },
+    credentials: true,
+  })
+);
+app.use((req, res, next) => {
+  const origin = req.get("origin");
+  const safeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+  if (!safeMethod && origin && !allowedOrigins.includes(origin)) {
+    return next(new HttpError(403, "Request origin is not allowed."));
+  }
+  next();
+});
+app.use(cookieParser());
+app.use("/api/v1/payments/razorpay/webhook", express.raw({ type: "application/json", limit: "1mb" }), handleWebhook);
+app.use(express.json({ limit: "1mb" }));
+
+app.get("/health", (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({
+    status: connected ? "ok" : "degraded",
+    database: connected ? "connected" : "disconnected",
+    timestamp: new Date().toISOString(),
+  });
+});
+app.get("/api-docs.json", (req, res) => res.json(openapiDocument));
+
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+});
+const createAuthLimiter = (limit) => rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+});
+const registrationLimiter = createAuthLimiter(10);
+const otpVerificationLimiter = createAuthLimiter(30);
+const otpResendLimiter = createAuthLimiter(10);
+const loginLimiter = createAuthLimiter(10);
+app.use("/api/v1", generalLimiter);
+api.use("/auth/register", registrationLimiter);
+api.use("/auth/verify-otp", otpVerificationLimiter);
+api.use("/auth/resend-otp", otpResendLimiter);
+api.use("/auth/login", loginLimiter);
+api.use("/auth", authRoutes);
+api.use("/applications", applicationRoutes);
+api.use("/payments", paymentRoutes);
+api.use("/hostels", hostelRoutes);
+api.use("/meetings", meetingRoutes);
+api.use("/public", publicRoutes);
+api.use("/", portalRoutes);
+app.use("/api/v1", api);
+
+app.use((req, res, next) => next(new HttpError(404, "Route not found.")));
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.name === "ZodError") {
+    return res.status(400).json({ error: "Validation failed.", details: error.flatten() });
+  }
+  if (error.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ error: "Uploaded file exceeds the configured size limit." });
+  }
+  if (error.name === "ValidationError") {
+    return res.status(400).json({ error: "Validation failed.", details: error.message });
+  }
+  if (error.name === "CastError") return res.status(400).json({ error: "Invalid resource identifier." });
+  if (error.code === 11000) return res.status(409).json({ error: "A record with this value already exists." });
+  const status = Number.isInteger(error.status) ? error.status : 500;
+  if (status >= 500) console.error(error);
+  res.status(status).json({
+    error: status >= 500 ? "Internal server error." : error.message,
+    ...(error.details ? { details: error.details } : {}),
+  });
+});
+
+module.exports = app;

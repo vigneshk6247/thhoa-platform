@@ -132,8 +132,8 @@ export default function AdminAttendancePage() {
                 {activeMeeting?.title ?? "Attendance Roster"}
               </h2>
               <p className="text-xs text-[#687586]">
-                Click a status pill to mark Present, Absent, or Expected in demo
-                mode.
+                Click a status pill to save Present, Absent, or Expected for
+                this meeting.
               </p>
             </div>
           </div>
@@ -186,16 +186,22 @@ export default function AdminAttendancePage() {
                         key={opt.value}
                         type="button"
                         disabled={isReadOnlyAdmin}
-                        onClick={() => {
+                        onClick={async () => {
                           if (isReadOnlyAdmin || !activeMeeting) return;
-                          updateAttendanceStatus(
-                            activeMeeting.id,
-                            row.memberId,
-                            opt.value
-                          );
-                          toast.success(
-                            `${row.memberName} marked as ${opt.label}`
-                          );
+                          try {
+                            await updateAttendanceStatus(
+                              activeMeeting.id,
+                              row.memberId,
+                              opt.value
+                            );
+                            toast.success(
+                              `${row.memberName} marked as ${opt.label}`
+                            );
+                          } catch (error) {
+                            toast.error(
+                              error instanceof Error ? error.message : "Could not update attendance."
+                            );
+                          }
                         }}
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors",

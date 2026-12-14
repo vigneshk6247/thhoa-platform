@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -14,53 +14,163 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import {
-  ANNUAL_DEMO_MEMBERSHIP_FEE,
-  ELITE_DEMO_MEMBERSHIP_FEE,
-} from "@/data/portalMockData";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { paymentService } from "@/services/payment.service";
+
+interface RazorpayResult {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  prefill?: { name: string; email: string; contact: string };
+  handler: (result: RazorpayResult) => void | Promise<void>;
+  modal: { ondismiss: () => void };
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => { open: () => void };
+  }
+}
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener(
+        "error",
+        () => reject(new Error("Could not load Razorpay Checkout.")),
+        { once: true }
+      );
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load Razorpay Checkout."));
+    document.body.appendChild(script);
+  });
+}
 
 export function DemoPaymentPanel() {
   const router = useRouter();
-  const { activeApplication, processDemoPayment } = usePortal();
+  const {
+    activeApplication,
+    processDemoPayment,
+    refreshCurrentSession,
+  } = usePortal();
   const [processing, setProcessing] = useState<string | null>(null);
   const isElite = activeApplication?.subscriptionTier === "ELITE_LIFETIME";
-  const payableAmount = isElite
-    ? ELITE_DEMO_MEMBERSHIP_FEE
-    : ANNUAL_DEMO_MEMBERSHIP_FEE;
+  const [payableAmount, setPayableAmount] = useState<number | null>(null);
+  const [paymentProvider, setPaymentProvider] = useState<
+    "DUMMY" | "RAZORPAY" | null
+  >(null);
+  const [configuredPaymentMode, setConfiguredPaymentMode] = useState<
+    "dummy" | "razorpay" | null
+  >(null);
 
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void paymentService.getMembershipPlanPricing().then((pricing) => {
+      if (active) {
+        setPayableAmount(isElite ? pricing.eliteLifetimeFee : pricing.ordinaryAnnualFee);
+        setConfiguredPaymentMode(pricing.paymentMode);
+      }
+    }).catch((error) => {
+      setPaymentMessage(error instanceof Error ? error.message : "Could not load membership pricing.");
+    });
+    return () => {
+      active = false;
+    };
+  }, [isElite]);
   const handleAction = async (outcome: "SUCCESS" | "FAILED" | "CANCELLED") => {
     setPaymentMessage(null);
     setProcessing(outcome);
-    const result = await processDemoPayment(outcome);
-    setProcessing(null);
-
-    if (!result) {
-      toast.error("No active application found. Please start registration.");
-      return;
-    }
-
-    if (outcome === "SUCCESS") {
-      toast.success(`Demo payment successful! Ref: ${result.paymentRef}`);
-      router.push("/membership/payment-success");
-      return;
-    }
-
-    if (outcome === "FAILED") {
-      setPaymentMessage(
-        "Simulated Payment Failed: No amount was charged. You may retry simulating a successful payment."
+    try {
+      if (!activeApplication?.backendApplicationId) {
+        throw new Error("No backend application was found. Please submit your registration again.");
+      }
+      const order = await paymentService.createApplicationOrder(
+        activeApplication.backendApplicationId
       );
-      toast.error("Simulated payment failed.");
-      return;
-    }
+      setPaymentProvider(order.provider);
+      setPayableAmount(order.amountPaise / 100);
 
-    setPaymentMessage(
-      "Simulated Payment Cancelled: Your application remains unpaid in demo mode."
-    );
-    toast.info("Simulated payment cancelled.");
+      if (order.provider === "DUMMY") {
+        const result = await processDemoPayment(outcome, order.paymentId);
+        if (!result) throw new Error("No active application found. Please start registration.");
+        if (outcome === "SUCCESS") {
+          toast.success(`Demo payment successful! Ref: ${result.paymentRef}`);
+          router.push("/membership/payment-success");
+        } else if (outcome === "FAILED") {
+          setPaymentMessage("Demo payment failed. No amount was charged; you may retry.");
+          toast.error("Demo payment failed.");
+        } else {
+          setPaymentMessage("Demo payment cancelled. Your application remains unpaid.");
+          toast.info("Demo payment cancelled.");
+        }
+        return;
+      }
+
+      if (outcome !== "SUCCESS") {
+        setPaymentMessage("Use the secure Razorpay checkout to pay. You can dismiss checkout to cancel.");
+        return;
+      }
+      await loadRazorpayCheckout();
+      if (!window.Razorpay || !order.keyId || !order.orderId) {
+        throw new Error("Razorpay Checkout could not be initialized.");
+      }
+      new window.Razorpay({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amountPaise,
+        currency: order.currency,
+        name: order.name ?? "TNHOA",
+        description: order.description ?? "Membership payment",
+        prefill: order.prefill,
+        handler: async (result) => {
+          try {
+            await paymentService.verifyRazorpayPayment(result);
+            await refreshCurrentSession();
+            toast.success("Payment verified. Your application is awaiting approval.");
+            router.push("/membership/payment-success");
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : "Payment verification failed.";
+            setPaymentMessage(message);
+            toast.error(message);
+          } finally {
+            setProcessing(null);
+          }
+        },
+        modal: {
+          ondismiss: () => setProcessing(null),
+        },
+      }).open();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Payment could not be started.";
+      setPaymentMessage(message);
+      toast.error(message);
+      setProcessing(null);
+    }
   };
 
   if (!activeApplication) {
@@ -72,7 +182,7 @@ export function DemoPaymentPanel() {
         </h2>
         <p className="mt-2 text-sm text-[#687586]">
           Please complete the 4-step hostel owner registration before visiting
-          the demo payment page.
+          the membership payment page.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button asChild variant="gold" size="lg">
@@ -136,7 +246,7 @@ export function DemoPaymentPanel() {
         </div>
       </div>
 
-      {/* Right Demo Payment Simulation */}
+      {/* Right Payment Checkout */}
       <div className="lg:col-span-7">
         <div className="rounded-3xl border border-[#D6A94F]/60 bg-[#101E32] p-7 text-white shadow-xl sm:p-10">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
@@ -146,25 +256,29 @@ export function DemoPaymentPanel() {
               </span>
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
-                  Demo Payment Simulation
+                  {paymentProvider === "RAZORPAY" ? "Secure Payment" : "Membership Payment"}
                 </p>
                 <h2 className="font-heading text-2xl font-extrabold">
                   {isElite
                     ? "Elite Lifetime Membership Fee"
                     : "Annual Membership Fee (Year Plan)"}
-                  : ₹{payableAmount.toLocaleString("en-IN")}
+                    {payableAmount === null
+                      ? ""
+                      : `: ₹${payableAmount.toLocaleString("en-IN")}`}
                 </h2>
               </div>
             </div>
-            <Badge variant="lightOutline">Demo Mode Only</Badge>
+            <Badge variant="lightOutline">
+              {paymentProvider === "RAZORPAY" ? "Razorpay Checkout" : "Server Payment"}
+            </Badge>
           </div>
 
           <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/5 p-4 text-xs text-slate-200">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D6A94F]" />
             <p className="leading-relaxed">
-              This is a frontend payment simulation with no real payment gateway
-              (no Razorpay, UPI, or card processing). Choose one of the demo
-              outcomes below to test the application lifecycle.
+              {paymentProvider === "RAZORPAY"
+                ? "You will be redirected to Razorpay's secure checkout. Payment is confirmed by the backend, not by the browser redirect."
+                : "The backend controls the amount and records simulated outcomes only. No money is charged in demo mode."}
             </p>
           </div>
 
@@ -184,20 +298,21 @@ export function DemoPaymentPanel() {
               variant="gold"
               size="lg"
               className="w-full"
-              disabled={processing !== null}
+              disabled={processing !== null || payableAmount === null}
               onClick={() => handleAction("SUCCESS")}
             >
               {processing === "SUCCESS" ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Simulating Payment...</span>
+                  <span>Processing Payment...</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="h-4 w-4" />
                   <span>
-                    Simulate Successful Payment (₹
-                    {payableAmount.toLocaleString("en-IN")})
+                    {paymentProvider === "RAZORPAY" || configuredPaymentMode === "razorpay"
+                      ? "Continue to Secure Payment"
+                      : `Simulate Successful Payment${payableAmount === null ? "" : ` (₹${payableAmount.toLocaleString("en-IN")})`}`}
                   </span>
                 </>
               )}
@@ -208,7 +323,7 @@ export function DemoPaymentPanel() {
                 type="button"
                 variant="outlineLight"
                 size="default"
-                disabled={processing !== null}
+                disabled={processing !== null || payableAmount === null || paymentProvider === "RAZORPAY" || configuredPaymentMode === "razorpay"}
                 onClick={() => handleAction("FAILED")}
               >
                 {processing === "FAILED" ? (
@@ -223,7 +338,7 @@ export function DemoPaymentPanel() {
                 type="button"
                 variant="outlineLight"
                 size="default"
-                disabled={processing !== null}
+                disabled={processing !== null || payableAmount === null || paymentProvider === "RAZORPAY"}
                 onClick={() => handleAction("CANCELLED")}
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -235,7 +350,7 @@ export function DemoPaymentPanel() {
           <div className="mt-6 flex items-center gap-2 border-t border-white/10 pt-5 text-xs text-slate-300">
             <ShieldCheck className="h-4 w-4 text-[#147D78]" />
             <span>
-              Successful demo payment sets status to{" "}
+              Successful payment sets status to{" "}
               <strong className="text-white">PENDING_APPROVAL</strong> (not
               auto-approved).
             </span>

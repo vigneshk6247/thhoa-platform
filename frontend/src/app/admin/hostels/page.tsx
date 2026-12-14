@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   Award,
   Building2,
+  CheckCircle2,
   Eye,
   Lock,
   MapPin,
@@ -13,6 +14,7 @@ import {
   Search,
   User,
   Users,
+  XCircle,
   X,
 } from "lucide-react";
 import {
@@ -23,6 +25,7 @@ import {
 import {
   MAX_HOSTEL_PHOTOS,
   normalizeHostelPhotos,
+  hostelService,
 } from "@/services/hostel.service";
 import type { HostelFormInput } from "@/schemas/membership";
 import type { HostelPhotoItem, HostelRecord, MemberAccount } from "@/types/portal";
@@ -30,6 +33,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { HostelMediaGallery } from "@/components/portal/HostelMediaGallery";
 import { buildHostelPhotoItem } from "@/components/portal/HostelPhotosUploader";
+import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,8 +46,15 @@ interface HostelDirectoryItem {
 }
 
 export default function AdminHostelsDirectoryPage() {
-  const { activeAdmin, members, hostels, districts, areas, updateHostel } =
-    usePortal();
+  const {
+    activeAdmin,
+    members,
+    hostels,
+    districts,
+    areas,
+    updateHostel,
+    refreshCurrentSession,
+  } = usePortal();
 
   const isSuperAdmin = activeAdmin?.role === "SUPER_ADMIN";
 
@@ -54,6 +65,23 @@ export default function AdminHostelsDirectoryPage() {
     "ALL" | "PRIMARY" | "ADDITIONAL"
   >("ALL");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [reviewingHostelId, setReviewingHostelId] = useState<string | null>(null);
+  const [rejectingHostel, setRejectingHostel] = useState<HostelRecord | null>(null);
+
+  const approveHostelBranch = async (hostel: HostelRecord) => {
+    setReviewingHostelId(hostel.id);
+    try {
+      await hostelService.reviewHostel(hostel.id, "APPROVED");
+      await refreshCurrentSession();
+      toast.success(`${hostel.name} is approved and active.`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not approve this hostel branch."
+      );
+    } finally {
+      setReviewingHostelId(null);
+    }
+  };
 
   const allHostelEntries = useMemo<HostelDirectoryItem[]>(() => {
     const list: HostelDirectoryItem[] = [];
@@ -320,20 +348,64 @@ export default function AdminHostelsDirectoryPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                  <span className="text-[11px] font-semibold text-[#687586]">
-                    Reg: {hostel.registeredDate ?? hostel.createdAt.slice(0, 10)}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelectedEntryId(hostel.id)}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>
-                      {isSuperAdmin ? "Inspect & Manage Gallery" : "View Full Gallery"}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] font-semibold text-[#687586]">
+                      Reg: {hostel.registeredDate ?? hostel.createdAt.slice(0, 10)}
                     </span>
-                  </Button>
+                    <Badge
+                      variant={
+                        hostel.registrationStatus === "PENDING_VERIFICATION"
+                          ? "goldSolid"
+                          : hostel.registrationStatus === "REJECTED"
+                            ? "muted"
+                            : "teal"
+                      }
+                    >
+                      {hostel.registrationStatus ?? "ACTIVE"}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {isSuperAdmin &&
+                      hostel.registrationStatus === "PENDING_VERIFICATION" && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="teal"
+                            size="sm"
+                            disabled={reviewingHostelId === hostel.id}
+                            onClick={() => void approveHostelBranch(hostel)}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              {reviewingHostelId === hostel.id
+                                ? "Approving..."
+                                : "Approve Branch"}
+                            </span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={reviewingHostelId === hostel.id}
+                            onClick={() => setRejectingHostel(hostel)}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Reject</span>
+                          </Button>
+                        </>
+                      )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedEntryId(hostel.id)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>
+                        {isSuperAdmin ? "Inspect & Manage Gallery" : "View Full Gallery"}
+                      </span>
+                    </Button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -422,20 +494,28 @@ export default function AdminHostelsDirectoryPage() {
                           "Hostel Logo"
                         );
                         if (!item) return;
-                        updateHostel(hostel.id, toHostelInput(hostel), {
-                          logoPreviewUrl: item.previewUrl,
-                          logoFileName: item.fileName,
-                          logoFileKey: item.fileKey,
-                        });
-                        toast.success("Hostel logo updated.");
+                        try {
+                          await updateHostel(hostel.id, toHostelInput(hostel), {
+                            logoPreviewUrl: item.previewUrl,
+                            logoFileName: item.fileName,
+                            logoFileKey: item.fileKey,
+                          });
+                          toast.success("Hostel logo updated.");
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not update hostel logo.");
+                        }
                       }}
-                      onDeleteLogo={() => {
-                        updateHostel(hostel.id, toHostelInput(hostel), {
-                          logoPreviewUrl: null,
-                          logoFileName: null,
-                          logoFileKey: null,
-                        });
-                        toast.info("Hostel logo removed.");
+                      onDeleteLogo={async () => {
+                        try {
+                          await updateHostel(hostel.id, toHostelInput(hostel), {
+                            logoPreviewUrl: null,
+                            logoFileName: null,
+                            logoFileKey: null,
+                          });
+                          toast.info("Hostel logo removed.");
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not remove hostel logo.");
+                        }
                       }}
                       onAddPhotos={async (files) => {
                         const current = normalizeHostelPhotos(hostel);
@@ -456,13 +536,17 @@ export default function AdminHostelsDirectoryPage() {
                           if (item) created.push(item);
                         }
                         if (created.length > 0) {
-                          updateHostel(hostel.id, toHostelInput(hostel), {
-                            photos: [...current, ...created].slice(
-                              0,
-                              MAX_HOSTEL_PHOTOS
-                            ),
-                          });
-                          toast.success(`Added ${created.length} photo(s).`);
+                          try {
+                            await updateHostel(hostel.id, toHostelInput(hostel), {
+                              photos: [...current, ...created].slice(
+                                0,
+                                MAX_HOSTEL_PHOTOS
+                              ),
+                            });
+                            toast.success(`Added ${created.length} photo(s).`);
+                          } catch (error) {
+                            toast.error(error instanceof Error ? error.message : "Could not save hostel photos.");
+                          }
                         }
                       }}
                       onReplacePhoto={async (photoId, file) => {
@@ -473,19 +557,27 @@ export default function AdminHostelsDirectoryPage() {
                           existing?.label ?? "Hostel Photo"
                         );
                         if (!item) return;
-                        updateHostel(hostel.id, toHostelInput(hostel), {
-                          photos: current.map((p) =>
-                            p.id === photoId ? { ...item, id: photoId } : p
-                          ),
-                        });
-                        toast.success("Hostel photograph replaced.");
+                        try {
+                          await updateHostel(hostel.id, toHostelInput(hostel), {
+                            photos: current.map((p) =>
+                              p.id === photoId ? { ...item, id: photoId } : p
+                            ),
+                          });
+                          toast.success("Hostel photograph replaced.");
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not replace hostel photo.");
+                        }
                       }}
-                      onDeletePhoto={(photoId) => {
+                      onDeletePhoto={async (photoId) => {
                         const current = normalizeHostelPhotos(hostel);
-                        updateHostel(hostel.id, toHostelInput(hostel), {
-                          photos: current.filter((p) => p.id !== photoId),
-                        });
-                        toast.info("Hostel photograph deleted.");
+                        try {
+                          await updateHostel(hostel.id, toHostelInput(hostel), {
+                            photos: current.filter((p) => p.id !== photoId),
+                          });
+                          toast.info("Hostel photograph deleted.");
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not delete hostel photo.");
+                        }
                       }}
                     />
                   </div>
@@ -494,6 +586,43 @@ export default function AdminHostelsDirectoryPage() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      <ConfirmActionDialog
+        open={Boolean(rejectingHostel)}
+        onOpenChange={(open) => !open && setRejectingHostel(null)}
+        title="Reject New-Area Hostel Branch"
+        description={
+          rejectingHostel
+            ? `Provide a reason for rejecting ${rejectingHostel.name} in ${rejectingHostel.area}.`
+            : ""
+        }
+        confirmLabel="Reject Branch"
+        confirmVariant="default"
+        requireReason
+        reasonLabel="Rejection Reason"
+        reasonPlaceholder="Explain what needs to be corrected."
+        onConfirm={async (reason) => {
+          if (!rejectingHostel || !reason?.trim()) return;
+          setReviewingHostelId(rejectingHostel.id);
+          try {
+            await hostelService.reviewHostel(
+              rejectingHostel.id,
+              "REJECTED",
+              reason.trim()
+            );
+            await refreshCurrentSession();
+            toast.info(`${rejectingHostel.name} was rejected.`);
+            setRejectingHostel(null);
+          } catch (error) {
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : "Could not reject this hostel branch."
+            );
+          } finally {
+            setReviewingHostelId(null);
+          }
+        }}
+      />
     </AdminShell>
   );
 }

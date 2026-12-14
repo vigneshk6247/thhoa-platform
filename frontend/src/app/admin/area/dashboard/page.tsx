@@ -34,7 +34,7 @@ import {
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -385,8 +385,8 @@ export default function AreaAdminDashboardPage() {
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB]">
-                    <SafeImage
-                      src={m.ownerPhoto || "/images/user-icon.webp"}
+                    <MemberProfilePhoto
+                      member={m}
                       alt={m.ownerName}
                       fill
                       sizes="44px"

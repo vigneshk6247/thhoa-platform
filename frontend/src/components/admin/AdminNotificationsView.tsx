@@ -24,6 +24,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AreaDocStatusBadge } from "@/components/licenses/AreaDocStatusBadge";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -313,13 +314,23 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                   <div className="mt-4 flex flex-col justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-3.5">
                       <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
-                        <SafeImage
-                          src={livePhoto || "/images/user-icon.webp"}
-                          alt={n.memberName ?? "Registered Member"}
-                          fill
-                          sizes="56px"
-                          className="object-cover object-top"
-                        />
+                        {matchedMember ? (
+                          <MemberProfilePhoto
+                            member={matchedMember}
+                            alt={n.memberName ?? "Registered Member"}
+                            fill
+                            sizes="56px"
+                            className="object-cover object-top"
+                          />
+                        ) : (
+                          <SafeImage
+                            src={livePhoto || "/images/user-icon.webp"}
+                            alt={n.memberName ?? "Registered Member"}
+                            fill
+                            sizes="56px"
+                            className="object-cover object-top"
+                          />
+                        )}
                       </div>
                       <div className="space-y-1 text-xs">
                         <div className="flex flex-wrap items-center gap-2">

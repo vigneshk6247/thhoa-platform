@@ -1,0 +1,261 @@
+const mongoose = require("mongoose");
+
+const { Schema, model } = mongoose;
+const opts = { timestamps: true, versionKey: false };
+
+const userSchema = new Schema({
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  passwordHash: { type: String, required: true, select: false },
+  role: { type: String, enum: ["MEMBER", "AREA_ADMIN", "ADMIN", "SUPER_ADMIN"], default: "MEMBER" },
+  status: { type: String, enum: ["ACTIVE", "SUSPENDED"], default: "ACTIVE" },
+  emailVerifiedAt: { type: Date, required: true },
+  ownerName: { type: String, required: true, trim: true },
+  phone: { type: String, required: true, trim: true },
+  assignedAreas: [{ type: String }],
+  tokenVersion: { type: Number, default: 0 },
+}, opts);
+
+const otpRegistrationSchema = new Schema({
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  passwordHash: { type: String, required: true, select: false },
+  ownerName: { type: String, required: true },
+  phone: { type: String, required: true },
+  otpHash: { type: String, required: true, select: false },
+  expiresAt: { type: Date, required: true, expires: 0 },
+  lastSentAt: { type: Date, required: true },
+  attempts: { type: Number, default: 0 },
+}, opts);
+
+const applicationSchema = new Schema({
+  applicationRef: { type: String, required: true, unique: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  ownerName: { type: String, required: true },
+  phone: { type: String, required: true },
+  email: { type: String, required: true, lowercase: true },
+  hostelName: { type: String, required: true },
+  hostelCategory: { type: String, enum: ["MENS", "WOMENS"] },
+  bedCapacity: { type: Number, required: true, min: 5, max: 5000 },
+  subscriptionTier: { type: String, enum: ["ORDINARY_ANNUAL", "ELITE_LIFETIME"], required: true },
+  district: { type: String, required: true },
+  area: { type: String, required: true },
+  address: { type: String, required: true },
+  pinCode: { type: String, required: true },
+  applicationStatus: { type: String, enum: ["DRAFT", "PAYMENT_PENDING", "PENDING_APPROVAL", "APPROVED", "REJECTED"], default: "PAYMENT_PENDING" },
+  paymentStatus: { type: String, enum: ["UNPAID", "SUCCESS", "FAILED", "CANCELLED"], default: "UNPAID" },
+  membershipStatus: { type: String, enum: ["INACTIVE", "PENDING", "ACTIVE", "REJECTED", "SUSPENDED"], default: "INACTIVE" },
+  submittedAt: Date,
+  paidAt: Date,
+  reviewedAt: Date,
+  reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  rejectionReason: String,
+  membershipNumber: String,
+  validityDate: Date,
+  amountPaidPaise: Number,
+}, opts);
+
+const hostelSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  name: { type: String, required: true },
+  category: { type: String, enum: ["MENS", "WOMENS"] },
+  bedCapacity: { type: Number, required: true, min: 5, max: 5000 },
+  district: { type: String, required: true },
+  area: { type: String, required: true },
+  address: { type: String, required: true },
+  pinCode: { type: String, required: true },
+  contactNumber: { type: String, required: true },
+  additionalInfo: { type: String, maxlength: 600 },
+  logoDocument: { type: Schema.Types.ObjectId, ref: "Document" },
+  mediaMigrated: { type: Boolean, default: false },
+  photos: [{
+    _id: false,
+    mediaId: { type: String, required: true },
+    label: { type: String, required: true },
+    document: { type: Schema.Types.ObjectId, ref: "Document", required: true },
+    uploadedAt: { type: Date, default: Date.now },
+  }],
+  status: { type: String, enum: ["PENDING_VERIFICATION", "ACTIVE", "REJECTED", "SUSPENDED"], default: "PENDING_VERIFICATION" },
+  rejectionReason: String,
+  reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+  isPrimaryBranch: { type: Boolean, default: false },
+  paymentRef: String,
+  feePaid: Number,
+}, opts);
+
+const membershipSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  application: { type: Schema.Types.ObjectId, ref: "MembershipApplication", required: true, unique: true },
+  membershipNumber: { type: String, required: true, unique: true },
+  tier: { type: String, enum: ["ORDINARY_ANNUAL", "ELITE_LIFETIME"], required: true },
+  status: { type: String, enum: ["ACTIVE", "SUSPENDED", "EXPIRED"], default: "ACTIVE", index: true },
+  activatedAt: { type: Date, required: true },
+  validityDate: Date,
+  branchIds: [{ type: Schema.Types.ObjectId, ref: "Hostel" }],
+}, opts);
+
+const documentSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  application: { type: Schema.Types.ObjectId, ref: "MembershipApplication", index: true },
+  hostel: { type: Schema.Types.ObjectId, ref: "Hostel", index: true },
+  kind: { type: String, required: true, enum: ["passportPhoto", "nameBoardPhoto", "aadhaarCard", "hostelLicence", "OTHER"] },
+  originalName: { type: String, required: true },
+  storedName: { type: String, required: true, select: false },
+  mimeType: { type: String, required: true },
+  size: { type: Number, required: true },
+  sha256: { type: String, required: true },
+  reviewStatus: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "PENDING" },
+  expiryDate: Date,
+  reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+  rejectionReason: String,
+}, opts);
+
+const paymentSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  application: { type: Schema.Types.ObjectId, ref: "MembershipApplication", required: true, index: true },
+  membership: { type: Schema.Types.ObjectId, ref: "Membership" },
+  purpose: { type: String, enum: ["APPLICATION", "RENEWAL", "BRANCH", "SUBSCRIPTION"], default: "APPLICATION" },
+  provider: { type: String, enum: ["DUMMY", "RAZORPAY"], required: true },
+  status: { type: String, enum: ["CREATED", "SUCCESS", "FAILED", "CANCELLED"], default: "CREATED" },
+  amountPaise: { type: Number, required: true, min: 1 },
+  currency: { type: String, default: "INR" },
+  receipt: { type: String, required: true, unique: true },
+  providerOrderId: { type: String, sparse: true, unique: true },
+  providerPaymentId: { type: String, sparse: true, unique: true },
+  processedAt: Date,
+  metadata: Schema.Types.Mixed,
+}, opts);
+
+const licenseSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  hostel: { type: Schema.Types.ObjectId, ref: "Hostel", required: true, index: true },
+  type: { type: String, required: true, enum: ["FSSAI", "BUILDING_STABILITY", "FIRE_SAFETY", "SANITARY", "SINGLE_WINDOW"] },
+  licenseNumber: { type: String, required: true },
+  issueDate: { type: Date, required: true },
+  expiryDate: { type: Date, required: true, index: true },
+  document: { type: Schema.Types.ObjectId, ref: "Document", required: true },
+  status: { type: String, enum: ["PENDING_APPROVAL", "PENDING_RENEWAL_APPROVAL", "APPROVED", "REJECTED"], default: "PENDING_APPROVAL" },
+  rejectionReason: String,
+  history: [{ action: String, licenseNumber: String, issueDate: Date, expiryDate: Date, document: { type: Schema.Types.ObjectId, ref: "Document" }, actor: { type: Schema.Types.ObjectId, ref: "User" }, at: { type: Date, default: Date.now }, reason: String }],
+  reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+}, opts);
+
+const areaSchema = new Schema({
+  district: { type: String, required: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  code: { type: String, required: true, uppercase: true, trim: true },
+  description: String,
+  active: { type: Boolean, default: true },
+}, opts);
+areaSchema.index({ district: 1, code: 1 }, { unique: true });
+
+const districtSchema = new Schema({
+  name: { type: String, required: true, unique: true, trim: true },
+  state: { type: String, required: true, default: "Tamil Nadu", trim: true },
+  active: { type: Boolean, default: true },
+}, opts);
+
+const meetingSchema = new Schema({
+  title: { type: String, required: true },
+  date: { type: Date, required: true, index: true },
+  startTime: { type: String, required: true },
+  endTime: { type: String, required: true },
+  venue: { type: String, required: true },
+  address: { type: String, required: true },
+  district: { type: String, required: true },
+  area: { type: String, required: true, index: true },
+  description: { type: String, required: true },
+  agenda: [String],
+  additionalDetails: String,
+  posterTemplate: { type: String, enum: ["navy-gold", "teal-community", "white-institutional"], default: "navy-gold" },
+  customLogoUrl: String,
+  imageUrl: String,
+  targetAudience: { type: String, enum: ["ALL_MEMBERS_AND_EXECUTIVES", "ONLY_AREA_EXECUTIVES"], default: "ALL_MEMBERS_AND_EXECUTIVES" },
+  status: { type: String, enum: ["UPCOMING", "COMPLETED", "CANCELLED"], default: "UPCOMING" },
+  createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+}, opts);
+
+const attendanceSchema = new Schema({
+  meeting: { type: Schema.Types.ObjectId, ref: "Meeting", required: true },
+  member: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  status: { type: String, enum: ["PRESENT", "ABSENT", "EXPECTED"], default: "EXPECTED" },
+  updatedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+}, opts);
+attendanceSchema.index({ meeting: 1, member: 1 }, { unique: true });
+
+const notificationSchema = new Schema({
+  recipient: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  title: { type: String, required: true },
+  message: { type: String, required: true },
+  category: { type: String, required: true },
+  data: Schema.Types.Mixed,
+  readAt: Date,
+  dedupeKey: { type: String, unique: true, sparse: true },
+}, opts);
+
+const enquirySchema = new Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true, lowercase: true },
+  phone: { type: String, required: true },
+  subject: { type: String, required: true },
+  message: { type: String, required: true },
+  status: { type: String, enum: ["NEW", "IN_PROGRESS", "CLOSED"], default: "NEW" },
+}, opts);
+
+const areaDocumentSchema = new Schema({
+  areaAdmin: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  area: { type: String, required: true, index: true },
+  documentName: { type: String, required: true },
+  licenseType: { type: String, enum: ["FSSAI", "BUILDING_STABILITY", "FIRE_SAFETY", "SANITARY", "SINGLE_WINDOW", "OTHER"], default: "OTHER" },
+  licenseNumber: String,
+  issueDate: Date,
+  expiryDate: Date,
+  document: { type: Schema.Types.ObjectId, ref: "Document", required: true },
+  status: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "PENDING" },
+  isRenewal: { type: Boolean, default: false },
+  notes: String,
+  rejectionReason: String,
+  reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  reviewedAt: Date,
+  history: [{ action: String, actor: { type: Schema.Types.ObjectId, ref: "User" }, at: { type: Date, default: Date.now }, reason: String }],
+}, opts);
+
+const auditSchema = new Schema({
+  actor: { type: Schema.Types.ObjectId, ref: "User" },
+  action: { type: String, required: true },
+  targetType: { type: String, required: true },
+  targetId: String,
+  details: Schema.Types.Mixed,
+  ip: String,
+}, { ...opts, versionKey: false });
+
+const contentSchema = new Schema({
+  slug: { type: String, unique: true, sparse: true },
+  title: { type: String, required: true },
+  type: { type: String, enum: ["NEWS", "EVENT", "GALLERY", "REGULATION"], required: true, index: true },
+  status: { type: String, enum: ["DRAFT", "PUBLISHED", "ARCHIVED"], default: "DRAFT", index: true },
+  publishAt: Date,
+  data: { type: Schema.Types.Mixed, required: true },
+  author: { type: Schema.Types.ObjectId, ref: "User" },
+}, opts);
+
+module.exports = {
+  User: model("User", userSchema),
+  OtpRegistration: model("OtpRegistration", otpRegistrationSchema),
+  MembershipApplication: model("MembershipApplication", applicationSchema),
+  Membership: model("Membership", membershipSchema),
+  Hostel: model("Hostel", hostelSchema),
+  Document: model("Document", documentSchema),
+  Payment: model("Payment", paymentSchema),
+  License: model("License", licenseSchema),
+  Area: model("Area", areaSchema),
+  District: model("District", districtSchema),
+  Meeting: model("Meeting", meetingSchema),
+  Attendance: model("Attendance", attendanceSchema),
+  Notification: model("Notification", notificationSchema),
+  ContactEnquiry: model("ContactEnquiry", enquirySchema),
+  AreaDocument: model("AreaDocument", areaDocumentSchema),
+  AuditLog: model("AuditLog", auditSchema),
+  Content: model("Content", contentSchema),
+};

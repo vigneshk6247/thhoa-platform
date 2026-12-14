@@ -31,6 +31,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -131,27 +132,25 @@ export default function AdminExecutivesPage() {
     );
   };
 
-  const handleConfirmAssign = () => {
+  const handleConfirmAssign = async () => {
     if (!assignTarget || assignSelectedAreas.length === 0) {
       toast.error("Select at least one area to assign.");
       return;
     }
-    const primaryArea = assignSelectedAreas[0];
-    const matchedArea = areas.find((a) => a.name === primaryArea);
-    addAreaAdmin(
-      assignTarget.ownerName,
-      assignTarget.email,
-      assignSelectedAreas,
-      assignTarget.phone,
-      matchedArea?.districtName ?? assignTarget.district,
-      assignTarget.ownerPhoto || "/images/user-icon.webp",
-      assignTarget.id
-    );
-    toast.success(
-      `Assigned ${assignTarget.ownerName} as Area Executive Admin for ${assignSelectedAreas.join(", ")}.`
-    );
-    setAssignTarget(null);
-    setAssignSelectedAreas([]);
+    try {
+      await addAreaAdmin(
+        assignTarget.email,
+        assignSelectedAreas,
+        assignTarget.id
+      );
+      toast.success(
+        `Assigned ${assignTarget.ownerName} as Area Executive Admin for ${assignSelectedAreas.join(", ")}.`
+      );
+      setAssignTarget(null);
+      setAssignSelectedAreas([]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not assign Area Admin.");
+    }
   };
 
   return (
@@ -171,8 +170,7 @@ export default function AdminExecutivesPage() {
                   Assign Area Executive(s) from Members
                 </h2>
                 <p className="text-xs text-[#687586]">
-                  Multiple Area Admins can serve in the same area, and one Area Admin can manage multiple areas. Demo password:{" "}
-                  <code>AreaAdmin@2026</code>
+                  Assign an existing registered member to one or more areas. Their current account credentials remain unchanged.
                 </p>
               </div>
             </div>
@@ -300,8 +298,8 @@ export default function AdminExecutivesPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F4F2ED]">
-                          <SafeImage
-                            src={member.ownerPhoto || "/images/user-icon.webp"}
+                          <MemberProfilePhoto
+                            member={member}
                             alt={member.ownerName}
                             fill
                             sizes="48px"
@@ -423,19 +421,23 @@ export default function AdminExecutivesPage() {
                 type="button"
                 variant="teal"
                 size="sm"
-                onClick={() => {
+                onClick={async () => {
                   if (managedAreasSelection.length === 0) {
                     toast.error("Select at least one area.");
                     return;
                   }
-                  assignAreasToExecutive(
-                    managingAreasTarget.id,
-                    managedAreasSelection
-                  );
-                  toast.success(
-                    `Updated assigned areas for ${managingAreasTarget.name}: ${managedAreasSelection.join(", ")}.`
-                  );
-                  setManagingAreasTarget(null);
+                  try {
+                    await assignAreasToExecutive(
+                      managingAreasTarget.id,
+                      managedAreasSelection
+                    );
+                    toast.success(
+                      `Updated assigned areas for ${managingAreasTarget.name}: ${managedAreasSelection.join(", ")}.`
+                    );
+                    setManagingAreasTarget(null);
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Could not update areas.");
+                  }
                 }}
               >
                 Save Assigned Areas
@@ -490,7 +492,17 @@ export default function AdminExecutivesPage() {
                     <button
                       type="button"
                       disabled={isReadOnlyAdmin}
-                      onClick={() => !isReadOnlyAdmin && toggleAreaAdmin(exec.id)}
+                      onClick={async () => {
+                        if (isReadOnlyAdmin) return;
+                        try {
+                          await toggleAreaAdmin(exec.id);
+                          toast.success(
+                            `Area Admin ${exec.active ? "suspended" : "reactivated"}.`
+                          );
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not update status.");
+                        }
+                      }}
                       className={isReadOnlyAdmin ? "cursor-default" : "cursor-pointer"}
                     >
                       <Badge variant={exec.active ? "teal" : "muted"}>
@@ -672,11 +684,15 @@ export default function AdminExecutivesPage() {
         }
         confirmLabel="Remove Assignment"
         confirmVariant="default"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!removeTarget) return;
-          removeAreaExecutive(removeTarget.id);
-          toast.info(`Removed ${removeTarget.name}.`);
-          setRemoveTarget(null);
+          try {
+            await removeAreaExecutive(removeTarget.id);
+            toast.info(`Removed ${removeTarget.name}.`);
+            setRemoveTarget(null);
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not remove Area Admin.");
+          }
         }}
       />
     </AdminShell>

@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { CalendarPlus, Palette, Shield, Users } from "lucide-react";
 import { meetingFormSchema, type MeetingFormInput } from "@/schemas/membership";
-import { tnHostelAreas } from "@/data/portalMockData";
 import type {
   MeetingTargetAudience,
   PosterTemplateId,
@@ -29,7 +28,7 @@ const POSTER_TEMPLATES: { id: PosterTemplateId; label: string; swatch: string }[
 
 export default function AdminCreateMeetingPage() {
   const router = useRouter();
-  const { activeAdmin, createMeeting } = usePortal();
+  const { activeAdmin, areas, createMeeting } = usePortal();
 
   const [template, setTemplate] = useState<PosterTemplateId>("navy-gold");
   const [logoDoc, setLogoDoc] = useState<UploadedDocumentMeta | undefined>();
@@ -40,31 +39,35 @@ export default function AdminCreateMeetingPage() {
   const defaultArea =
     activeAdmin && activeAdmin.role === "AREA_ADMIN"
       ? activeAdmin.assignedArea
-      : tnHostelAreas[0];
+      : areas[0]?.name ?? "";
 
   const {
     register,
     handleSubmit,
     control,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<MeetingFormInput>({
     resolver: zodResolver(meetingFormSchema),
     defaultValues: {
-      title: "Zonal Compliance & Hostel Welfare Review",
-      date: "Sample Date — 18 Jan 2027",
-      time: "10:30 AM – 01:00 PM",
-      venue: "TNHOA Zonal Conference Hall",
-      address: "No. 43, Annai Indira Nagar, Thoraipakkam, Chennai – 600097",
+      title: "",
+      date: "",
+      time: "",
+      venue: "",
+      address: "",
       area: defaultArea,
-      description:
-        "Monthly coordination meeting covering hostel license compliance, safety norms, and member welfare.",
-      agendaText:
-        "Single Window license documentation update\nCCTV, biometric & resident register verification\nBranch reporting & uniform rent discussions",
-      additionalDetails:
-        "All area members are requested to attend promptly.",
+      description: "",
+      agendaText: "",
+      additionalDetails: "",
       targetAudience: "ALL_MEMBERS_AND_EXECUTIVES",
     },
   });
+
+  useEffect(() => {
+    if (activeAdmin?.role === "AREA_ADMIN" || areas.length === 0) return;
+    if (!getValues("area")) setValue("area", areas[0].name);
+  }, [activeAdmin?.role, areas, getValues, setValue]);
 
   const watched = useWatch({ control });
 
@@ -76,22 +79,25 @@ export default function AdminCreateMeetingPage() {
   const isStatewide =
     activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN";
 
-  const onSubmit = (values: MeetingFormInput) => {
+  const onSubmit = async (values: MeetingFormInput) => {
     const resolvedAudience: MeetingTargetAudience = isStatewide
       ? targetAudience
       : "ALL_MEMBERS_AND_EXECUTIVES";
-    const created = createMeeting(
-      { ...values, targetAudience: resolvedAudience },
-      template,
-      logoDoc?.previewUrl
-    );
-    if (!created) return;
-    toast.success(
-      resolvedAudience === "ONLY_AREA_EXECUTIVES"
-        ? `Meeting "${created.title}" published. Notifications sent ONLY to Area Executive Admins.`
-        : `Meeting "${created.title}" published. Notifications sent to all approved members and Area Executives.`
-    );
-    router.push("/admin/meetings");
+    try {
+      const created = await createMeeting(
+        { ...values, targetAudience: resolvedAudience },
+        template,
+        logoDoc?.previewUrl
+      );
+      toast.success(
+        resolvedAudience === "ONLY_AREA_EXECUTIVES"
+          ? `Meeting "${created.title}" published. Notifications sent ONLY to Area Executive Admins.`
+          : `Meeting "${created.title}" published. Notifications sent to all approved members and Area Executives.`
+      );
+      router.push("/admin/meetings");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create meeting.");
+    }
   };
 
   return (
@@ -168,9 +174,9 @@ export default function AdminCreateMeetingPage() {
                   {isStatewide && (
                     <option value="All Tamil Nadu">All Tamil Nadu</option>
                   )}
-                  {tnHostelAreas.map((area) => (
-                    <option key={area} value={area}>
-                      {area}
+                  {areas.map((area) => (
+                    <option key={area.id} value={area.name}>
+                      {area.name}
                     </option>
                   ))}
                 </select>

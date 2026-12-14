@@ -1,16 +1,165 @@
-# TNHOA Backend (Placeholder)
+# TNHOA Backend
 
-This directory is reserved for the future **Tamil Nadu IT Hostel & PG Owners Welfare Association (TNHOA)** backend API service.
+Node.js / Express REST API backed by MongoDB and Mongoose. The service supports email-OTP account registration, membership applications and review, demo or Razorpay payments, private document uploads, hostel branches, licenses, meetings, attendance, role-scoped administration, notifications, content, and contact enquiries.
 
-## Planned Technology Stack
+## Requirements
 
-- **Runtime**: Node.js
-- **Framework**: Express.js
-- **Database ODM**: Mongoose
-- **API Style**: REST APIs
+- Node.js 20+
+- MongoDB (local or MongoDB Atlas)
+- SMTP credentials for real email delivery
+- Razorpay account keys only when switching to real payments
 
-## Architecture Separation
+## Local setup
 
-The frontend (`../frontend`) is strictly decoupled from this layer and consumes data through a centralized service interface (`frontend/src/services/`) so future Express REST endpoints can be integrated without rewriting UI components.
+From this directory:
 
-> Note: Per Phase 1 architecture guidelines, no backend APIs, authentication, or server-side business logic are implemented at this stage.
+```powershell
+npm install
+Copy-Item .env.example .env
+```
+
+Edit `backend/.env` locally. Set `MONGODB_URI` to the MongoDB URI supplied by the database administrator, including the `associationDB` database name. Do not put credentials in source code, README files, Swagger examples, or commits. The provided connection string was shared in chat; rotate its database password before using it for production.
+
+Generate two different secrets and set them as `JWT_SECRET` and `OTP_SECRET`:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+The default local configuration uses `PAYMENT_MODE=dummy` and `OTP_DELIVERY_MODE=console`. Development OTPs are printed to the backend terminal and never returned by the API. Start the server:
+
+```powershell
+npm run dev
+```
+
+The API listens on `http://localhost:4000`; Swagger UI is at `http://localhost:4000/api-docs`, the raw OpenAPI JSON is at `/api-docs.json`, and `/health` reports MongoDB connectivity. The server requires a valid MongoDB connection before it starts accepting traffic.
+
+### Connect the frontend
+
+In `frontend`, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=http://localhost:4000` (or the deployed API origin). In `backend/.env`, set `FRONTEND_ORIGIN=http://localhost:3000`; use the exact deployed frontend origin in production. Restart both development servers after changing these values.
+
+The current frontend sends cookie-authenticated requests with `credentials: "include"`. Keep the API and frontend on HTTPS in production and configure the backend cookie/CORS settings for the deployed origins. Frontend registration, OTP verification, sign-in/session restoration, application document upload, application payments, and Super Admin application review use the API. Public content remains static, and several member/association portal workflows (including profile editing, branch management, license administration, meetings, attendance, and notifications) still use local/demo data; those screens are not yet fully integrated with their corresponding API endpoints.
+
+## Configuration
+
+Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
+
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string. Never commit it or print it in logs. |
+| `JWT_SECRET`, `OTP_SECRET` | Independent, randomly generated signing/secrets (32+ characters). |
+| `FRONTEND_ORIGIN` | Allowed frontend origin(s), comma-separated when needed. |
+| `OTP_DELIVERY_MODE` | `console` for local development; `smtp` for actual email delivery. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | SMTP mailer configuration. |
+| `OTP_TTL_MINUTES`, `OTP_RESEND_SECONDS` | OTP expiry and resend cooldown. Incorrect codes are limited to five attempts. |
+| `PAYMENT_MODE` | `dummy` or `razorpay`; default is `dummy`. |
+| `ORDINARY_MEMBERSHIP_FEE_PAISE`, `ELITE_MEMBERSHIP_FEE_PAISE` | Server-authoritative prices in paise. Defaults are ₹3,000 and ₹20,000. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Required when `PAYMENT_MODE=razorpay`. |
+| `ALLOW_DUMMY_PAYMENTS` | Must explicitly be `true` to permit demo payment in production. Keep false. |
+| `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Private local upload directory and per-file size limit (10 MB default). |
+| `COOKIE_SECURE` | Set true behind HTTPS in production. |
+
+Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. The current uploaded-file adapter stores files on a private local filesystem path; production must mount an encrypted, access-restricted, backed-up persistent volume and must not serve this directory statically. Use a private object-storage adapter before scaling to multiple API instances.
+
+### First Super Admin
+
+There is no public admin signup endpoint. Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (12+ characters), `BOOTSTRAP_ADMIN_NAME`, and `BOOTSTRAP_ADMIN_PHONE` in the ignored `.env`, then run once:
+
+```powershell
+npm run admin:create
+```
+
+Remove those bootstrap values afterwards. Assign Area Admin scope to an existing verified account using the Super Admin API. Never use demo/default passwords in a deployed environment.
+
+## End-to-end workflow
+
+### 1. Register and verify email
+
+1. `POST /api/v1/auth/register` with `{ "email", "password", "ownerName", "phone" }`.
+2. The API stores a password hash and an OTP HMAC hash, expiry, send timestamp, and attempt count in `OtpRegistration`. It sends the six-digit OTP via SMTP or prints it to the local development terminal.
+3. `POST /api/v1/auth/verify-otp` with `{ "email", "otp" }`. A successful verification creates a `MEMBER` user and sets the HttpOnly `tnhoa_access` cookie.
+4. `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `POST /api/v1/auth/logout` cover later sessions. Swagger also accepts a Bearer JWT for API exploration.
+5. To resend, call `POST /api/v1/auth/resend-otp`; resends are cooldown-limited. OTP attempts are capped and expired pending registrations are removed by MongoDB TTL.
+
+### 2. Create application and upload documents
+
+1. Authenticated member creates a registration at `POST /api/v1/applications`. The API assigns the application reference and starts the application in `PAYMENT_PENDING`.
+2. Upload each required file to `POST /api/v1/applications/{applicationId}/documents` as `multipart/form-data` with `kind` and `file`. Required registration documents match the current frontend: `passportPhoto`, `nameBoardPhoto`, and `aadhaarCard`.
+3. The server enforces allowed PDF/JPEG/PNG content, checks the file signature, enforces size limits, stores files outside MongoDB, and stores metadata/hash in `Document`. Download is authorized through `GET /api/v1/applications/documents/{documentId}/download` or `GET /api/v1/hostels/documents/{documentId}/download`.
+4. Payment order creation is blocked until the required application documents have been uploaded.
+
+### 3. Pay using the dummy gateway (local/demo)
+
+With `PAYMENT_MODE=dummy`:
+
+1. `POST /api/v1/payments/applications/{applicationId}/order` creates a server-priced dummy payment and returns its `paymentId`.
+2. `POST /api/v1/payments/{paymentId}/simulate` with `{ "outcome": "SUCCESS" }`, `"FAILED"`, or `"CANCELLED"` exercises each result.
+3. A simulated success records payment status and moves the application to `PENDING_APPROVAL`. It does not activate membership automatically.
+4. Failed/cancelled simulation leaves the application unpaid so the owner can retry.
+5. Demo simulation returns 404 when Razorpay is selected and is denied in production unless explicitly enabled.
+
+This mode never charges money. Do not use its result as proof of a real payment.
+
+### 4. Use Razorpay when credentials are available
+
+1. Set `PAYMENT_MODE=razorpay` and configure the three Razorpay keys/secrets.
+2. Create an order with the same `POST /api/v1/payments/applications/{applicationId}/order`. The API gets the amount from server configuration, creates the Razorpay order, and returns `keyId`, `orderId`, amount, currency, and checkout prefill values.
+3. The frontend opens Razorpay Checkout. It must not decide or submit the authoritative amount.
+4. On checkout completion, POST `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` to `POST /api/v1/payments/razorpay/verify`. The backend verifies the HMAC and fetches the payment from Razorpay to check order, currency, amount, and captured status.
+5. Configure the Razorpay webhook URL as `https://<api-origin>/api/v1/payments/razorpay/webhook`, subscribe to `payment.captured` and `payment.failed`, and set the matching `RAZORPAY_WEBHOOK_SECRET`. The API verifies the signature against the raw body and handles retries idempotently.
+6. Only a verified captured payment can transition the application to `PENDING_APPROVAL`. The browser redirect alone is not trusted.
+
+Existing Ordinary annual members can start renewal with `POST /api/v1/payments/membership/renewal-order`. A verified successful renewal extends membership validity by one year; Elite lifetime memberships do not renew.
+
+### 5. Review and activate membership
+
+1. `GET /api/v1/applications/admin` lists the paginated review queue. `SUPER_ADMIN` can approve/reject; `ADMIN` can view; Area Admin results are restricted to assigned areas.
+2. `POST /api/v1/applications/admin/{applicationId}/approve` requires successful payment, sets membership active, assigns a membership number, creates the primary hostel branch, notifies the member, and writes an audit event.
+3. `POST /api/v1/applications/admin/{applicationId}/reject` requires a reason, records the decision, and notifies the member.
+4. The owner checks `GET /api/v1/me/membership` and `GET /api/v1/me/notifications`.
+
+### 6. Member and association operations
+
+- Member profile: `PATCH /api/v1/me/profile`.
+- Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members can add branches after an active membership.
+- Hostel documents and licenses: upload with `POST /api/v1/hostels/{hostelId}/documents`; submit first-time licenses with `POST /api/v1/hostels/{hostelId}/licenses`; submit renewals with `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew`.
+- License review: `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/review`; Super Admin handles first-time review, assigned Area Admin handles renewals.
+- Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance.
+- A daily scheduled worker creates deduplicated member notifications as a license approaches expiry and when it expires.
+- Membership data: approval creates a separate `Membership` record; `GET /api/v1/me/membership` returns the member's memberships and applications.
+- Areas and roles: `/api/v1/admin/areas` and `/api/v1/admin/area-admins` endpoints maintain scope; `SUPER_ADMIN` is the only role that can change assignments.
+- Area Admin documents: `/api/v1/area-documents` upload/list and `/api/v1/admin/area-documents/{documentId}/review`.
+- Content and contact: public content is read from `/api/v1/public/content/...`; admin content authoring is under `/api/v1/admin/content`. Public enquiries use `/api/v1/public/enquiries` and staff review them under `/api/v1/admin/enquiries`.
+- Dashboard, licenses, member lists, certificates, documents and audit records have read endpoints under `/api/v1/admin`.
+
+## Roles and access policy
+
+| Role | Intended access |
+|---|---|
+| `MEMBER` | Own profile, membership, applications, hostels, documents, licenses, meetings, and notifications. |
+| `AREA_ADMIN` | Assigned-area data; area meetings, attendance, license renewals, and own area documents. Cannot review member applications or first-time license submissions. |
+| `ADMIN` | Statewide read-only access plus scheduling meetings, consistent with the current frontend. |
+| `SUPER_ADMIN` | Statewide management, application/doc review, area assignments, member status, content authoring, and audit history. |
+
+Authorization and scope checks are performed in API routes; UI checks are not a security boundary.
+
+## API reference
+
+Swagger UI at `/api-docs` and the machine-readable document at `/api-docs.json` describe the implemented endpoint paths, request shapes, multipart uploads, roles, and payment callbacks. The current frontend still uses local/static data in several public views and its `PortalProvider`; backend implementation does not automatically connect the frontend or migrate browser demo records.
+
+## Data and policy notes
+
+- The API stores currency in **paise** and calculates fees on the server. Defaults follow the public membership page (₹3,000 Ordinary annual, ₹20,000 Elite lifetime). Confirm fees and per-branch policy with TNHOA before production.
+- MongoDB connection is configured only with `MONGODB_URI`; this project does not connect to or seed the production database automatically. MongoDB indexes are created by Mongoose when models initialize.
+- Files are private and are never served through a static route. Restrict filesystem permissions and backups; use encryption and a private object store for real Aadhaar/identity documents in production.
+- Public content collections start empty. Seed/publish records through the admin endpoints or retain current frontend static content until a content migration is approved.
+- Payment settlement and membership activation use MongoDB transactions. Use MongoDB Atlas or another replica-set deployment; a standalone MongoDB server cannot perform these transactions.
+
+## Checks
+
+```powershell
+npm run check
+npm test
+```
+
+These checks do not require production secrets or a live database. Never run destructive tests against the production MongoDB URI.

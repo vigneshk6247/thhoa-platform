@@ -13,7 +13,7 @@ import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -211,8 +211,8 @@ export default function AdminAllMembersPage() {
                 <div className="flex items-start justify-between border-b border-[#E5E7EB] pb-4">
                   <div className="flex items-center gap-4">
                     <div className="relative h-16 w-16 overflow-hidden rounded-2xl border-2 border-[#D6A94F]">
-                      <SafeImage
-                        src={viewTarget.ownerPhoto || "/images/user-icon.webp"}
+                      <MemberProfilePhoto
+                        member={viewTarget}
                         alt={viewTarget.ownerName}
                         fill
                         sizes="64px"

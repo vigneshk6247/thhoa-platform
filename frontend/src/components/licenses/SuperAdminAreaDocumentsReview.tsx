@@ -364,8 +364,8 @@ export function SuperAdminAreaDocumentsReview() {
                         type="button"
                         variant="teal"
                         size="sm"
-                        onClick={() => {
-                          const res = approveAreaAdminDocument(doc.id);
+                        onClick={async () => {
+                          const res = await approveAreaAdminDocument(doc.id);
                           if (res.ok) {
                             toast.success(
                               `Approved "${doc.documentName}" for ${doc.areaAdminName}.`
@@ -428,9 +428,9 @@ export function SuperAdminAreaDocumentsReview() {
         requireReason
         reasonLabel="Rejection Reason"
         reasonPlaceholder="e.g., Signature or official stamp is missing or illegible."
-        onConfirm={(reason) => {
+        onConfirm={async (reason) => {
           if (!rejectTarget) return;
-          const res = rejectAreaAdminDocument(rejectTarget.id, reason ?? "");
+          const res = await rejectAreaAdminDocument(rejectTarget.id, reason ?? "");
           if (res.ok) {
             toast.info(
               `Rejected "${rejectTarget.documentName}" for ${rejectTarget.areaAdminName}.`

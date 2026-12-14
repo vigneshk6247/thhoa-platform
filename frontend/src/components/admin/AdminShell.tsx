@@ -35,8 +35,7 @@ import {
   getScopedAdminNotifications,
 } from "@/lib/portalHelpers";
 import { associationConfig } from "@/data/association";
-import { seedAdminUsers } from "@/data/portalMockData";
-import type { AdminRole, AdminUser } from "@/types/portal";
+import type { AdminRole } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
@@ -60,8 +59,6 @@ export function AdminShell({
   const router = useRouter();
   const {
     activeAdmin,
-    areaAdmins,
-    switchDemoAdminRole,
     signOutAdmin,
     members,
     notifications,
@@ -195,8 +192,8 @@ export function AdminShell({
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#687586]">
               This standalone Admin Panel is strictly separated from the public
-              website and member login. Sign in as a demo Super Admin or Area
-              Executive Admin to continue.
+              website and member login. Sign in with an authorized association
+              administrator account to continue.
             </p>
             <div className="mt-7 flex justify-center gap-3">
               <Button asChild variant="gold" size="lg">
@@ -213,39 +210,6 @@ export function AdminShell({
   const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
   const isStatewide = isSuper || isReadOnlyAdmin;
   const navItems = isStatewide ? superAdminNav : areaAdminNav;
-
-  // Build available demo roles for instant switching
-  const demoRoleOptions: AdminUser[] = [
-    ...seedAdminUsers, // Super Admin (Treasurer) + Official Admins
-    ...areaAdmins
-      .filter((a) => a.active)
-      .map((exec) => ({
-        id: exec.id,
-        name: exec.name,
-        email: exec.email,
-        phone: exec.phone,
-        photo: exec.photo,
-        role: "AREA_ADMIN" as const,
-        assignedDistrict: exec.assignedDistrict,
-        assignedDistricts: exec.assignedDistricts,
-        assignedArea: exec.assignedArea,
-        assignedAreas: getAdminAssignedAreas(exec),
-        subscriptionTier: "ELITE_LIFETIME" as const,
-        title: `Area Executive Admin — ${formatAdminAssignedAreas(exec)}`,
-      })),
-  ];
-
-  const handleRoleSwitch = (adminId: string) => {
-    const nextAdmin = demoRoleOptions.find((a) => a.id === adminId);
-    if (!nextAdmin) return;
-    switchDemoAdminRole(nextAdmin);
-    toast.success(`Switched view to ${nextAdmin.title}`);
-    if (nextAdmin.role === "SUPER_ADMIN" || nextAdmin.role === "ADMIN") {
-      router.push("/admin/dashboard");
-    } else {
-      router.push("/admin/area/dashboard");
-    }
-  };
 
   const allowedRoles = requiredRole
     ? Array.isArray(requiredRole)
@@ -302,27 +266,6 @@ export function AdminShell({
               )}
             </Link>
 
-            {/* Demo Role Switcher */}
-            <label className="sr-only" htmlFor="demo-role-switcher">
-              Switch Demo Admin Role
-            </label>
-            <select
-              id="demo-role-switcher"
-              value={activeAdmin.id}
-              onChange={(e) => handleRoleSwitch(e.target.value)}
-              className="h-9 max-w-[230px] rounded-lg border border-white/20 bg-[#182C45] px-2.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A94F]"
-            >
-              {demoRoleOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.role === "SUPER_ADMIN"
-                    ? `Super Admin: ${opt.designation || opt.name}`
-                    : opt.role === "ADMIN"
-                      ? `Admin (${opt.designation || opt.name}) — Read-Only`
-                      : `Area Admin: ${opt.name} (${formatAdminAssignedAreas(opt)})`}
-                </option>
-              ))}
-            </select>
-
             <Link
               href="/"
               target="_blank"
@@ -351,7 +294,7 @@ export function AdminShell({
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                   <Shield className="h-3.5 w-3.5" />
-                  TNHOA Administration (Demo)
+                  TNHOA Administration
                 </span>
                 <Badge
                   variant={

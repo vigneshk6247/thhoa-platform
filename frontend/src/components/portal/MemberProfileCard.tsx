@@ -5,7 +5,7 @@ import { getMemberAllHostels } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import type { MemberAccount } from "@/types/portal";
 import { MembershipStatusBadge } from "./MembershipStatusBadge";
-import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Badge } from "@/components/ui/badge";
 
 interface MemberProfileCardProps {
@@ -23,8 +23,8 @@ export function MemberProfileCard({ member, actions }: MemberProfileCardProps) {
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]">
-              <SafeImage
-                src={member.ownerPhoto || "/images/user-icon.webp"}
+              <MemberProfilePhoto
+                member={member}
                 alt={member.ownerName}
                 fill
                 sizes="56px"

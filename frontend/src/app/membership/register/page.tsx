@@ -17,7 +17,7 @@ export default function MembershipRegisterPage() {
       <PageHero
         eyebrow="New Member Application"
         title="Hostel Owner Membership Registration"
-        description="Complete all four steps — Owner Details, Hostel Details, Document Uploads, and Application Review — before proceeding to the demo fee."
+        description="Complete all four steps — Owner Details, Hostel Details, Document Uploads, and Application Review — before proceeding to payment."
         breadcrumbs={[
           { label: "Membership", href: "/membership" },
           { label: "Register" },

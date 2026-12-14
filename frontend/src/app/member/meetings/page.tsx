@@ -34,8 +34,8 @@ export default function MemberMeetingsPage() {
     members,
     attendance,
     activeMember,
+    activeAdmin,
     areaAdmins,
-    switchDemoAdminRole,
     createMeeting,
     updateMeeting,
     cancelMeeting,
@@ -52,9 +52,7 @@ export default function MemberMeetingsPage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [agendaText, setAgendaText] = useState(
-    "Compliance & safety review\nLocal civic coordination\nMember Q&A"
-  );
+  const [agendaText, setAgendaText] = useState("");
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("10:30 AM");
   const [endTime, setEndTime] = useState("01:00 PM");
@@ -78,12 +76,25 @@ export default function MemberMeetingsPage() {
   >({});
 
   const assignedAreaExec = activeMember
-    ? areaAdmins.find(
-        (e) =>
-          e.active &&
-          e.email.trim().toLowerCase() ===
-            activeMember.email.trim().toLowerCase()
-      )
+    ? activeAdmin?.role === "AREA_ADMIN"
+      ? {
+          id: activeAdmin.id,
+          memberId: activeMember.backendUserId ?? activeMember.id,
+          name: activeAdmin.name,
+          email: activeAdmin.email,
+          phone: activeAdmin.phone ?? "",
+          photo: activeAdmin.photo ?? "",
+          assignedDistrict: activeAdmin.assignedDistrict ?? "",
+          assignedDistricts: activeAdmin.assignedDistricts,
+          assignedArea: activeAdmin.assignedArea,
+          assignedAreas: activeAdmin.assignedAreas,
+          active: true,
+        }
+      : areaAdmins.find(
+          (e) =>
+            e.active &&
+            e.email.trim().toLowerCase() === activeMember.email.trim().toLowerCase()
+        )
     : undefined;
 
   const execArea = assignedAreaExec?.assignedArea ?? "";
@@ -113,9 +124,7 @@ export default function MemberMeetingsPage() {
     setEditingMeeting(null);
     setTitle("");
     setDescription("");
-    setAgendaText(
-      "Compliance & safety review\nLocal civic coordination\nMember Q&A"
-    );
+    setAgendaText("");
     setDate("");
     setStartTime("10:30 AM");
     setEndTime("01:00 PM");
@@ -145,7 +154,7 @@ export default function MemberMeetingsPage() {
     setFormOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignedAreaExec) return;
 
@@ -196,32 +205,31 @@ export default function MemberMeetingsPage() {
       additionalDetails: `Arranged by Area Executive Admin (${execArea})`,
     };
 
-    if (editingMeeting) {
-      updateMeeting(
-        editingMeeting.id,
-        payload,
-        editingMeeting.posterTemplate,
-        editingMeeting.customLogoUrl,
-        {
+    try {
+      if (editingMeeting) {
+        await updateMeeting(
+          editingMeeting.id,
+          payload,
+          editingMeeting.posterTemplate,
+          editingMeeting.customLogoUrl,
+          {
+            startTime: startTime.trim(),
+            endTime: endTime.trim(),
+            imageUrl: imageDoc?.previewUrl ?? editingMeeting.imageUrl,
+          }
+        );
+        toast.success(`Meeting updated for ${execArea}.`);
+      } else {
+        await createMeeting(payload, "teal-community", undefined, {
           startTime: startTime.trim(),
           endTime: endTime.trim(),
-          imageUrl: imageDoc?.previewUrl ?? editingMeeting.imageUrl,
-        }
-      );
-      toast.success(
-        `Updated meeting and refreshed notifications for ${approvedAreaCount} approved members in ${execArea}.`
-      );
-    } else {
-      createMeeting(payload, "teal-community", undefined, {
-        startTime: startTime.trim(),
-        endTime: endTime.trim(),
-        imageUrl: imageDoc?.previewUrl,
-        createdByRole: "AREA_ADMIN",
-        createdByName: assignedAreaExec.name,
-      });
-      toast.success(
-        `Meeting created for ${execArea}. Notified ${approvedAreaCount} approved area members.`
-      );
+          imageUrl: imageDoc?.previewUrl,
+        });
+        toast.success(`Meeting created for ${execArea}.`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save meeting.");
+      return;
     }
 
     resetForm();
@@ -229,18 +237,7 @@ export default function MemberMeetingsPage() {
   };
 
   const handleOpenAreaAdmin = () => {
-    if (!assignedAreaExec) return;
-    switchDemoAdminRole({
-      id: assignedAreaExec.id,
-      name: assignedAreaExec.name,
-      email: assignedAreaExec.email,
-      phone: assignedAreaExec.phone,
-      photo: assignedAreaExec.photo,
-      role: "AREA_ADMIN",
-      assignedDistrict: assignedAreaExec.assignedDistrict,
-      assignedArea: assignedAreaExec.assignedArea,
-      title: `Area Executive Admin — ${assignedAreaExec.assignedArea}`,
-    });
+    if (activeAdmin?.role !== "AREA_ADMIN") return;
     router.push("/admin/area/meetings");
   };
 
@@ -735,11 +732,15 @@ export default function MemberMeetingsPage() {
         }
         confirmLabel="Cancel Meeting"
         confirmVariant="default"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!cancelTarget) return;
-          cancelMeeting(cancelTarget.id);
-          toast.info(`Cancelled "${cancelTarget.title}" and updated alerts.`);
-          setCancelTarget(null);
+          try {
+            await cancelMeeting(cancelTarget.id);
+            toast.info(`Cancelled "${cancelTarget.title}" and updated alerts.`);
+            setCancelTarget(null);
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not cancel meeting.");
+          }
         }}
       />
     </MemberShell>

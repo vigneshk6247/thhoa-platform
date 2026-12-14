@@ -16,32 +16,17 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
-  FileText,
   ShieldAlert,
-  Trash2,
-  UploadCloud,
   User,
 } from "lucide-react";
-import {
-  getRequiredLicenseTypes,
-  LICENSE_LABELS,
-} from "@/lib/licenseHelpers";
-import { saveOriginalFileToIdb } from "@/lib/indexedDbFiles";
 import {
   hostelStepSchema,
   ownerStepSchema,
   type HostelStepInput,
   type OwnerStepInput,
 } from "@/schemas/membership";
-import {
-  ANNUAL_DEMO_MEMBERSHIP_FEE,
-  ELITE_DEMO_MEMBERSHIP_FEE,
-  tnHostelAreas,
-} from "@/data/portalMockData";
 import type {
   DocumentKind,
-  HostelLicenseRecord,
-  LicenseType,
   SubscriptionTier,
   UploadedDocumentMeta,
 } from "@/types/portal";
@@ -51,6 +36,11 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { authService, type AuthUser } from "@/services/auth.service";
+import {
+  paymentService,
+  type MembershipPlanPricing,
+} from "@/services/payment.service";
 
 const STEPS = [
   { id: 1, title: "Owner Details", icon: User },
@@ -62,7 +52,25 @@ const STEPS = [
 export function RegistrationWizard() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { submitRegistrationApplication } = usePortal();
+  const { submitRegistrationApplication, areas } = usePortal();
+  const [otpSent, setOtpSent] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verifiedUser, setVerifiedUser] = useState<AuthUser | null>(null);
+  const [registrationError, setRegistrationError] = useState<string | null>(null);
+  const [isSubmittingRegistration, setIsSubmittingRegistration] = useState(false);
+  const [pricing, setPricing] = useState<MembershipPlanPricing | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void paymentService.getMembershipPlanPricing().then((result) => {
+      if (active) setPricing(result);
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Could not load membership pricing.");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const planParam = searchParams.get("plan")?.toLowerCase();
   const tierFromParam: SubscriptionTier =
@@ -91,7 +99,7 @@ export function RegistrationWizard() {
     hostelCategory: "MENS",
     subscriptionTier: tierFromParam,
     bedCapacity: 50,
-    area: tnHostelAreas[0],
+    area: "",
     address: "",
     pinCode: "",
   }));
@@ -119,111 +127,6 @@ export function RegistrationWizard() {
     Partial<Record<DocumentKind, string>>
   >({});
 
-  interface DraftStatutoryLicense {
-    licenseNumber: string;
-    issueDate: string;
-    expiryDate: string;
-    fileName?: string;
-    fileSize?: number;
-    mimeType?: string;
-    fileKey?: string;
-    previewUrl?: string;
-    uploadedAt?: string;
-    error?: string;
-  }
-
-  const [statutoryDrafts, setStatutoryDrafts] = useState<
-    Partial<Record<LicenseType, DraftStatutoryLicense>>
-  >({});
-
-  const updateStatutoryDraft = (
-    type: LicenseType,
-    patch: Partial<DraftStatutoryLicense>
-  ) => {
-    setStatutoryDrafts((prev) => ({
-      ...prev,
-      [type]: {
-        licenseNumber: prev[type]?.licenseNumber ?? "",
-        issueDate: prev[type]?.issueDate ?? "",
-        expiryDate: prev[type]?.expiryDate ?? "",
-        ...prev[type],
-        ...patch,
-      },
-    }));
-  };
-
-  const handleStatutoryFilePick = async (
-    type: LicenseType,
-    file: File | undefined
-  ) => {
-    if (!file) return;
-    const allowed = [
-      "application/pdf",
-      "image/jpeg",
-      "image/jpg",
-      "image/png",
-      "image/webp",
-    ];
-    if (!allowed.includes(file.type)) {
-      updateStatutoryDraft(type, {
-        error: "Unsupported file format. Upload PDF, JPG, JPEG, PNG, or WEBP.",
-      });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      updateStatutoryDraft(type, {
-        error: "File exceeds the 5 MB limit.",
-      });
-      return;
-    }
-
-    const fileKey = `lic-reg-${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    await saveOriginalFileToIdb(fileKey, file, file.name, file.type);
-
-    let previewUrl: string | undefined;
-    if (file.type.startsWith("image/")) {
-      try {
-        previewUrl = await new Promise<string>((resolve, reject) => {
-          const obj = URL.createObjectURL(file);
-          const img = new Image();
-          img.onload = () => {
-            const scale = Math.min(1, 480 / Math.max(img.width, img.height));
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
-            const ctx = canvas.getContext("2d");
-            if (!ctx) {
-              URL.revokeObjectURL(obj);
-              reject(new Error("Canvas unavailable"));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const url = canvas.toDataURL("image/jpeg", 0.65);
-            URL.revokeObjectURL(obj);
-            resolve(url);
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(obj);
-            reject(new Error("Failed"));
-          };
-          img.src = obj;
-        });
-      } catch {
-        previewUrl = undefined;
-      }
-    }
-
-    updateStatutoryDraft(type, {
-      fileName: file.name,
-      fileSize: file.size,
-      mimeType: file.type,
-      fileKey,
-      previewUrl,
-      uploadedAt: new Date().toISOString(),
-      error: undefined,
-    });
-  };
-
   const ownerForm = useForm<OwnerStepInput>({
     resolver: zodResolver(ownerStepSchema),
     defaultValues: ownerData,
@@ -238,6 +141,11 @@ export function RegistrationWizard() {
     if (!planParam) return;
     hostelForm.setValue("subscriptionTier", tierFromParam);
   }, [planParam, tierFromParam, hostelForm]);
+
+  useEffect(() => {
+    if (areas.length === 0 || hostelForm.getValues("area")) return;
+    hostelForm.setValue("area", areas[0].name, { shouldDirty: false });
+  }, [areas, hostelForm]);
 
   const handleStep1Submit = ownerForm.handleSubmit((values) => {
     setOwnerData(values);
@@ -274,7 +182,40 @@ export function RegistrationWizard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleFinalSubmit = () => {
+  const completeRegistration = async (user: AuthUser) => {
+    setIsSubmittingRegistration(true);
+    setRegistrationError(null);
+    try {
+      const selectedTier = hostelData.subscriptionTier ?? "ORDINARY_ANNUAL";
+      const created = await submitRegistrationApplication(
+        {
+          ownerName: ownerData.ownerName,
+          phone: ownerData.phone,
+          email: ownerData.email,
+          hostelName: hostelData.hostelName,
+          hostelCategory: hostelData.hostelCategory ?? "MENS",
+          bedCapacity: hostelData.bedCapacity,
+          subscriptionTier: selectedTier,
+          area: hostelData.area,
+          address: hostelData.address,
+          pinCode: hostelData.pinCode,
+        },
+        user,
+        documents
+      );
+      toast.success(`Application ${created.applicationRef} submitted.`);
+      router.push("/membership/payment");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not submit your application.";
+      setRegistrationError(message);
+      toast.error(message);
+    } finally {
+      setIsSubmittingRegistration(false);
+    }
+  };
+
+  const handleFinalSubmit = async () => {
     if (!declarationChecked) {
       setDeclarationError(
         "Please accept the declaration confirming your details and statutory compliance."
@@ -283,76 +224,70 @@ export function RegistrationWizard() {
     }
     setDeclarationError(null);
 
-    const category = hostelData.hostelCategory ?? "MENS";
-    const allowedLicenseTypes = getRequiredLicenseTypes(category);
-    const initialLicenses: Partial<Record<LicenseType, HostelLicenseRecord>> =
-      {};
-    const nowIso = new Date().toISOString();
-
-    for (const type of allowedLicenseTypes) {
-      const d = statutoryDrafts[type];
-      if (!d || !d.fileName) continue;
-      const issueDate = d.issueDate || nowIso.slice(0, 10);
-      const expiryDate = d.expiryDate || "";
-      const licNo = d.licenseNumber.trim() || "Pending Ref";
-      initialLicenses[type] = {
-        type,
-        label: LICENSE_LABELS[type],
-        licenseNumber: licNo,
-        issueDate,
-        expiryDate: expiryDate || undefined,
-        fileName: d.fileName,
-        fileSize: d.fileSize,
-        mimeType: d.mimeType,
-        fileKey: d.fileKey,
-        previewUrl: d.previewUrl,
-        uploadedAt: d.uploadedAt ?? nowIso,
-        approvalStatus: "PENDING_APPROVAL",
-        isRenewalSubmission: false,
-        history: [
-          {
-            id: `hist-reg-${type}-${Date.now()}`,
-            action: "UPLOADED",
-            licenseNumber: licNo,
-            issueDate,
-            expiryDate: expiryDate || "Not specified",
-            fileName: d.fileName,
-            mimeType: d.mimeType ?? "application/octet-stream",
-            fileKey: d.fileKey,
-            previewUrl: d.previewUrl,
-            uploadedAt: d.uploadedAt ?? nowIso,
-            actorName: ownerData.ownerName,
-            actorRole: "MEMBER",
-          },
-        ],
-      };
+    if (verifiedUser) {
+      await completeRegistration(verifiedUser);
+      return;
     }
 
-    const selectedTier = hostelData.subscriptionTier ?? "ORDINARY_ANNUAL";
-    const created = submitRegistrationApplication(
-      {
+    setIsSubmittingRegistration(true);
+    setRegistrationError(null);
+    try {
+      await authService.requestRegistrationOtp({
+        email: ownerData.email,
+        password: ownerData.password,
         ownerName: ownerData.ownerName,
         phone: ownerData.phone,
-        email: ownerData.email,
-        hostelName: hostelData.hostelName,
-        hostelCategory: category,
-        bedCapacity: hostelData.bedCapacity,
-        subscriptionTier: selectedTier,
-        area: hostelData.area,
-        address: hostelData.address,
-        pinCode: hostelData.pinCode,
-      },
-      ownerData.password,
-      documents,
-      Object.keys(initialLicenses).length > 0 ? initialLicenses : undefined
-    );
+      });
+      setOtpSent(true);
+      toast.success("Verification code sent to your email.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not send verification code.";
+      setRegistrationError(message);
+      toast.error(message);
+    } finally {
+      setIsSubmittingRegistration(false);
+    }
+  };
 
-    toast.success(
-      `Application ${created.applicationRef} prepared. Proceed to ${
-        selectedTier === "ELITE_LIFETIME" ? "₹20,000 Lifetime" : "₹3,000 Annual"
-      } demo fee.`
-    );
-    router.push("/membership/payment");
+  const handleVerifyOtp = async () => {
+    if (!/^\d{6}$/.test(verificationCode)) {
+      setRegistrationError("Enter the 6-digit verification code.");
+      return;
+    }
+    setIsSubmittingRegistration(true);
+    setRegistrationError(null);
+    try {
+      const user = await authService.verifyRegistrationOtp(
+        ownerData.email,
+        verificationCode
+      );
+      setVerifiedUser(user);
+      await completeRegistration(user);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not verify the code.";
+      setRegistrationError(message);
+      toast.error(message);
+    } finally {
+      setIsSubmittingRegistration(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setIsSubmittingRegistration(true);
+    setRegistrationError(null);
+    try {
+      await authService.resendRegistrationOtp(ownerData.email);
+      toast.success("A new verification code was sent.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not resend the code.";
+      setRegistrationError(message);
+      toast.error(message);
+    } finally {
+      setIsSubmittingRegistration(false);
+    }
   };
 
   return (
@@ -431,7 +366,7 @@ export function RegistrationWizard() {
             </h2>
             <p className="mt-1 text-sm text-[#687586]">
               Provide primary hostel owner contact information and create your
-              demo portal password.
+              member portal password.
             </p>
 
             {/* Starting Subscription Plan Selection */}
@@ -746,9 +681,9 @@ export function RegistrationWizard() {
                 className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78]"
                 {...hostelForm.register("area")}
               >
-                {tnHostelAreas.map((area) => (
-                  <option key={area} value={area}>
-                    {area}
+                {areas.map((area) => (
+                  <option key={area.id} value={area.name}>
+                    {area.name}
                   </option>
                 ))}
               </select>
@@ -815,7 +750,7 @@ export function RegistrationWizard() {
                       Ordinary Year Plan (Annual)
                     </p>
                     <p className="text-xs font-bold text-[#147D78]">
-                      ₹3,000 / year (Demo Registration Fee)
+                      ₹3,000 / year
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#687586]">
                       Annual renewable membership. You can upgrade to Lifetime
@@ -886,7 +821,7 @@ export function RegistrationWizard() {
               Document Uploads
             </h2>
             <p className="mt-1 text-sm text-[#687586]">
-              Upload required owner and hostel verification documents for demo
+              Upload required owner and hostel verification documents for review.
               review.
             </p>
           </div>
@@ -895,9 +830,8 @@ export function RegistrationWizard() {
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
             <p>
               <strong className="text-[#101E32]">Document Verification:</strong>{" "}
-              Uploaded photos and PDFs are stored locally in this demo session
-              so association reviewers can preview all submitted documents
-              before approval.
+              Required documents are securely uploaded to TNHOA for association
+              review. Accepted formats are PDF, JPG, and PNG.
             </p>
           </div>
 
@@ -946,158 +880,9 @@ export function RegistrationWizard() {
             />
           </div>
 
-          {/* Optional Statutory License Details */}
-          <div className="mt-8 rounded-3xl border border-[#147D78]/30 bg-[#FAF8F4] p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
-                    Statutory License Details (Optional)
-                  </h3>
-                  <Badge
-                    variant={
-                      (hostelData.hostelCategory ?? "MENS") === "WOMENS"
-                        ? "goldSolid"
-                        : "teal"
-                    }
-                  >
-                    {(hostelData.hostelCategory ?? "MENS") === "WOMENS"
-                      ? "Women's Hostel — 5 Licenses"
-                      : "Men's Hostel — 4 Licenses"}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-xs font-medium text-[#147D78]">
-                  You can upload your hostel licenses now or complete this step
-                  later from your member dashboard.
-                </p>
-              </div>
-              <Badge variant="muted">All Fields Optional</Badge>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              {getRequiredLicenseTypes(hostelData.hostelCategory ?? "MENS").map(
-                (type) => {
-                  const d = statutoryDrafts[type];
-                  return (
-                    <div
-                      key={type}
-                      className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-heading text-sm font-extrabold text-[#101E32]">
-                          {LICENSE_LABELS[type]}
-                        </span>
-                        <Badge variant={d?.fileName ? "teal" : "muted"}>
-                          {d?.fileName ? "Attached" : "Optional"}
-                        </Badge>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="sm:col-span-2 min-w-0">
-                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
-                            License Number
-                          </label>
-                          <Input
-                            value={d?.licenseNumber ?? ""}
-                            onChange={(e) =>
-                              updateStatutoryDraft(type, {
-                                licenseNumber: e.target.value,
-                              })
-                            }
-                            placeholder="Optional license number"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
-                            Issue Date
-                          </label>
-                          <Input
-                            type="date"
-                            className="px-2.5 sm:px-3 text-xs sm:text-sm"
-                            value={d?.issueDate ?? ""}
-                            onChange={(e) =>
-                              updateStatutoryDraft(type, {
-                                issueDate: e.target.value,
-                              })
-                            }
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <label className="mb-1 block text-[11px] font-bold uppercase text-[#687586]">
-                            Expiry Date
-                          </label>
-                          <Input
-                            type="date"
-                            className="px-2.5 sm:px-3 text-xs sm:text-sm"
-                            value={d?.expiryDate ?? ""}
-                            onChange={(e) =>
-                              updateStatutoryDraft(type, {
-                                expiryDate: e.target.value,
-                              })
-                            }
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[#147D78]/40 bg-[#F4F2ED]/50 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-[#F4F2ED]">
-                          <span className="flex items-center gap-2 min-w-0 font-semibold text-[#101E32]">
-                            <UploadCloud className="h-4 w-4 shrink-0 text-[#147D78]" />
-                            <span className="truncate">
-                              {d?.fileName
-                                ? `${d.fileName} (${Math.max(1, Math.round((d.fileSize ?? 0) / 1024))} KB)`
-                                : "Upload PDF, JPG, JPEG, or PNG"}
-                            </span>
-                          </span>
-                          <span className="shrink-0 font-bold text-[#147D78] underline">
-                            {d?.fileName ? "Replace" : "Browse"}
-                          </span>
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            className="sr-only"
-                            onChange={(e) =>
-                              handleStatutoryFilePick(type, e.target.files?.[0])
-                            }
-                          />
-                        </label>
-
-                        {d?.fileName && (
-                          <div className="flex items-center justify-between text-[11px] text-[#687586]">
-                            <span className="inline-flex items-center gap-1 text-[#147D78] font-medium">
-                              <FileText className="h-3.5 w-3.5" />
-                              Original {d.mimeType} preserved
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateStatutoryDraft(type, {
-                                  fileName: undefined,
-                                  fileSize: undefined,
-                                  mimeType: undefined,
-                                  fileKey: undefined,
-                                  previewUrl: undefined,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 font-semibold text-red-600 hover:underline cursor-pointer"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              Remove
-                            </button>
-                          </div>
-                        )}
-
-                        {d?.error && (
-                          <p className="text-[11px] font-semibold text-red-600">
-                            {d.error}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                }
-              )}
-            </div>
+          <div className="mt-8 rounded-2xl border border-[#D6A94F]/35 bg-[#D6A94F]/8 p-4 text-sm text-[#172B43]">
+            Statutory hostel licenses can be submitted after your membership is
+            approved, when the backend has created your hostel record.
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-6">
@@ -1136,9 +921,9 @@ export function RegistrationWizard() {
             <p className="mt-1 text-sm text-[#687586]">
               Verify all details below before submitting and proceeding to the{" "}
               {hostelData.subscriptionTier === "ELITE_LIFETIME"
-                ? `₹${ELITE_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")} Lifetime`
-                : `₹${ANNUAL_DEMO_MEMBERSHIP_FEE.toLocaleString("en-IN")} Annual`}{" "}
-              demo membership fee.
+                ? pricing ? `₹${pricing.eliteLifetimeFee.toLocaleString("en-IN")} Lifetime` : "Loading lifetime fee"
+                : pricing ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")} Annual` : "Loading annual fee"}{" "}
+              membership fee.
             </p>
           </div>
 
@@ -1282,38 +1067,11 @@ export function RegistrationWizard() {
               })}
             </div>
 
-            {/* Optional Statutory Licenses Attached */}
             <div className="mt-4 border-t border-[#E5E7EB] pt-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#101E32]">
-                Statutory License Details (Optional)
+              <p className="text-xs text-[#687586]">
+                Statutory licenses are not part of this application. You can
+                submit them after membership approval.
               </p>
-              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-                {getRequiredLicenseTypes(
-                  hostelData.hostelCategory ?? "MENS"
-                ).map((type) => {
-                  const d = statutoryDrafts[type];
-                  return (
-                    <div
-                      key={type}
-                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#101E32]">
-                          {LICENSE_LABELS[type]}
-                        </p>
-                        <p className="truncate text-[#687586]">
-                          {d?.fileName
-                            ? `${d.fileName}${d.licenseNumber ? ` • ${d.licenseNumber}` : ""}`
-                            : "Can be uploaded later from dashboard"}
-                        </p>
-                      </div>
-                      <Badge variant={d?.fileName ? "teal" : "muted"}>
-                        {d?.fileName ? "Attached" : "Skipped"}
-                      </Badge>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
 
@@ -1333,7 +1091,7 @@ export function RegistrationWizard() {
                 I declare that the owner and hostel details provided above are
                 accurate, and I agree to abide by the TNHOA Rules &amp;
                 Regulations, statutory licensing requirements, and safety
-                guidelines. I understand this portal runs in frontend demo mode.
+                guidelines and that my application will be reviewed by TNHOA.
               </span>
             </label>
             {declarationError && (
@@ -1342,6 +1100,62 @@ export function RegistrationWizard() {
               </p>
             )}
           </div>
+
+          {otpSent && !verifiedUser && (
+            <div className="rounded-2xl border border-[#147D78]/35 bg-[#147D78]/5 p-5">
+              <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Verify your email address
+              </h3>
+              <p className="mt-1 text-sm text-[#687586]">
+                Enter the 6-digit code sent to {ownerData.email}.
+              </p>
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <div className="min-w-[220px] flex-1">
+                  <label
+                    htmlFor="registration-otp"
+                    className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+                  >
+                    Email verification code
+                  </label>
+                  <Input
+                    id="registration-otp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={verificationCode}
+                    onChange={(event) =>
+                      setVerificationCode(event.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="6-digit code"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="teal"
+                  size="lg"
+                  disabled={isSubmittingRegistration}
+                  onClick={handleVerifyOtp}
+                >
+                  {isSubmittingRegistration ? "Verifying..." : "Verify and Submit"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={isSubmittingRegistration}
+                  onClick={handleResendOtp}
+                >
+                  Resend code
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {registrationError && (
+            <p role="alert" className="text-sm font-medium text-red-700">
+              {registrationError}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-6">
             <Button
@@ -1353,15 +1167,24 @@ export function RegistrationWizard() {
               <ArrowLeft className="h-4 w-4" />
               <span>Previous Step</span>
             </Button>
-            <Button
-              type="button"
-              variant="gold"
-              size="lg"
-              onClick={handleFinalSubmit}
-            >
-              <span>Submit Application &amp; Proceed to Payment</span>
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+            {(!otpSent || verifiedUser) && (
+              <Button
+                type="button"
+                variant="gold"
+                size="lg"
+                disabled={isSubmittingRegistration}
+                onClick={handleFinalSubmit}
+              >
+                <span>
+                  {isSubmittingRegistration
+                    ? "Submitting..."
+                    : verifiedUser
+                      ? "Retry application setup"
+                      : "Send verification code"}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         </div>
       )}

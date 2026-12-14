@@ -6,7 +6,7 @@ import { PaymentSuccessView } from "@/components/membership/PaymentSuccessView";
 export const metadata: Metadata = {
   title: "Application Submitted — Pending Approval",
   description:
-    "Your TNHOA membership application has been submitted in demo mode and is awaiting admin approval.",
+    "Your TNHOA membership application payment has been recorded and is awaiting admin approval.",
   alternates: { canonical: "/membership/payment-success" },
 };
 
@@ -16,7 +16,7 @@ export default function MembershipPaymentSuccessPage() {
       <PageHero
         eyebrow="Submission Confirmation"
         title="Application Submitted Successfully"
-        description="Your demo fee has been recorded and your membership application is now pending verification and approval."
+        description="Your payment has been recorded and your membership application is now pending verification and approval."
         breadcrumbs={[
           { label: "Membership", href: "/membership" },
           { label: "Submission Confirmed" },

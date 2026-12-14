@@ -44,6 +44,10 @@ export function SafeImage({
       alt={alt}
       className={className}
       onError={() => setHasError(true)}
+      unoptimized={
+        typeof src === "string" &&
+        /^(https?:\/\/|blob:|data:)/i.test(src)
+      }
       {...props}
     />
   );

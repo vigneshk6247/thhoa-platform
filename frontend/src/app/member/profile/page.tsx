@@ -9,7 +9,6 @@ import {
   memberProfileSchema,
   type MemberProfileInput,
 } from "@/schemas/membership";
-import { tnHostelAreas } from "@/data/portalMockData";
 import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
 import { inferHostelCategory } from "@/lib/licenseHelpers";
 import { isMemberApproved } from "@/lib/portalHelpers";
@@ -24,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 export default function MemberProfilePage() {
   const {
     activeMember,
+    areas,
     updateActiveMemberProfile,
     getDocumentMetaWithMemoryPreview,
   } = usePortal();
@@ -48,7 +48,7 @@ export default function MemberProfilePage() {
         ? inferHostelCategory(activeMember)
         : "MENS",
       bedCapacity: activeMember?.bedCapacity ?? 50,
-      area: activeMember?.area ?? tnHostelAreas[0],
+      area: activeMember?.area ?? "",
       address: activeMember?.address ?? "",
       pinCode: activeMember?.pinCode ?? "",
     },
@@ -75,9 +75,15 @@ export default function MemberProfilePage() {
     ? getDocumentMetaWithMemoryPreview(activeMember)
     : {};
 
-  const onSubmit = (values: MemberProfileInput) => {
-    updateActiveMemberProfile(values, passportDoc);
-    toast.success("Profile updated in active demo session.");
+  const onSubmit = async (values: MemberProfileInput) => {
+    try {
+      await updateActiveMemberProfile(values, passportDoc);
+      toast.success("Profile updated.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not update profile."
+      );
+    }
   };
 
   return (
@@ -98,7 +104,7 @@ export default function MemberProfilePage() {
                   Owner &amp; Hostel Profile
                 </h2>
                 <p className="text-xs text-[#687586]">
-                  Changes apply immediately to your local demo session.
+                  Changes are saved to your TNHOA account.
                 </p>
               </div>
               {isDirty && <Badge variant="gold">Unsaved Edits</Badge>}
@@ -231,9 +237,9 @@ export default function MemberProfilePage() {
                     className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43]"
                     {...register("area")}
                   >
-                    {tnHostelAreas.map((area) => (
-                      <option key={area} value={area}>
-                        {area}
+                    {areas.map((area) => (
+                      <option key={area.id} value={area.name}>
+                        {area.name}
                       </option>
                     ))}
                   </select>

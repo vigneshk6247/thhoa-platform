@@ -1,0 +1,1131 @@
+openapi: 3.0.3
+info:
+  title: TNHOA API
+  version: 1.0.0
+  description: |
+    REST API for TNHOA member registration, email OTP verification, membership,
+    payments, documents, hostels, licensing, meetings, administration and public content.
+    Demo payment is available only when PAYMENT_MODE=dummy and is disabled in production by default.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+  - url: https://api.example.com
+    description: Replace with the deployed API origin
+tags:
+  - name: System
+  - name: Authentication
+  - name: Applications
+  - name: Payments
+  - name: Hostels and licenses
+  - name: Meetings
+  - name: Member portal
+  - name: Administration
+  - name: Area documents
+  - name: Public
+  - name: Content management
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Read API and MongoDB health
+      responses:
+        "200": { description: API ready and database connected }
+        "503": { description: Database unavailable }
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      summary: Start email registration and send a one-time password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, ownerName, phone]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                ownerName: { type: string, minLength: 2 }
+                phone: { type: string }
+      responses:
+        "202": { description: OTP sent; development console mode writes the code to backend logs }
+        "409": { description: Email already registered }
+        "429": { description: OTP resend cooldown }
+  /api/v1/auth/resend-otp:
+    post:
+      tags: [Authentication]
+      summary: Resend registration verification code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: OTP resent }
+        "404": { description: No pending registration }
+        "429": { description: Resend cooldown }
+  /api/v1/auth/verify-otp:
+    post:
+      tags: [Authentication]
+      summary: Verify email OTP, create the member account and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "201": { description: Account created; sets HttpOnly session cookie }
+        "400": { description: OTP invalid, expired or attempts exhausted }
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Signed in; sets HttpOnly session cookie }
+        "401": { description: Invalid credentials }
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke current session
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "204": { description: Session revoked and cookie cleared }
+  /api/v1/auth/me:
+    get:
+      tags: [Authentication]
+      summary: Return current authenticated identity and role
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Current user }
+        "401": { description: Not authenticated }
+  /api/v1/applications:
+    post:
+      tags: [Applications]
+      summary: Create a membership application after registration
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerName, phone, hostelName, bedCapacity, subscriptionTier, district, area, address, pinCode]
+              properties:
+                ownerName: { type: string }
+                phone: { type: string }
+                hostelName: { type: string }
+                hostelCategory: { type: string, enum: [MENS, WOMENS] }
+                bedCapacity: { type: integer, minimum: 5, maximum: 5000 }
+                subscriptionTier: { type: string, enum: [ORDINARY_ANNUAL, ELITE_LIFETIME] }
+                district: { type: string }
+                area: { type: string }
+                address: { type: string }
+                pinCode: { type: string, pattern: "^[1-9][0-9]{5}$" }
+      responses:
+        "201": { description: Application created in payment-pending state }
+        "409": { description: Existing application in progress }
+  /api/v1/applications/mine:
+    get:
+      tags: [Applications]
+      summary: List applications belonging to the current user
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Application list, including private document metadata for the owner }
+  /api/v1/applications/{applicationId}/documents:
+    get:
+      tags: [Applications]
+      summary: List uploaded documents for an application owned by the caller
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: applicationId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Uploaded document metadata; file contents remain private }
+        "404": { description: Application not found }
+    post:
+      tags: [Applications]
+      summary: Upload a private application document (PDF, JPEG, PNG or WebP; max configured size)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: applicationId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind, file]
+              properties:
+                kind: { type: string, enum: [passportPhoto, nameBoardPhoto, aadhaarCard, hostelLicence, OTHER] }
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Uploaded document metadata }
+        "415": { description: Unsupported or invalid file content }
+  /api/v1/applications/documents/{documentId}/download:
+    get:
+      tags: [Applications]
+      summary: Download a document the caller owns or is authorized to review
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Private file stream, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "403": { description: Access denied }
+  /api/v1/applications/documents/{documentId}/preview:
+    get:
+      tags: [Applications]
+      summary: Preview an authorized member profile photo
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Private image stream }
+        "403": { description: Access denied }
+        "404": { description: Profile photo not found }
+  /api/v1/applications/admin:
+    get:
+      tags: [Applications]
+      summary: List application review queue with pagination and filters
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: area, schema: { type: string } }
+      responses:
+        "200": { description: Paged applications with attached document metadata; Area Admin results are area-scoped }
+        "403": { description: Role not permitted }
+  /api/v1/applications/admin/{applicationId}/approve:
+    post:
+      tags: [Applications]
+      summary: Approve a paid membership application (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: applicationId, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                validityDate: { type: string, format: date-time }
+      responses:
+        "200": { description: Membership activated and primary hostel created }
+        "403": { description: Super Admin required }
+        "409": { description: Application not eligible }
+  /api/v1/applications/admin/{applicationId}/reject:
+    post:
+      tags: [Applications]
+      summary: Reject a pending membership application (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: applicationId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3 }
+      responses:
+        "200": { description: Application rejected and member notified }
+  /api/v1/payments/applications/{applicationId}/order:
+    post:
+      tags: [Payments]
+      summary: Create server-priced Razorpay order or dummy payment
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: applicationId, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Provider order or dummy payment ID and amount in paise }
+        "409": { description: Application cannot accept payment }
+  /api/v1/payments/membership/renewal-order:
+    post:
+      tags: [Payments]
+      summary: Create payment order for an active Ordinary annual membership renewal
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "201": { description: Annual renewal order; verified success extends validity by one year }
+        "404": { description: No active membership }
+        "409": { description: Lifetime plan or active order already exists }
+  /api/v1/payments/branches/order:
+    post:
+      tags: [Payments]
+      summary: Create a server-priced payment order for registering an additional-area hostel branch
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, bedCapacity, district, area, address, pinCode, contactNumber]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 160 }
+                category: { type: string, enum: [MENS, WOMENS] }
+                bedCapacity: { type: integer, minimum: 5, maximum: 5000 }
+                district: { type: string }
+                area: { type: string }
+                address: { type: string }
+                pinCode: { type: string, pattern: "^[1-9][0-9]{5}$" }
+                contactNumber: { type: string }
+                additionalInfo: { type: string }
+      responses:
+        "201": { description: Server-priced branch payment order or dummy payment ID }
+        "403": { description: Active membership is required }
+        "409": { description: An active branch order already exists }
+  /api/v1/payments/membership/subscription-order:
+    post:
+      tags: [Payments]
+      summary: Create payment order for upgrading an active membership to Elite Lifetime
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "201": { description: Server-priced subscription order or dummy payment ID }
+        "404": { description: No active membership }
+        "409": { description: Lifetime plan or active order already exists }
+  /api/v1/payments/{paymentId}/simulate:
+    post:
+      tags: [Payments]
+      summary: Simulate payment success, failure, or cancellation in dummy mode only
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: paymentId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [SUCCESS, FAILED, CANCELLED] }
+      responses:
+        "200": { description: Simulated outcome; success moves application to pending approval }
+        "403": { description: Dummy payments disabled }
+  /api/v1/payments/razorpay/verify:
+    post:
+      tags: [Payments]
+      summary: Verify Razorpay checkout signature and captured payment at Razorpay
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [razorpay_order_id, razorpay_payment_id, razorpay_signature]
+              properties:
+                razorpay_order_id: { type: string }
+                razorpay_payment_id: { type: string }
+                razorpay_signature: { type: string }
+      responses:
+        "200": { description: Payment verified and membership enters review queue }
+        "400": { description: Invalid signature or payment details }
+  /api/v1/payments/razorpay/webhook:
+    post:
+      tags: [Payments]
+      summary: Razorpay signed webhook endpoint; configure this URL in the Razorpay dashboard
+      description: Verifies the raw request body signature and processes captured/failed events idempotently.
+      parameters:
+        - in: header
+          name: x-razorpay-signature
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Webhook accepted or safely ignored }
+        "400": { description: Invalid signature or amount mismatch }
+  /api/v1/hostels:
+    get:
+      tags: [Hostels and licenses]
+      summary: List hostels in the caller's permitted scope
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: area, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        "200": { description: Paged, role-scoped hostel list }
+    post:
+      tags: [Hostels and licenses]
+      summary: Register a free branch in an eligible area for an active member
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HostelInput" }
+      responses:
+        "201": { description: Free-area branch registered and active }
+        "402": { description: New-area branches require the branch payment flow }
+        "403": { description: Active membership required }
+  /api/v1/hostels/{hostelId}/review:
+    post:
+      tags: [Hostels and licenses]
+      summary: Approve or reject a paid new-area branch (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string }
+      responses:
+        "200": { description: Branch review completed }
+        "404": { description: Pending branch not found }
+  /api/v1/hostels/{hostelId}:
+    patch:
+      tags: [Hostels and licenses]
+      summary: Update an owned hostel
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [{ $ref: "#/components/schemas/HostelInput" }] }
+      responses:
+        "200": { description: Hostel updated }
+        "404": { description: Hostel not found }
+  /api/v1/hostels/{hostelId}/documents:
+    post:
+      tags: [Hostels and licenses]
+      summary: Upload a document or persist hostel logo/photo media
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind, file]
+              properties:
+                kind: { type: string, enum: [passportPhoto, nameBoardPhoto, aadhaarCard, hostelLicence, OTHER] }
+                mediaType: { type: string, enum: [LOGO, PHOTO] }
+                mediaId: { type: string, description: Stable photo ID; use "logo" for the logo }
+                label: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Document metadata and persisted media reference }
+  /api/v1/hostels/{hostelId}/media/{mediaId}:
+    delete:
+      tags: [Hostels and licenses]
+      summary: Remove an owned hostel logo or photograph reference
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+        - { in: path, name: mediaId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Media reference removed }
+        "404": { description: Hostel or media not found }
+  /api/v1/hostels/{hostelId}/licenses:
+    get:
+      tags: [Hostels and licenses]
+      summary: List licenses for a hostel, scoped to owner or authorized admins
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: License records }
+    post:
+      tags: [Hostels and licenses]
+      summary: Submit first-time license for review
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, licenseNumber, issueDate, expiryDate, documentId]
+              properties:
+                type: { type: string, enum: [FSSAI, BUILDING_STABILITY, FIRE_SAFETY, SANITARY, SINGLE_WINDOW] }
+                licenseNumber: { type: string }
+                issueDate: { type: string, format: date }
+                expiryDate: { type: string, format: date }
+                documentId: { type: string }
+      responses:
+        "201": { description: License submitted }
+  /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew:
+    post:
+      tags: [Hostels and licenses]
+      summary: Submit a license renewal for Area Admin review
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+        - { in: path, name: licenseId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [licenseNumber, issueDate, expiryDate, documentId]
+              properties:
+                licenseNumber: { type: string }
+                issueDate: { type: string, format: date }
+                expiryDate: { type: string, format: date }
+                documentId: { type: string }
+      responses:
+        "201": { description: Renewal submitted }
+  /api/v1/hostels/{hostelId}/licenses/{licenseId}/review:
+    post:
+      tags: [Hostels and licenses]
+      summary: Review first-time license (Super Admin) or renewal (assigned Area Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+        - { in: path, name: licenseId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string }
+      responses:
+        "200": { description: License reviewed }
+  /api/v1/hostels/documents/{documentId}/download:
+    get:
+      tags: [Hostels and licenses]
+      summary: Download a document after owner/role/area authorization
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Private file stream }
+        "403": { description: Access denied }
+  /api/v1/meetings:
+    get:
+      tags: [Meetings]
+      summary: List meetings; Area Admin results are limited to assigned areas
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string, enum: [UPCOMING, COMPLETED, CANCELLED] } }
+      responses:
+        "200": { description: Meeting list }
+    post:
+      tags: [Meetings]
+      summary: Schedule an area or statewide meeting
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, date, startTime, endTime, venue, address, district, area, description]
+              properties:
+                title: { type: string }
+                date: { type: string, format: date-time }
+                startTime: { type: string }
+                endTime: { type: string }
+                venue: { type: string }
+                address: { type: string }
+                district: { type: string }
+                area: { type: string }
+                description: { type: string }
+                agenda: { type: array, items: { type: string } }
+                additionalDetails: { type: string }
+                targetAudience: { type: string, enum: [ALL_MEMBERS_AND_EXECUTIVES, ONLY_AREA_EXECUTIVES] }
+      responses:
+        "201": { description: Meeting created; audience notified }
+        "403": { description: Area outside assignment }
+  /api/v1/meetings/{meetingId}:
+    patch:
+      tags: [Meetings]
+      summary: Edit an upcoming meeting (Super Admin or assigned Area Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Meeting updated }
+  /api/v1/meetings/{meetingId}/cancel:
+    post:
+      tags: [Meetings]
+      summary: Cancel an upcoming meeting
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Meeting cancelled and audience notified }
+  /api/v1/meetings/{meetingId}/attendance:
+    get:
+      tags: [Meetings]
+      summary: Get meeting attendance roster
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Attendance records }
+  /api/v1/meetings/{meetingId}/attendance/{memberId}:
+    put:
+      tags: [Meetings]
+      summary: Set member attendance status
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+        - { in: path, name: memberId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [PRESENT, ABSENT, EXPECTED] }
+      responses:
+        "200": { description: Attendance upserted }
+  /api/v1/me/profile:
+    patch:
+      tags: [Member portal]
+      summary: Update own name and phone
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ownerName: { type: string }
+                phone: { type: string }
+      responses:
+        "200": { description: Profile updated }
+  /api/v1/me/membership:
+    get:
+      tags: [Member portal]
+      summary: List own membership applications and status
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Membership/application list }
+  /api/v1/me/hostels:
+    get:
+      tags: [Member portal]
+      summary: List hostels in own or assigned Area Admin scope
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Scoped hostel list }
+  /api/v1/me/notifications:
+    get:
+      tags: [Member portal]
+      summary: List own notifications
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Paged notification list }
+  /api/v1/me/notifications/{notificationId}/read:
+    patch:
+      tags: [Member portal]
+      summary: Mark own notification read
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: notificationId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Notification updated }
+  /api/v1/me/notifications/read-all:
+    post:
+      tags: [Member portal]
+      summary: Mark all own notifications read
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Modified count }
+  /api/v1/admin/members:
+    get:
+      tags: [Administration]
+      summary: List member applications in caller's authorized scope
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: area, schema: { type: string } }
+      responses:
+        "200": { description: Paged member list }
+  /api/v1/admin/dashboard:
+    get:
+      tags: [Administration]
+      summary: Get dashboard counts in caller's authorized scope
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Application, membership, hostel, license, meeting, and notification counts }
+  /api/v1/admin/licenses:
+    get:
+      tags: [Administration]
+      summary: List licenses for statewide or assigned area review
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string } }
+      responses:
+        "200": { description: Paged scoped license records }
+  /api/v1/admin/certificates:
+    get:
+      tags: [Administration]
+      summary: List active membership data for certificate and ID-card rendering
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Approved member certificate data }
+  /api/v1/admin/documents:
+    get:
+      tags: [Administration]
+      summary: List uploaded documents for administrative review
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: applicationId, schema: { type: string } }
+        - { in: query, name: hostelId, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [PENDING, APPROVED, REJECTED] } }
+      responses:
+        "200": { description: Document metadata without private storage keys }
+  /api/v1/admin/documents/{documentId}/review:
+    post:
+      tags: [Administration]
+      summary: Approve or reject a submitted document (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string }
+      responses:
+        "200": { description: Review decision saved }
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [Administration]
+      summary: Read paginated administrative audit history (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+      responses:
+        "200": { description: Audit log entries }
+  /api/v1/admin/enquiries:
+    get:
+      tags: [Administration]
+      summary: List contact enquiries for office follow-up
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
+        - { in: query, name: status, schema: { type: string, enum: [NEW, IN_PROGRESS, CLOSED] } }
+      responses:
+        "200": { description: Paged enquiry list }
+  /api/v1/admin/enquiries/{enquiryId}:
+    patch:
+      tags: [Administration]
+      summary: Update enquiry follow-up status (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: enquiryId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [NEW, IN_PROGRESS, CLOSED] }
+      responses:
+        "200": { description: Enquiry status updated }
+  /api/v1/admin/members/{userId}/status:
+    patch:
+      tags: [Administration]
+      summary: Suspend or reinstate a user (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED] }
+      responses:
+        "200": { description: Status updated and sessions revoked }
+  /api/v1/admin/districts:
+    get:
+      tags: [Administration]
+      summary: List active districts
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: District list }
+    post:
+      tags: [Administration]
+      summary: Create a district (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                state: { type: string, default: Tamil Nadu }
+      responses:
+        "201": { description: District created }
+  /api/v1/admin/areas:
+    get:
+      tags: [Administration]
+      summary: List areas (filtered for Area Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Area list }
+    post:
+      tags: [Administration]
+      summary: Create area (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [district, name, code]
+              properties:
+                district: { type: string }
+                name: { type: string }
+                code: { type: string }
+                description: { type: string }
+      responses:
+        "201": { description: Area created }
+  /api/v1/admin/areas/{areaId}:
+    patch:
+      tags: [Administration]
+      summary: Update area (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: areaId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Area updated }
+  /api/v1/admin/area-admins:
+    get:
+      tags: [Administration]
+      summary: List Area Admin accounts
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Area Admin list }
+  /api/v1/admin/administrators:
+    get:
+      tags: [Administration]
+      summary: List active statewide administrators
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Active Super Admin and Admin accounts }
+  /api/v1/admin/area-admins/{userId}/status:
+    patch:
+      tags: [Administration]
+      summary: Activate or suspend an Area Admin (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED] }
+      responses:
+        "200": { description: Area Admin status changed and sessions revoked }
+  /api/v1/admin/area-admins/{userId}/areas:
+    put:
+      tags: [Administration]
+      summary: Assign areas to an existing account and grant Area Admin role
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [areas]
+              properties:
+                areas: { type: array, minItems: 1, items: { type: string } }
+      responses:
+        "200": { description: Scope assigned }
+  /api/v1/admin/area-admins/{userId}:
+    delete:
+      tags: [Administration]
+      summary: Remove Area Admin role and revoke sessions
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Role removed }
+  /api/v1/area-documents:
+    get:
+      tags: [Area documents]
+      summary: List submitted area documents
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Area Admin sees own submissions; statewide admins see all }
+    post:
+      tags: [Area documents]
+      summary: Upload and submit an Area Admin document
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [area, documentName, file]
+              properties:
+                area: { type: string }
+                documentName: { type: string }
+                licenseType: { type: string }
+                licenseNumber: { type: string }
+                issueDate: { type: string, format: date }
+                expiryDate: { type: string, format: date }
+                notes: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Document submitted for review }
+  /api/v1/area-documents/{documentId}/renew:
+    post:
+      tags: [Area documents]
+      summary: Submit a renewed version of an Area Admin document
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                documentName: { type: string }
+                licenseType: { type: string }
+                licenseNumber: { type: string }
+                issueDate: { type: string, format: date }
+                expiryDate: { type: string, format: date }
+                notes: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Renewal submitted for Super Admin review }
+  /api/v1/admin/area-documents/{documentId}/review:
+    post:
+      tags: [Area documents]
+      summary: Approve or reject Area Admin document (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+                reason: { type: string }
+      responses:
+        "200": { description: Review decision saved and submitter notified }
+  /api/v1/admin/content/type/{type}:
+    get:
+      tags: [Content management]
+      summary: List all content entries of a type (Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] } }
+      responses:
+        "200": { description: Content list }
+  /api/v1/admin/content:
+    post:
+      tags: [Content management]
+      summary: Create content draft or publication (Super Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, title, data]
+              properties:
+                type: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] }
+                slug: { type: string }
+                title: { type: string }
+                status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+                publishAt: { type: string, format: date-time }
+                data: { type: object, additionalProperties: true }
+      responses:
+        "201": { description: Content created }
+  /api/v1/admin/content/{contentId}:
+    patch:
+      tags: [Content management]
+      summary: Update content (Super Admin)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: contentId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Content updated }
+  /api/v1/public/areas:
+    get:
+      tags: [Public]
+      summary: List active areas
+      responses:
+        "200": { description: Active area list }
+  /api/v1/public/hostels/{hostelId}/media/{mediaId}:
+    get:
+      tags: [Public]
+      summary: Retrieve a referenced public hostel logo or photograph
+      parameters:
+        - { in: path, name: hostelId, required: true, schema: { type: string } }
+        - { in: path, name: mediaId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Image stream }
+        "404": { description: Hostel media not found }
+  /api/v1/public/membership/plans:
+    get:
+      tags: [Public]
+      summary: Get server-configured membership fees
+      responses:
+        "200": { description: Tier amounts in INR paise }
+  /api/v1/public/content/{type}:
+    get:
+      tags: [Public]
+      summary: List published news, events, gallery or regulations
+      parameters:
+        - { in: path, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] } }
+      responses:
+        "200": { description: Published content }
+  /api/v1/public/content/{type}/{slug}:
+    get:
+      tags: [Public]
+      summary: Get a published content item by slug
+      parameters:
+        - { in: path, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] } }
+        - { in: path, name: slug, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Published content item }
+        "404": { description: Not found }
+  /api/v1/public/enquiries:
+    post:
+      tags: [Public]
+      summary: Submit public contact enquiry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, subject, message]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                subject: { type: string }
+                message: { type: string }
+      responses:
+        "201": { description: Enquiry accepted }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: tnhoa_access
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    HostelInput:
+      type: object
+      required: [name, bedCapacity, district, area, address, pinCode, contactNumber]
+      properties:
+        name: { type: string }
+        category: { type: string, enum: [MENS, WOMENS] }
+        bedCapacity: { type: integer, minimum: 5, maximum: 5000 }
+        district: { type: string }
+        area: { type: string }
+        address: { type: string }
+        pinCode: { type: string, pattern: "^[1-9][0-9]{5}$" }
+        contactNumber: { type: string }
+        additionalInfo: { type: string, maxLength: 600 }

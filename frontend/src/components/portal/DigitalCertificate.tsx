@@ -10,6 +10,8 @@ import { generateMockQrData } from "@/lib/portalHelpers";
 import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
+import { loadMemberProfileImage } from "@/services/profile-photo.service";
 
 interface DigitalCertificateProps {
   member: MemberAccount;
@@ -39,7 +41,6 @@ function CertificateSurface({
   approvalDate,
   validityDate,
   qrValue,
-  ownerPhotoSrc,
   compact,
 }: {
   member: MemberAccount;
@@ -52,7 +53,6 @@ function CertificateSurface({
   approvalDate: string;
   validityDate: string;
   qrValue: string;
-  ownerPhotoSrc: string;
   compact: boolean;
 }) {
   return (
@@ -148,8 +148,8 @@ function CertificateSurface({
             {/* Right: Owner Photo + QR */}
             <div className="flex flex-row items-center justify-between gap-4 md:col-span-3 md:flex-col md:items-end">
               <div className="relative h-28 w-24 overflow-hidden rounded-xl border-2 border-[#D6A94F] bg-white shadow-sm">
-                <SafeImage
-                  src={ownerPhotoSrc}
+                <MemberProfilePhoto
+                  member={member}
                   alt={member.ownerName}
                   fill
                   sizes="96px"
@@ -323,7 +323,9 @@ export function DigitalCertificate({
     ctx.fillText(displayHostelName, 86, 452);
 
     // Owner photo on top-right of body
-    const ownerImg = await loadImage(ownerPhotoSrc);
+    const ownerImg = member.ownerPhotoDocumentId
+      ? await loadMemberProfileImage(member.ownerPhotoDocumentId)
+      : await loadImage(ownerPhotoSrc);
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(1080, 270, 220, 250);
     ctx.strokeStyle = "#D6A94F";
@@ -462,7 +464,6 @@ export function DigitalCertificate({
           approvalDate={approvalDate}
           validityDate={validityDate}
           qrValue={qrValue}
-          ownerPhotoSrc={ownerPhotoSrc}
           compact={compact}
         />
       )}
@@ -530,7 +531,6 @@ export function DigitalCertificate({
               approvalDate={approvalDate}
               validityDate={validityDate}
               qrValue={qrValue}
-              ownerPhotoSrc={ownerPhotoSrc}
               compact={compact}
             />
             <div className="mt-5 flex flex-wrap justify-end gap-3">

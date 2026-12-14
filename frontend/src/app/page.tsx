@@ -10,7 +10,6 @@ import { CommitteeSection } from "@/components/home/CommitteeSection";
 import { EventsSection } from "@/components/home/EventsSection";
 import { NewsSection } from "@/components/home/NewsSection";
 import { GallerySection } from "@/components/home/GallerySection";
-import { TestimonialsSection } from "@/components/home/TestimonialsSection";
 import { CTASection } from "@/components/home/CTASection";
 
 export const metadata: Metadata = {
@@ -21,6 +20,8 @@ export const metadata: Metadata = {
     canonical: "/",
   },
 };
+
+export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   return (
@@ -36,7 +37,6 @@ export default function HomePage() {
       <EventsSection />
       <NewsSection />
       <GallerySection />
-      <TestimonialsSection />
       <CTASection />
     </>
   );

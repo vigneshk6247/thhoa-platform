@@ -9,7 +9,7 @@ export const membershipTiers: MembershipTier[] = [
     id: "ordinary",
     name: "Ordinary Membership",
     subtitle: "Annual Association Membership",
-    fee: "₹2,000",
+    fee: "₹3,000",
     feePeriod: "per branch / year",
     validity: "Annual (Renewable Dec–Jan)",
     eligibility:
@@ -27,7 +27,7 @@ export const membershipTiers: MembershipTier[] = [
       "Collective protection for legally compliant operations",
     ],
     notes: [
-      "Separate ₹2,000 fee applies for branches in different locations.",
+      "Separate ₹3,000 fee applies for branches in different locations.",
       "Multiple branches within the same locality require no additional fee.",
       "Renewal is mandatory every year during the December–January window.",
     ],
@@ -63,7 +63,7 @@ export const membershipTiers: MembershipTier[] = [
 export const membershipComparison: MembershipComparisonRow[] = [
   {
     feature: "Published Fee",
-    ordinary: "₹2,000 per branch / year",
+    ordinary: "₹3,000 per branch / year",
     elite: "₹20,000 per branch (one-time)",
   },
   {
@@ -109,7 +109,7 @@ export const membershipFaqs: MembershipFAQ[] = [
     id: "multi-branch",
     question: "How are fees structured if I operate multiple hostel branches?",
     answer:
-      "Under Ordinary Membership, if a member operates branches in different locations, a separate ₹2,000 annual fee applies per branch. If multiple branches are located within the same locality/area, no additional fee is required. Every branch must be reported to the zonal team.",
+      "Under Ordinary Membership, if a member operates branches in different locations, a separate ₹3,000 annual fee applies per branch. If multiple branches are located within the same locality/area, no additional fee is required. Every branch must be reported to the zonal team.",
   },
   {
     id: "portal-status",
@@ -121,7 +121,7 @@ export const membershipFaqs: MembershipFAQ[] = [
     id: "fee-verification",
     question: "Are the listed membership fees final?",
     answer:
-      "The fees shown (₹2,000/year for Ordinary and ₹20,000 lifetime for Elite) reflect the figures currently published by TNHOA on tnhoa.in. Prospective members should verify current fee schedules and bank account details directly with the association prior to remittance.",
+      "The fees shown (₹3,000/year for Ordinary and ₹20,000 lifetime for Elite) reflect the figures currently published by TNHOA on tnhoa.in. Prospective members should verify current fee schedules and bank account details directly with the association prior to remittance.",
   },
   {
     id: "meetings",

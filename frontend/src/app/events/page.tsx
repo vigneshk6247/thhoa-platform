@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/events" },
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function EventsPage() {
   const events = await tnhoaService.getEvents();
 
@@ -22,7 +24,7 @@ export default async function EventsPage() {
         title="Events, Zonal Meets & Awareness Programmes"
         description="TNHOA conducts a minimum of ten official meetings each year covering local civic coordination, compliance training, and annual general body sessions."
         breadcrumbs={[{ label: "Events" }]}
-        badge="Sample Schedule Preview"
+        badge="Published Calendar"
       />
 
       <section className="bg-[#F4F2ED] py-16 sm:py-20">

@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Calendar, CalendarPlus, Edit3, Lock, MapPin, Save, Users, X } from "lucide-react";
-import { tnHostelAreas } from "@/data/portalMockData";
 import { isMeetingLockedFromEdits } from "@/lib/portalHelpers";
 import type {
   MeetingRecord,
@@ -19,7 +18,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminMeetingsPage() {
-  const { activeAdmin, meetings, updateMeeting } = usePortal();
+  const { activeAdmin, areas, meetings, updateMeeting } = usePortal();
   const [editingMeeting, setEditingMeeting] = useState<MeetingRecord | null>(
     null
   );
@@ -64,27 +63,31 @@ export default function AdminMeetingsPage() {
     setTargetAudience(m.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES");
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMeeting) return;
-    updateMeeting(
-      editingMeeting.id,
-      {
-        title,
-        date,
-        time,
-        venue,
-        address,
-        area,
-        description,
-        agendaText,
-        additionalDetails,
-        targetAudience,
-      },
-      template
-    );
-    toast.success(`Updated meeting: ${title}`);
-    setEditingMeeting(null);
+    try {
+      await updateMeeting(
+        editingMeeting.id,
+        {
+          title,
+          date,
+          time,
+          venue,
+          address,
+          area,
+          description,
+          agendaText,
+          additionalDetails,
+          targetAudience,
+        },
+        template
+      );
+      toast.success(`Updated meeting: ${title}`);
+      setEditingMeeting(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update meeting.");
+    }
   };
 
   return (
@@ -181,9 +184,9 @@ export default function AdminMeetingsPage() {
                   className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
                 >
                   {isSuper && <option value="All Tamil Nadu">All Tamil Nadu</option>}
-                  {tnHostelAreas.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
+                  {areas.map((a) => (
+                    <option key={a.id} value={a.name}>
+                      {a.name}
                     </option>
                   ))}
                 </select>
