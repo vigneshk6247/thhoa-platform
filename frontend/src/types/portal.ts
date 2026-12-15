@@ -313,6 +313,11 @@ export interface AttendanceRecord {
 
 export type AdminRole = "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
 
+export interface AdminScope {
+  type: "STATEWIDE" | "AREA" | "PERSONAL";
+  areas: string[];
+}
+
 export interface AdminUser {
   id: string;
   memberIdNumber?: string;
@@ -326,6 +331,7 @@ export interface AdminUser {
   assignedDistricts?: string[];
   assignedArea: string;
   assignedAreas?: string[];
+  scope?: AdminScope;
   subscriptionTier?: SubscriptionTier;
   title: string;
 }

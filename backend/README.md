@@ -120,7 +120,7 @@ Existing Ordinary annual members can start renewal with `POST /api/v1/payments/m
 
 ### 6. Member and association operations
 
-- Member profile: `PATCH /api/v1/me/profile`.
+- Member and administrator profile: `GET/PATCH /api/v1/me/profile`. The profile response includes effective scope; statewide administrators receive the active area list.
 - Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members can add branches after an active membership.
 - Hostel documents and licenses: upload with `POST /api/v1/hostels/{hostelId}/documents`; submit first-time licenses with `POST /api/v1/hostels/{hostelId}/licenses`; submit renewals with `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew`.
 - License review: `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/review`; Super Admin handles first-time review, assigned Area Admin handles renewals.
@@ -128,9 +128,9 @@ Existing Ordinary annual members can start renewal with `POST /api/v1/payments/m
 - A daily scheduled worker creates deduplicated member notifications as a license approaches expiry and when it expires.
 - Membership data: approval creates a separate `Membership` record; `GET /api/v1/me/membership` returns the member's memberships and applications.
 - Areas and roles: `/api/v1/admin/areas` and `/api/v1/admin/area-admins` endpoints maintain scope; `SUPER_ADMIN` is the only role that can change assignments.
-- Area Admin documents: `/api/v1/area-documents` upload/list and `/api/v1/admin/area-documents/{documentId}/review`.
+- Area Admin documents: `/api/v1/area-documents` upload/list and `/api/v1/admin/area-documents/{documentId}/review`. Super Admins can list all submissions and receive notifications for new submissions.
 - Content and contact: public content is read from `/api/v1/public/content/...`; admin content authoring is under `/api/v1/admin/content`. Public enquiries use `/api/v1/public/enquiries` and staff review them under `/api/v1/admin/enquiries`.
-- Dashboard, licenses, member lists, certificates, documents and audit records have read endpoints under `/api/v1/admin`.
+- Dashboard, licenses, member lists, membership and area certificates, documents and audit records have read endpoints under `/api/v1/admin`.
 
 ## Roles and access policy
 

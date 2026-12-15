@@ -7,6 +7,7 @@ const { z } = require("zod");
 const { config } = require("../config");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
+const { getUserProfile } = require("../userProfile");
 const {
   User, MembershipApplication, Hostel, Notification, Area, District,
   AreaDocument, Document, Content, License, AuditLog, ContactEnquiry, Meeting, Membership,
@@ -64,15 +65,11 @@ router.patch("/me/profile", asyncHandler(async (req, res) => {
       { $set: hostelUpdates }
     );
   }
-  res.json({
-    user: {
-      id: req.user.id,
-      email: req.user.email,
-      ownerName: req.user.ownerName,
-      phone: req.user.phone,
-      role: req.user.role,
-    },
-  });
+  res.json({ user: await getUserProfile(req.user) });
+}));
+
+router.get("/me/profile", asyncHandler(async (req, res) => {
+  res.json({ user: await getUserProfile(req.user) });
 }));
 
 router.get("/me/membership", asyncHandler(async (req, res) => {
@@ -184,10 +181,16 @@ router.get("/admin/licenses", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), 
 }));
 
 router.get("/admin/certificates", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
-  const items = await MembershipApplication.find({ membershipStatus: "ACTIVE" }).select(
-    "ownerName email phone hostelName district area membershipNumber subscriptionTier validityDate approvedAt"
-  ).sort({ ownerName: 1 });
-  res.json({ items });
+  const [items, areaDocuments] = await Promise.all([
+    MembershipApplication.find({ membershipStatus: "ACTIVE" }).select(
+      "ownerName email phone hostelName district area membershipNumber subscriptionTier validityDate approvedAt"
+    ).sort({ ownerName: 1 }),
+    AreaDocument.find()
+      .populate("areaAdmin", "email ownerName phone")
+      .populate("document", "kind originalName mimeType size")
+      .sort({ createdAt: -1 }),
+  ]);
+  res.json({ items, areaDocuments });
 }));
 
 router.get("/admin/documents", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
@@ -426,6 +429,16 @@ router.post("/area-documents", allowRoles("AREA_ADMIN"), upload.single("file"), 
     document: doc._id,
     history: [{ action: "UPLOADED", actor: req.user._id }],
   });
+  const superAdmins = await User.find({ role: "SUPER_ADMIN", status: "ACTIVE" }).select("_id");
+  if (superAdmins.length) {
+    await Notification.insertMany(superAdmins.map(({ _id }) => ({
+      recipient: _id,
+      title: "Area certificate submitted",
+      message: `${areaDocument.documentName} for ${areaDocument.area} was submitted for review.`,
+      category: "AREA_ADMIN_DOCUMENT",
+      data: { areaDocumentId: String(areaDocument._id), area: areaDocument.area, targetRole: "SUPER_ADMIN" },
+    })));
+  }
   res.status(201).json({ areaDocument });
 }));
 
@@ -491,7 +504,7 @@ router.post("/admin/area-documents/:documentId/review", allowRoles("SUPER_ADMIN"
     title: `Area document ${input.decision.toLowerCase()}`,
     message: input.decision === "APPROVED" ? `${areaDocument.documentName} was approved.` : `${areaDocument.documentName} was rejected: ${input.reason}`,
     category: "AREA_ADMIN_DOCUMENT",
-    data: { areaDocumentId: areaDocument.id },
+    data: { areaDocumentId: areaDocument.id, area: areaDocument.area, targetRole: "AREA_EXECUTIVE" },
   });
   await audit(req, `AREA_DOCUMENT_${input.decision}`, "AreaDocument", areaDocument.id);
   res.json({ areaDocument });

@@ -630,6 +630,12 @@ paths:
       responses:
         "200": { description: Attendance upserted }
   /api/v1/me/profile:
+    get:
+      tags: [Member portal]
+      summary: Read own profile and effective administrative scope
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Current profile including statewide or assigned-area scope }
     patch:
       tags: [Member portal]
       summary: Update own name and phone
@@ -718,10 +724,10 @@ paths:
   /api/v1/admin/certificates:
     get:
       tags: [Administration]
-      summary: List active membership data for certificate and ID-card rendering
+      summary: List membership certificate data and area certificate submissions
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       responses:
-        "200": { description: Approved member certificate data }
+        "200": { description: Approved member certificate data and all area document submissions }
   /api/v1/admin/documents:
     get:
       tags: [Administration]

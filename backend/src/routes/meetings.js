@@ -34,22 +34,31 @@ function assertAreaPermission(user, area) {
 async function notifyMeeting(meeting, verb) {
   let recipients;
   if (meeting.targetAudience === "ONLY_AREA_EXECUTIVES") {
-    recipients = await User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: meeting.area }).select("_id");
+    const areaAdmins = await User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: meeting.area }).select("_id");
+    recipients = areaAdmins.map(({ _id }) => ({ _id, targetRole: "AREA_EXECUTIVE" }));
   } else {
     const apps = await MembershipApplication.find({
       membershipStatus: "ACTIVE",
       ...(meeting.area === "All Tamil Nadu" ? {} : { area: meeting.area }),
     }).select("user");
-    recipients = apps.map((app) => ({ _id: app.user }));
+    recipients = apps.map((app) => ({ _id: app.user, targetRole: "MEMBER" }));
   }
+  const superAdmins = await User.find({ role: "SUPER_ADMIN", status: "ACTIVE" }).select("_id");
+  recipients.push(...superAdmins.map(({ _id }) => ({ _id, targetRole: "SUPER_ADMIN" })));
+  recipients = [...new Map(recipients.map((recipient) => [String(recipient._id), recipient])).values()];
   if (!recipients.length) return;
   const message = `${meeting.title} (${meeting.date.toISOString().slice(0, 10)}) has been ${verb}.`;
-  await Notification.insertMany(recipients.map(({ _id }) => ({
+  await Notification.insertMany(recipients.map(({ _id, targetRole }) => ({
     recipient: _id,
     title: `Meeting ${verb}`,
     message,
     category: "MEETING",
-    data: { meetingId: String(meeting._id), area: meeting.area },
+    data: {
+      meetingId: String(meeting._id),
+      area: meeting.area,
+      targetAudience: meeting.targetAudience,
+      targetRole,
+    },
   })));
 }
 
@@ -86,7 +95,9 @@ router.patch("/:meetingId", allowRoles("SUPER_ADMIN", "AREA_ADMIN"), asyncHandle
   if (!meeting) throw new HttpError(404, "Meeting not found.");
   assertAreaPermission(req.user, meeting.area);
   assertAreaPermission(req.user, input.area || meeting.area);
-  if (meeting.status !== "UPCOMING") throw new HttpError(409, "Only upcoming meetings can be edited.");
+  if (req.user.role !== "SUPER_ADMIN" && meeting.status !== "UPCOMING") {
+    throw new HttpError(409, "Only upcoming meetings can be edited.");
+  }
   Object.assign(meeting, input);
   await meeting.save();
   await notifyMeeting(meeting, "updated");

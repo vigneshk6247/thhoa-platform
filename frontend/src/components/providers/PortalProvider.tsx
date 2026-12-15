@@ -128,6 +128,7 @@ interface PortalContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: true; admin: AdminUser } | { ok: false; error: string }>;
+  updateAdminProfile: (input: { ownerName: string; phone: string }) => Promise<AuthUser>;
   signOutAdmin: () => void;
   approveMemberApplication: (memberId: string) => Promise<void>;
   rejectMemberApplication: (memberId: string, reason?: string) => Promise<void>;
@@ -350,6 +351,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             role: user.role,
             assignedArea: assignedAreas[0] ?? "",
             assignedAreas,
+            scope: user.scope,
             title: roleLabel,
           });
         }
@@ -461,6 +463,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       role: user.role,
       assignedArea: assignedAreas[0] ?? "",
       assignedAreas,
+      scope: user.scope,
       title:
         user.role === "SUPER_ADMIN"
           ? "Super Admin"
@@ -469,6 +472,19 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             : "Area Admin",
     });
   }, []);
+
+  const updateAdminProfile = useCallback(
+    async (input: { ownerName: string; phone: string }) => {
+      if (!activeAdmin) throw new Error("Administrator profile not loaded.");
+      const { user } = await apiRequest<{ user: AuthUser }>("/me/profile", {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      });
+      await refreshCurrentSession();
+      return user;
+    },
+    [activeAdmin, refreshCurrentSession]
+  );
 
   const submitRegistrationApplication = useCallback(
     async (
@@ -1153,7 +1169,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       if (activeAdmin?.role !== "SUPER_ADMIN" && activeAdmin?.role !== "AREA_ADMIN") throw new Error("You do not have permission to edit meetings.");
       const existing = meetings.find((meeting) => meeting.id === meetingId);
       if (!existing) throw new Error("Meeting not found.");
-      if (isMeetingLockedFromEdits(existing)) throw new Error("This meeting can no longer be edited.");
+      if (
+        activeAdmin?.role !== "SUPER_ADMIN" &&
+        isMeetingLockedFromEdits(existing)
+      ) {
+        throw new Error("This meeting can no longer be edited.");
+      }
       const area = areas.find((item) => item.name === input.area);
       if (input.area !== "All Tamil Nadu" && !area) throw new Error("Select an active area.");
       const [defaultStart = "", defaultEnd = ""] = input.time.split(/\s*(?:\u2013|-)\s*/);
@@ -1547,6 +1568,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       addHostel,
       updateHostel,
       signInAdmin,
+      updateAdminProfile,
       signOutAdmin,
       approveMemberApplication,
       rejectMemberApplication,
@@ -1604,6 +1626,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       addHostel,
       updateHostel,
       signInAdmin,
+      updateAdminProfile,
       signOutAdmin,
       approveMemberApplication,
       rejectMemberApplication,

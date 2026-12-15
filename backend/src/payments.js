@@ -102,7 +102,7 @@ async function settlePayment(payment, status, providerPaymentId) {
               title: "New area hostel branch awaiting approval",
               message: `${hostel.name} in ${hostel.area} was submitted for verification.`,
               category: "HOSTEL",
-              data: { hostelId: String(hostel._id), ownerId: String(current.owner) },
+              data: { hostelId: String(hostel._id), ownerId: String(current.owner), area: hostel.area, targetRole: "SUPER_ADMIN" },
             })),
             { session }
           );
@@ -147,6 +147,22 @@ async function settlePayment(payment, status, providerPaymentId) {
           category: "MEMBERSHIP",
           data: { applicationId: String(current.application) },
         }], { session });
+        const superAdmins = await User.find({
+          role: "SUPER_ADMIN",
+          status: "ACTIVE",
+        }).select("_id").session(session);
+        if (superAdmins.length) {
+          await Notification.create(
+            superAdmins.map((admin) => ({
+              recipient: admin._id,
+              title: "Membership application awaiting review",
+              message: "A paid membership application is ready for review.",
+              category: "MEMBERSHIP",
+              data: { applicationId: String(current.application), targetRole: "SUPER_ADMIN" },
+            })),
+            { session }
+          );
+        }
       } else if (current.purpose === "APPLICATION") {
         await MembershipApplication.updateOne(
           { _id: current.application, paymentStatus: { $ne: "SUCCESS" } },

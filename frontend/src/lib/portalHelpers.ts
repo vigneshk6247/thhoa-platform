@@ -892,8 +892,8 @@ export function getScopedMemberNotifications(
 }
 
 /**
- * Meetings scheduled by Super Admin or Admins (President, Secretary, VP, Joint Secretary)
- * are locked against editing, updating, cancelling, or deleting by anyone.
+ * Meetings scheduled by statewide admins are locked for other roles.
+ * Super Admin edit actions may explicitly override this restriction.
  */
 export function isMeetingLockedFromEdits(
   meeting: Pick<MeetingRecord, "createdByRole">

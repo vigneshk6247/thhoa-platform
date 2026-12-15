@@ -1,4 +1,5 @@
 import { apiRequest } from "@/services/api-client";
+import type { AdminScope } from "@/types/portal";
 
 export interface AuthUser {
   id: string;
@@ -7,6 +8,7 @@ export interface AuthUser {
   phone?: string;
   role: "MEMBER" | "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
   assignedAreas?: string[];
+  scope?: AdminScope;
 }
 
 interface AuthResponse {
@@ -51,6 +53,11 @@ export const authService = {
 
   async currentUser() {
     const response = await apiRequest<AuthResponse>("/auth/me");
+    return response.user;
+  },
+
+  async currentProfile() {
+    const response = await apiRequest<AuthResponse>("/me/profile");
     return response.user;
   },
 

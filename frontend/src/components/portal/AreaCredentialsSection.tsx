@@ -26,8 +26,10 @@ export function AreaCredentialsSection({
   const { hostels, areas, areaAdmins } = usePortal();
 
   const resolvedHostels = useMemo(
-    () => memberHostels ?? hostels.filter((h) => h.ownerId === member.id),
-    [hostels, member.id, memberHostels]
+    () =>
+      memberHostels ??
+      hostels.filter((h) => h.ownerId === (member.backendUserId ?? member.id)),
+    [hostels, member.backendUserId, member.id, memberHostels]
   );
 
   const areaCertificates = useMemo(

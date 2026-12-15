@@ -139,6 +139,9 @@ export function AdminShell({
       href: "/admin/certificates",
       icon: Award,
     },
+    ...(activeAdmin?.role === "SUPER_ADMIN"
+      ? [{ label: "My Profile", href: "/admin/profile", icon: User }]
+      : []),
     { label: "Subscription", href: "/admin/subscription", icon: Crown },
   ];
 

@@ -6,6 +6,7 @@ const { User, OtpRegistration } = require("../models");
 const { config } = require("../config");
 const { protect, issueSession, COOKIE_NAME } = require("../auth");
 const { HttpError, asyncHandler, parse } = require("../http");
+const { getUserProfile } = require("../userProfile");
 const { sendRegistrationOtp } = require("../email");
 
 const router = express.Router();
@@ -132,13 +133,8 @@ router.post("/logout", protect, asyncHandler(async (req, res) => {
   res.status(204).end();
 }));
 
-router.get("/me", protect, (req, res) => {
-  res.json({
-    user: {
-      id: req.user.id, email: req.user.email, ownerName: req.user.ownerName,
-      phone: req.user.phone, role: req.user.role, assignedAreas: req.user.assignedAreas,
-    },
-  });
-});
+router.get("/me", protect, asyncHandler(async (req, res) => {
+  res.json({ user: await getUserProfile(req.user) });
+}));
 
 module.exports = router;

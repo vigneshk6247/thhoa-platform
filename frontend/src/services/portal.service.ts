@@ -125,7 +125,13 @@ interface ApiNotification {
   title: string;
   message: string;
   category: string;
-  data?: Record<string, unknown>;
+  data?: {
+    [key: string]: unknown;
+    targetRole?: MemberNotification["targetRole"];
+    targetAdminId?: string;
+    targetMemberId?: string;
+    targetAudience?: MemberNotification["targetAudience"];
+  };
   readAt?: string;
   createdAt: string;
 }
@@ -377,6 +383,22 @@ function mapNotification(item: ApiNotification): MemberNotification {
     meetingId: typeof data.meetingId === "string" ? data.meetingId : undefined,
     meetingDate: typeof meetingDate === "string" ? meetingDate : undefined,
     area: typeof data.area === "string" ? data.area : undefined,
+    areaAdminDocId:
+      typeof data.areaDocumentId === "string"
+        ? data.areaDocumentId
+        : typeof data.areaAdminDocId === "string"
+          ? data.areaAdminDocId
+          : undefined,
+    memberId:
+      typeof data.memberId === "string"
+        ? data.memberId
+        : typeof data.applicationId === "string"
+          ? data.applicationId
+          : undefined,
+    targetRole: data.targetRole,
+    targetAdminId: data.targetAdminId,
+    targetMemberId: data.targetMemberId,
+    targetAudience: data.targetAudience,
   };
 }
 
@@ -548,7 +570,7 @@ export const portalService = {
           : Promise.resolve([]),
         user.role === "MEMBER"
           ? Promise.resolve([])
-          : this.listAreaDocuments(),
+          : this.listAreaDocuments(user.role),
         user.role === "SUPER_ADMIN" || user.role === "ADMIN"
           ? this.listAdministrators()
           : Promise.resolve([]),
@@ -669,7 +691,15 @@ export const portalService = {
     }));
   },
 
-  async listAreaDocuments(): Promise<AreaAdminDocumentRecord[]> {
+  async listAreaDocuments(
+    role: AuthUser["role"]
+  ): Promise<AreaAdminDocumentRecord[]> {
+    if (role === "SUPER_ADMIN" || role === "ADMIN") {
+      const { areaDocuments } = await apiRequest<{
+        areaDocuments: ApiAreaDocument[];
+      }>("/admin/certificates");
+      return areaDocuments.map(mapAreaDocument);
+    }
     const { items } = await apiRequest<{ items: ApiAreaDocument[] }>(
       "/area-documents"
     );

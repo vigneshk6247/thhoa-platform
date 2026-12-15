@@ -48,7 +48,7 @@ export default function AdminMeetingsPage() {
       );
 
   const openEdit = (m: MeetingRecord) => {
-    if (isMeetingLockedFromEdits(m)) return;
+    if (!isSuper && isMeetingLockedFromEdits(m)) return;
     setEditingMeeting(m);
     setTitle(m.title);
     setDate(m.date);
@@ -308,7 +308,7 @@ export default function AdminMeetingsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {isMeetingLockedFromEdits(m) ? (
+                    {!isSuper && isMeetingLockedFromEdits(m) ? (
                       <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
                         <Lock className="h-3 w-3 text-[#D6A94F]" />
                         <span>

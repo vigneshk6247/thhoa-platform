@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Award, Search, Shield } from "lucide-react";
+import { Award, FileText, Search, Shield } from "lucide-react";
 import {
   buildAreaCredentialRecords,
   isMemberApproved,
@@ -15,7 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminIdCardsPage() {
-  const { members, hostels, areas, activeAdmin, administrators } = usePortal();
+  const {
+    members,
+    hostels,
+    areas,
+    activeAdmin,
+    administrators,
+    areaAdminDocuments,
+  } = usePortal();
   const [search, setSearch] = useState("");
   const [selectedOfficialId, setSelectedOfficialId] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
@@ -138,6 +146,76 @@ export default function AdminIdCardsPage() {
           </div>
         </div>
 
+        <section className="space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
+                <FileText className="h-3.5 w-3.5" />
+                <span>Area Executive Submissions</span>
+              </p>
+              <h2 className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
+                Area Certificates &amp; Documents ({areaAdminDocuments.length})
+              </h2>
+              <p className="text-xs text-[#687586]">
+                All area document submissions across Tamil Nadu.
+              </p>
+            </div>
+            <Link
+              href="/admin/licenses?tab=area-docs"
+              className="text-xs font-bold text-[#147D78] hover:underline"
+            >
+              Review submissions
+            </Link>
+          </div>
+          {areaAdminDocuments.length === 0 ? (
+            <EmptyState
+              title="No area certificates submitted"
+              description="Area Executive certificate and document submissions will appear here."
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
+                  <tr>
+                    <th className="px-4 py-3">Document</th>
+                    <th className="px-4 py-3">Area</th>
+                    <th className="px-4 py-3">Submitted By</th>
+                    <th className="px-4 py-3">License Type / Number</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Submitted</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E7EB]">
+                  {areaAdminDocuments.map((document) => (
+                    <tr key={document.id}>
+                      <td className="px-4 py-3 font-semibold text-[#101E32]">
+                        {document.documentName}
+                      </td>
+                      <td className="px-4 py-3">{document.assignedArea}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">{document.areaAdminName}</div>
+                        <div className="text-[11px] text-[#687586]">{document.areaAdminEmail}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {document.licenseType ?? "OTHER"}
+                        {document.licenseNumber ? ` • ${document.licenseNumber}` : ""}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={document.status === "APPROVED" ? "teal" : "muted"}>
+                          {document.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        {document.submissionDate.slice(0, 10)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
         {/* Approved Members Common ID Cards */}
         <div className="space-y-4">
           <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
@@ -175,7 +253,7 @@ export default function AdminIdCardsPage() {
                 {filtered.map((m) => {
                   const isSelected = activeMember?.id === m.id;
                   const memberHostels = hostels.filter(
-                    (h) => h.ownerId === m.id
+                    (h) => h.ownerId === (m.backendUserId ?? m.id)
                   );
                   const areaCertCount = buildAreaCredentialRecords(
                     m,

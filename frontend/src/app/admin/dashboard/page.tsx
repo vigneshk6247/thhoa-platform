@@ -11,6 +11,7 @@ import {
   Clock,
   FileSpreadsheet,
   MapPin,
+  User,
   UserCog,
   Users,
 } from "lucide-react";
@@ -335,6 +336,21 @@ export default function SuperAdminDashboardPage() {
               &amp; common ID cards for {approvedMembers.length} approved members.
             </p>
           </Link>
+
+          {activeAdmin?.role === "SUPER_ADMIN" && (
+            <Link
+              href="/admin/profile"
+              className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
+            >
+              <User className="h-6 w-6 text-[#147D78]" />
+              <h3 className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+                My Profile &amp; Scope
+              </h3>
+              <p className="mt-1 text-xs text-[#687586]">
+                View or update your contact details and statewide access.
+              </p>
+            </Link>
+          )}
         </div>
 
         {/* Active Administrator Personal ID Card */}
