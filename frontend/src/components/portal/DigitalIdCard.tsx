@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import {
@@ -32,7 +32,11 @@ import { MembershipStatusBadge } from "./MembershipStatusBadge";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
-import { loadMemberProfileImage } from "@/services/profile-photo.service";
+import {
+  loadAdminProfileImage,
+  loadMemberProfileImage,
+} from "@/services/profile-photo.service";
+import { apiDownload } from "@/services/api-client";
 
 interface IdCardSubject {
   idNumber: string;
@@ -42,6 +46,8 @@ interface IdCardSubject {
   phone: string;
   photo: string;
   photoDocumentId?: string;
+  photoUserId?: string;
+  photoIsCurrentUser?: boolean;
   validityLabel: string;
   status?: MembershipStatus;
   qrValue: string;
@@ -167,16 +173,26 @@ function PortraitCardBody({
               />
               {/* Centered Circular Profile Photograph with Crisp White Border */}
               <div className="pointer-events-none absolute top-1/2 left-1/2 h-25 w-25 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border-[3px] border-white bg-[#F4F2ED] shadow-sm ring-1 ring-[#D6A94F]/60">
-                <MemberProfilePhoto
-                  member={{
-                    ownerPhoto: subject.photo,
-                    ownerPhotoDocumentId: subject.photoDocumentId,
-                  }}
-                  alt={subject.name}
-                  fill
-                  sizes="48px"
-                  className="object-cover object-top"
-                />
+                {subject.photoUserId ? (
+                  <AdminProfilePhoto
+                    userId={subject.photoUserId}
+                    isCurrentUser={Boolean(subject.photoIsCurrentUser)}
+                    src={subject.photo}
+                    alt={subject.name}
+                    className="object-cover object-top"
+                  />
+                ) : (
+                  <MemberProfilePhoto
+                    member={{
+                      ownerPhoto: subject.photo,
+                      ownerPhotoDocumentId: subject.photoDocumentId,
+                    }}
+                    alt={subject.name}
+                    fill
+                    sizes="48px"
+                    className="object-cover object-top"
+                  />
+                )}
               </div>
             </div>
             <p className="mt-2 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#101E32]">
@@ -293,12 +309,59 @@ function PortraitCardBody({
   );
 }
 
+function AdminProfilePhoto({
+  userId,
+  isCurrentUser,
+  src,
+  alt,
+  className,
+}: {
+  userId: string;
+  isCurrentUser: boolean;
+  src: string;
+  alt: string;
+  className: string;
+}) {
+  const [photo, setPhoto] = useState<{ key: string; url: string } | null>(null);
+  const cacheKey = `${userId}:${isCurrentUser}:${src}`;
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | undefined;
+    const endpoint = isCurrentUser
+      ? "/me/profile-photo"
+      : `/admin/profile-photos/${encodeURIComponent(userId)}`;
+    void apiDownload(endpoint)
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setPhoto({ key: cacheKey, url: objectUrl });
+        else URL.revokeObjectURL(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [cacheKey, isCurrentUser, src, userId]);
+
+  return (
+    <SafeImage
+      key={photo?.key === cacheKey ? cacheKey : `${cacheKey}:fallback`}
+      src={photo?.key === cacheKey ? photo.url : src}
+      alt={alt}
+      fill
+      sizes="48px"
+      className={className}
+    />
+  );
+}
+
 export function DigitalIdCard({
   member,
   admin,
   actionMode = "full",
 }: DigitalIdCardProps) {
-  const { areaAdmins } = usePortal();
+  const { activeAdmin, areaAdmins } = usePortal();
   const qrCanvasRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -328,6 +391,8 @@ export function DigitalIdCard({
         roleTone,
         phone,
         photo: admin.photo || "/images/user-icon.webp",
+        photoUserId: admin.id,
+        photoIsCurrentUser: admin.id === activeAdmin?.id,
         validityLabel: "Official Office Bearer",
         qrValue: `https://tnhoa.in/verify?id=${encodeURIComponent(idNumber)}&name=${encodeURIComponent(admin.name)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(phone)}`,
       };
@@ -339,7 +404,8 @@ export function DigitalIdCard({
         currentRole,
         member.customRoleLabel
       );
-      const idNumber = member.membershipNumber ?? member.applicationRef;
+      const idNumber =
+        member.memberIdNumber ?? member.membershipNumber ?? member.applicationRef;
       return {
         idNumber,
         name: member.ownerName,
@@ -439,9 +505,14 @@ export function DigitalIdCard({
       ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
     }
 
-    const ownerImg = subject.photoDocumentId
-      ? await loadMemberProfileImage(subject.photoDocumentId)
-      : await loadImage(subject.photo);
+    const ownerImg = subject.photoUserId
+      ? await loadAdminProfileImage(
+          subject.photoUserId,
+          Boolean(subject.photoIsCurrentUser)
+        )
+      : subject.photoDocumentId
+        ? await loadMemberProfileImage(subject.photoDocumentId)
+        : await loadImage(subject.photo);
     if (ownerImg) {
       const qrCenterX = width / 2;
       const qrCenterY = qrY + qrSize / 2;

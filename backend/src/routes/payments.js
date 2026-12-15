@@ -15,6 +15,12 @@ const {
 
 const router = express.Router();
 router.use(protect);
+router.use((req, res, next) => {
+  if (req.user.role === "ADMIN" && req.method !== "GET") {
+    return next(new HttpError(403, "State Admin accounts cannot modify membership payments."));
+  }
+  next();
+});
 
 async function createOrderResponse(req, res, {
   application,
@@ -169,7 +175,7 @@ router.post("/membership/subscription-order", allowRoles("MEMBER", "AREA_ADMIN")
 router.post("/branches/order", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({
     name: z.string().trim().min(2).max(160),
-    category: z.enum(["MENS", "WOMENS"]).optional(),
+    category: z.enum(["MENS", "WOMENS"]),
     bedCapacity: z.number().int().min(5).max(5000),
     district: z.string().trim().min(2).max(80),
     area: z.string().trim().min(2).max(120),

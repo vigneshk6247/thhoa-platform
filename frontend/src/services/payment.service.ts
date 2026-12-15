@@ -27,7 +27,7 @@ let membershipPricingRequest: Promise<MembershipPlanPricing> | undefined;
 
 export interface BranchPaymentInput {
   name: string;
-  category?: "MENS" | "WOMENS";
+  category: "MENS" | "WOMENS";
   bedCapacity: number;
   district: string;
   area: string;

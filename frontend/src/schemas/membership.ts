@@ -38,7 +38,9 @@ export const hostelStepSchema = z.object({
     .string()
     .trim()
     .min(2, "Hostel / PG name must be at least 2 characters."),
-  hostelCategory: z.enum(["MENS", "WOMENS"]).optional(),
+  hostelCategory: z.enum(["MENS", "WOMENS"], {
+    error: "Select a hostel category.",
+  }),
   subscriptionTier: z.enum(["ORDINARY_ANNUAL", "ELITE_LIFETIME"]).optional(),
   bedCapacity: z
     .number({ error: "Enter a valid bed capacity." })
@@ -92,6 +94,9 @@ export const hostelFormSchema = z.object({
     .string()
     .trim()
     .min(2, "Hostel name must be at least 2 characters."),
+  category: z.enum(["MENS", "WOMENS"], {
+    error: "Select a hostel category.",
+  }),
   bedCapacity: z
     .number({ error: "Enter a valid bed capacity." })
     .int("Bed capacity must be a whole number.")
@@ -118,8 +123,14 @@ export const meetingFormSchema = z.object({
     .string()
     .trim()
     .min(4, "Meeting title must be at least 4 characters."),
-  date: z.string().trim().min(3, "Meeting date is required."),
-  time: z.string().trim().min(3, "Meeting time is required."),
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid meeting date."),
+  time: z
+    .string()
+    .trim()
+    .refine((value) => {
+      const [start, end] = value.split(/\s*(?:\u2013|-)\s*/);
+      return Boolean(start && start.trim().length >= 3 && end && end.trim().length >= 3);
+    }, "Enter both start and end times (for example, 10:00 AM - 12:00 PM)."),
   venue: z.string().trim().min(3, "Venue name is required."),
   address: z.string().trim().min(6, "Full venue address is required."),
   area: z.string().trim().min(2, "Area is required."),

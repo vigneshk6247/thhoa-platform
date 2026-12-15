@@ -8,11 +8,13 @@ import {
   isAreaCoveredByAdmin,
 } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
+import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export default function AreaAdminProfilePage() {
   const { activeAdmin, areaAdmins, members, hostels, meetings } = usePortal();
@@ -52,6 +54,11 @@ export default function AreaAdminProfilePage() {
     >
       {activeAdmin && (
         <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-6">
+          <div className="flex justify-end">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/profile">Edit account details, email, and profile image</Link>
+            </Button>
+          </div>
           <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB] pb-6">
             <div className="relative h-20 w-20 overflow-hidden rounded-2xl border-2 border-[#D6A94F] bg-[#F4F2ED]">
               <SafeImage

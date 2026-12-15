@@ -7,6 +7,8 @@ import type {
   MeetingRecord,
   PosterTemplateId,
 } from "@/types/portal";
+import { getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
+import { apiRequest } from "@/services/api-client";
 
 function parseAgenda(agendaText: string): string[] {
   return agendaText
@@ -22,6 +24,32 @@ function inferDistrict(area: string): string {
 }
 
 export const meetingService = {
+  async uploadLogoFile(file: File): Promise<string> {
+    const body = new FormData();
+    body.append("file", file);
+    const { documentId } = await apiRequest<{ documentId: string }>("/meetings/logo", {
+      method: "POST",
+      body,
+    });
+    return documentId;
+  },
+
+  async uploadLogo(fileKey: string): Promise<string> {
+    const original = await getOriginalFileFromIdb(fileKey);
+    if (!original) {
+      throw new Error("The selected logo is no longer available. Please upload it again.");
+    }
+    return this.uploadLogoFile(new File([original.blob], original.fileName, {
+      type: original.blob.type,
+    }));
+  },
+
+  deleteLogo(documentId: string) {
+    return apiRequest<void>(`/meetings/logo/${encodeURIComponent(documentId)}`, {
+      method: "DELETE",
+    });
+  },
+
   createMeetingRecord(
     input: MeetingFormInput,
     options: {

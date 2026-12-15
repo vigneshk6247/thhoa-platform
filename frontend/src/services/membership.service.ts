@@ -141,7 +141,7 @@ export const membershipService = {
 export interface BackendApplication {
   id?: string;
   _id?: string;
-  user?: string | { _id?: string; id?: string };
+  user?: string | { _id?: string; id?: string; memberIdNumber?: string };
   applicationRef: string;
   ownerName: string;
   phone: string;
@@ -235,6 +235,11 @@ export function mapBackendApplication(
   );
   return {
     id: resolvedUserId,
+    memberIdNumber:
+      user?.memberIdNumber ??
+      (typeof application.user === "string"
+        ? undefined
+        : application.user?.memberIdNumber),
     backendUserId: linkedUserId,
     backendApplicationId: applicationId,
     applicationRef: application.applicationRef,

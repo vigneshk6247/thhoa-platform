@@ -7,6 +7,9 @@ export interface AuthUser {
   ownerName: string;
   phone?: string;
   role: "MEMBER" | "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
+  designation?: string;
+  memberIdNumber?: string;
+  profilePhotoUrl?: string;
   assignedAreas?: string[];
   scope?: AdminScope;
 }
@@ -33,6 +36,21 @@ export const authService = {
       "/auth/resend-otp",
       { method: "POST", body: JSON.stringify({ email }) }
     );
+  },
+
+  requestEmailChangeOtp(email: string) {
+    return apiRequest<{ message: string; email: string; expiresInSeconds: number }>(
+      "/auth/email-change/request",
+      { method: "POST", body: JSON.stringify({ email }) }
+    );
+  },
+
+  async verifyEmailChangeOtp(email: string, otp: string) {
+    const response = await apiRequest<AuthResponse & { message: string }>(
+      "/auth/email-change/verify",
+      { method: "POST", body: JSON.stringify({ email, otp }) }
+    );
+    return response.user;
   },
 
   async verifyRegistrationOtp(email: string, otp: string) {

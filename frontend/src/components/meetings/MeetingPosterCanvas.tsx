@@ -101,11 +101,16 @@ async function renderPosterToDataUrl(
 ): Promise<string> {
   const theme = TEMPLATE_STYLES[config.template];
   const width = 1080;
-  const height = 1350;
   const canvas = document.createElement("canvas");
   canvas.width = width;
+  canvas.height = 1350;
+  let ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.font = "23px sans-serif";
+  const descriptionLines = wrapCanvasText(ctx, config.description ?? "", width - 152);
+  const height = 1350 + (descriptionLines.length ? 76 + descriptionLines.length * 34 : 0);
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
+  ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
 
   // Background
@@ -166,6 +171,21 @@ async function renderPosterToDataUrl(
   for (const line of titleLines.slice(0, 3)) {
     ctx.fillText(line, 76, y);
     y += 64;
+  }
+
+  if (descriptionLines.length) {
+    y += 8;
+    ctx.fillStyle = theme.canvasAccent;
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText("MEETING DESCRIPTION", 76, y);
+    y += 38;
+    ctx.fillStyle = theme.canvasText;
+    ctx.font = "23px sans-serif";
+    for (const line of descriptionLines) {
+      ctx.fillText(line, 76, y);
+      y += 34;
+    }
+    y += 16;
   }
 
   // Details Card
@@ -344,6 +364,11 @@ export function MeetingPosterCanvas({
           >
             {config.meetingTitle || "TNHOA Zonal Meeting"}
           </h3>
+          {config.description && (
+            <p className={cn("mt-2 whitespace-pre-wrap text-sm", theme.muted)}>
+              {config.description}
+            </p>
+          )}
           {(config.organizerName || config.hostelName) && (
             <p className={cn("mt-1.5 text-xs font-semibold", theme.accent)}>
               Hosted by: {config.organizerName}

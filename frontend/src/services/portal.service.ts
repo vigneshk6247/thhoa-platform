@@ -50,7 +50,12 @@ interface ApiAdministrator {
   ownerName: string;
   phone?: string;
   role: AdminUser["role"];
+  designation?: string;
+  status?: AdminUser["status"];
   assignedAreas?: string[];
+  memberIdNumber?: string;
+  profilePhotoDocument?: string;
+  profilePhotoUrl?: string;
 }
 
 interface ApiHostel {
@@ -107,6 +112,7 @@ export interface ApiMeeting {
   address: string;
   district: string;
   area: string;
+  areas?: string[];
   description: string;
   agenda: string[];
   additionalDetails?: string;
@@ -114,8 +120,9 @@ export interface ApiMeeting {
   status: "UPCOMING" | "COMPLETED" | "CANCELLED";
   posterTemplate?: MeetingRecord["posterTemplate"];
   customLogoUrl?: string;
+  customLogoDocument?: string | { id?: string; _id?: string };
   imageUrl?: string;
-  createdBy?: string | { ownerName?: string; role?: AdminUser["role"] };
+  createdBy?: string | { id?: string; _id?: string; ownerName?: string; role?: AdminUser["role"] };
   createdAt?: string;
 }
 
@@ -331,6 +338,9 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
   if (!creator?.role || !creator.ownerName) {
     throw new Error("The API returned a meeting without its creator details.");
   }
+  const customLogoDocumentId = typeof item.customLogoDocument === "object"
+    ? item.customLogoDocument.id ?? item.customLogoDocument._id
+    : item.customLogoDocument;
   const date = item.date.slice(0, 10);
   return {
     id: idOf(item),
@@ -342,7 +352,8 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
     venue: item.venue,
     address: item.address,
     district: item.district,
-    area: item.area,
+    area: item.areas?.length ? item.areas.join(", ") : item.area,
+    areas: item.areas?.length ? item.areas : [item.area],
     description: item.description,
     agenda: item.agenda,
     additionalDetails: item.additionalDetails ?? "",
@@ -353,11 +364,14 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
           ? "Completed"
           : "Upcoming",
     posterTemplate: item.posterTemplate ?? "navy-gold",
-    customLogoUrl: item.customLogoUrl,
+    customLogoUrl: item.customLogoUrl ?? (customLogoDocumentId
+      ? apiUrl(`/public/meeting-logos/${encodeURIComponent(customLogoDocumentId)}`)
+      : undefined),
     imageUrl: item.imageUrl,
     expectedCount: 0,
     attendedCount: 0,
     createdByRole: creator.role,
+    createdById: creator.id ?? creator._id,
     createdByName: creator.ownerName,
     targetAudience: item.targetAudience,
   };
@@ -366,6 +380,9 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
 function mapNotification(item: ApiNotification): MemberNotification {
   const data = item.data ?? {};
   const meetingDate = data.meetingDate;
+  const category = item.category === "LICENSE_EXPIRY"
+    ? "LICENCE_EXPIRY"
+    : item.category;
   return {
     id: idOf(item),
     title: item.title,
@@ -379,7 +396,7 @@ function mapNotification(item: ApiNotification): MemberNotification {
         : item.category.includes("REJECT")
           ? "warning"
           : "info",
-    category: item.category as MemberNotification["category"],
+    category: category as MemberNotification["category"],
     meetingId: typeof data.meetingId === "string" ? data.meetingId : undefined,
     meetingDate: typeof meetingDate === "string" ? meetingDate : undefined,
     area: typeof data.area === "string" ? data.area : undefined,
@@ -390,7 +407,9 @@ function mapNotification(item: ApiNotification): MemberNotification {
           ? data.areaAdminDocId
           : undefined,
     memberId:
-      typeof data.memberId === "string"
+      category === "REGISTRATION" && typeof data.applicationId === "string"
+        ? data.applicationId
+        : typeof data.memberId === "string"
         ? data.memberId
         : typeof data.applicationId === "string"
           ? data.applicationId
@@ -399,6 +418,15 @@ function mapNotification(item: ApiNotification): MemberNotification {
     targetAdminId: data.targetAdminId,
     targetMemberId: data.targetMemberId,
     targetAudience: data.targetAudience,
+    hostelId: typeof data.hostelId === "string" ? data.hostelId : undefined,
+    applicationId: typeof data.applicationId === "string" ? data.applicationId : undefined,
+    licenseId: typeof data.licenseId === "string" ? data.licenseId : undefined,
+    licenseType: typeof data.licenseType === "string"
+      ? data.licenseType as MemberNotification["licenseType"]
+      : undefined,
+    licenseExpiryDate: typeof data.expiryDate === "string" ? data.expiryDate : undefined,
+    remainingDays: typeof data.daysRemaining === "number" ? data.daysRemaining : undefined,
+    notificationMetadata: data,
   };
 }
 
@@ -507,6 +535,9 @@ function mapAreaAdmin(item: {
   phone: string;
   status: "ACTIVE" | "SUSPENDED";
   assignedAreas: string[];
+  memberIdNumber?: string;
+  profilePhotoDocument?: string;
+  profilePhotoUrl?: string;
 }): AreaAdminAssignment {
   const assignedAreas = item.assignedAreas ?? [];
   return {
@@ -514,7 +545,12 @@ function mapAreaAdmin(item: {
     name: item.ownerName,
     email: item.email,
     phone: item.phone,
-    photo: "",
+    photo: item.profilePhotoUrl
+      ? apiUrl(item.profilePhotoUrl)
+      : item.profilePhotoDocument
+        ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
+        : "",
+    memberId: item.memberIdNumber,
     assignedArea: assignedAreas[0] ?? "",
     assignedAreas,
     assignedDistrict: "",
@@ -670,25 +706,85 @@ export const portalService = {
     }>("/admin/administrators");
     return items.map((item) => ({
       id: idOf(item),
+      memberIdNumber: item.memberIdNumber,
+      profilePhotoUrl: item.profilePhotoUrl
+        ? apiUrl(item.profilePhotoUrl)
+        : item.profilePhotoDocument
+          ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
+          : undefined,
+      photo: item.profilePhotoUrl
+        ? apiUrl(item.profilePhotoUrl)
+        : item.profilePhotoDocument
+          ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
+          : undefined,
       name: item.ownerName,
       email: item.email,
       phone: item.phone,
       role: item.role,
+      status: item.status,
       assignedAreas: item.assignedAreas ?? [],
       assignedArea: item.assignedAreas?.[0] ?? "",
       title:
-        item.role === "SUPER_ADMIN"
+        item.designation?.replace(/_/g, " ") ??
+        (item.role === "SUPER_ADMIN"
           ? "Super Admin"
           : item.role === "ADMIN"
             ? "Admin"
-            : "Area Admin",
-      designation:
-        item.role === "SUPER_ADMIN"
+            : "Area Admin"),
+      designation: item.designation?.replace(/_/g, " ") ??
+        (item.role === "SUPER_ADMIN"
           ? "Super Admin"
           : item.role === "ADMIN"
             ? "Admin"
-            : "Area Admin",
+            : "Area Admin"),
     }));
+  },
+
+  async listStateAdmins(): Promise<AdminUser[]> {
+    const { items } = await apiRequest<{ items: ApiAdministrator[] }>("/admin/state-admins");
+    return items.map((item) => ({
+      id: idOf(item),
+      memberIdNumber: item.memberIdNumber,
+      profilePhotoUrl: item.profilePhotoUrl
+        ? apiUrl(item.profilePhotoUrl)
+        : item.profilePhotoDocument
+          ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
+          : undefined,
+      photo: item.profilePhotoUrl
+        ? apiUrl(item.profilePhotoUrl)
+        : item.profilePhotoDocument
+          ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
+          : undefined,
+      name: item.ownerName,
+      email: item.email,
+      phone: item.phone,
+      role: item.role,
+      status: item.status,
+      designation: item.designation,
+      assignedAreas: [],
+      assignedArea: "",
+      title: item.designation?.replace(/_/g, " ") ?? "Admin",
+    }));
+  },
+
+  assignStateAdmin(email: string, designation: string, replaceExisting = false) {
+    return apiRequest("/admin/state-admins", {
+      method: "POST",
+      body: JSON.stringify({ email, designation, replaceExisting }),
+    });
+  },
+
+  updateStateAdmin(id: string, designation: string, replaceExisting = false) {
+    return apiRequest(`/admin/state-admins/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ designation, replaceExisting }),
+    });
+  },
+
+  removeStateAdmin(id: string) {
+    return apiRequest<void>(`/admin/state-admins/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   },
 
   async listAreaDocuments(

@@ -147,6 +147,7 @@ export default function AdminHostelsDirectoryPage() {
 
   const toHostelInput = (h: HostelRecord): HostelFormInput => ({
     name: h.name,
+    category: h.category ?? "MENS",
     bedCapacity: h.bedCapacity,
     area: h.area,
     address: h.address,

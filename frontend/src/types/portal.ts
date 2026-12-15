@@ -127,6 +127,7 @@ export type SubscriptionTier = "ORDINARY_ANNUAL" | "ELITE_LIFETIME";
 
 export interface MemberAccount {
   id: string;
+  memberIdNumber?: string;
   backendUserId?: string;
   backendApplicationId?: string;
   applicationRef: string;
@@ -256,6 +257,7 @@ export interface MeetingPosterConfig {
   template: PosterTemplateId;
   customLogoUrl?: string;
   meetingTitle: string;
+  description?: string;
   date: string;
   time: string;
   venue: string;
@@ -284,6 +286,7 @@ export interface MeetingRecord {
   address: string;
   district: string;
   area: string;
+  areas?: string[];
   description: string;
   agenda: string[];
   additionalDetails: string;
@@ -294,6 +297,7 @@ export interface MeetingRecord {
   expectedCount: number;
   attendedCount: number;
   createdByRole: AdminRole | "HOSTEL_OWNER";
+  createdById?: string;
   createdByName: string;
   targetAudience?: MeetingTargetAudience;
   hostelName?: string;
@@ -322,11 +326,13 @@ export interface AdminUser {
   id: string;
   memberIdNumber?: string;
   designation?: string;
+  profilePhotoUrl?: string;
   name: string;
   email: string;
   phone?: string;
   photo?: string;
   role: AdminRole;
+  status?: "ACTIVE" | "SUSPENDED";
   assignedDistrict?: string;
   assignedDistricts?: string[];
   assignedArea: string;
@@ -377,13 +383,18 @@ export interface MemberNotification {
     | "LICENCE_EXPIRY"
     | "LICENSE_RENEWAL"
     | "LICENSE_APPROVAL"
-    | "AREA_ADMIN_DOCUMENT";
+    | "AREA_ADMIN_DOCUMENT"
+    | "AREA_ASSIGNMENT";
   licenseType?: LicenseType;
   licenseExpiryDate?: string;
   remainingDays?: number;
   areaAdminDocId?: string;
   areaAdminName?: string;
   documentName?: string;
+  hostelId?: string;
+  applicationId?: string;
+  licenseId?: string;
+  notificationMetadata?: Record<string, unknown>;
   submissionDate?: string;
   documentApprovalStatus?: AreaAdminDocumentEffectiveStatus;
   isRenewalSubmission?: boolean;

@@ -12,11 +12,15 @@ test("Swagger document parses and includes the primary workflows", () => {
   for (const endpoint of [
     "/api/v1/auth/register",
     "/api/v1/auth/verify-otp",
+    "/api/v1/auth/email-change/request",
+    "/api/v1/auth/email-change/verify",
     "/api/v1/applications",
     "/api/v1/payments/applications/{applicationId}/order",
     "/api/v1/payments/razorpay/webhook",
     "/api/v1/hostels",
     "/api/v1/meetings",
+    "/api/v1/me/profile-photo",
+    "/api/v1/admin/state-admins",
     "/api/v1/public/enquiries",
   ]) {
     assert.ok(spec.paths[endpoint], `Swagger missing ${endpoint}`);

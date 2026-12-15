@@ -1,10 +1,11 @@
 const crypto = require("node:crypto");
+const mongoose = require("mongoose");
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const { z } = require("zod");
-const { User, OtpRegistration } = require("../models");
+const { User, OtpRegistration, MembershipApplication } = require("../models");
 const { config } = require("../config");
-const { protect, issueSession, COOKIE_NAME } = require("../auth");
+const { protect, allowRoles, issueSession, COOKIE_NAME } = require("../auth");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getUserProfile } = require("../userProfile");
 const { sendRegistrationOtp } = require("../email");
@@ -32,6 +33,24 @@ async function sendOtpForPending(registration) {
   await sendRegistrationOtp(registration.email, otp);
 }
 
+async function verifyPendingOtp(pending, email, otp, expiredMessage, lockedMessage) {
+  if (!pending || pending.expiresAt <= new Date()) {
+    if (pending) await pending.deleteOne();
+    throw new HttpError(400, expiredMessage);
+  }
+  if (pending.attempts >= 5) {
+    await pending.deleteOne();
+    throw new HttpError(429, lockedMessage);
+  }
+  const expected = Buffer.from(pending.otpHash, "hex");
+  const received = Buffer.from(hashOtp(email, otp), "hex");
+  if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
+    pending.attempts += 1;
+    await pending.save();
+    throw new HttpError(400, "Verification code is incorrect.");
+  }
+}
+
 router.post("/register", asyncHandler(async (req, res) => {
   const data = parse(registrationSchema, req.body);
   if (await User.exists({ email: data.email })) {
@@ -39,13 +58,17 @@ router.post("/register", asyncHandler(async (req, res) => {
   }
 
   const passwordHash = await bcrypt.hash(data.password, 12);
-  let pending = await OtpRegistration.findOne({ email: data.email }).select("+passwordHash +otpHash");
+  let pending = await OtpRegistration.findOne({
+    email: data.email,
+    $or: [{ purpose: "REGISTRATION" }, { purpose: { $exists: false } }],
+  }).select("+passwordHash +otpHash");
   if (pending && Date.now() - pending.lastSentAt.getTime() < config.otpResendSeconds * 1000) {
     throw new HttpError(429, "Please wait before requesting another verification code.");
   }
   if (!pending) {
     pending = new OtpRegistration({
       email: data.email,
+      purpose: "REGISTRATION",
       passwordHash,
       ownerName: data.ownerName,
       phone: data.phone,
@@ -69,7 +92,10 @@ router.post("/register", asyncHandler(async (req, res) => {
 
 router.post("/resend-otp", asyncHandler(async (req, res) => {
   const email = emailSchema.parse(req.body.email);
-  const pending = await OtpRegistration.findOne({ email }).select("+passwordHash +otpHash");
+  const pending = await OtpRegistration.findOne({
+    email,
+    $or: [{ purpose: "REGISTRATION" }, { purpose: { $exists: false } }],
+  }).select("+passwordHash +otpHash");
   if (!pending) throw new HttpError(404, "No pending registration exists for this email.");
   if (Date.now() - pending.lastSentAt.getTime() < config.otpResendSeconds * 1000) {
     throw new HttpError(429, "Please wait before requesting another verification code.");
@@ -83,22 +109,17 @@ router.post("/verify-otp", asyncHandler(async (req, res) => {
     email: emailSchema,
     otp: z.string().regex(/^\d{6}$/),
   }), req.body);
-  const pending = await OtpRegistration.findOne({ email: input.email }).select("+passwordHash +otpHash");
-  if (!pending || pending.expiresAt <= new Date()) {
-    if (pending) await pending.deleteOne();
-    throw new HttpError(400, "Verification code is invalid or expired. Request a new code.");
-  }
-  if (pending.attempts >= 5) {
-    await pending.deleteOne();
-    throw new HttpError(429, "Too many incorrect codes. Restart registration.");
-  }
-  const expected = Buffer.from(pending.otpHash, "hex");
-  const received = Buffer.from(hashOtp(input.email, input.otp), "hex");
-  if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
-    pending.attempts += 1;
-    await pending.save();
-    throw new HttpError(400, "Verification code is incorrect.");
-  }
+  const pending = await OtpRegistration.findOne({
+    email: input.email,
+    $or: [{ purpose: "REGISTRATION" }, { purpose: { $exists: false } }],
+  }).select("+passwordHash +otpHash");
+  await verifyPendingOtp(
+    pending,
+    input.email,
+    input.otp,
+    "Verification code is invalid or expired. Request a new code.",
+    "Too many incorrect codes. Restart registration."
+  );
 
   const user = await User.create({
     email: pending.email,
@@ -112,8 +133,89 @@ router.post("/verify-otp", asyncHandler(async (req, res) => {
   issueSession(user, res);
   res.status(201).json({
     message: "Email verified and account created.",
-    user: { id: user.id, email: user.email, ownerName: user.ownerName, role: user.role },
+    user: await getUserProfile(user),
   });
+}));
+
+router.post("/email-change/request", protect, allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const email = emailSchema.parse(req.body.email);
+  if (email === req.user.email) throw new HttpError(400, "This is already your current email address.");
+  if (await User.exists({ email })) throw new HttpError(409, "An account already exists for this email.");
+
+  const pending = await OtpRegistration.findOne({
+    email,
+    $or: [{ purpose: "EMAIL_CHANGE" }, { purpose: { $exists: false } }],
+  }).select("+otpHash");
+  if (pending && pending.purpose !== "EMAIL_CHANGE") {
+    throw new HttpError(409, "This email already has a pending verification.");
+  }
+  if (pending && String(pending.user ?? "") !== String(req.user._id)) {
+    throw new HttpError(409, "This email is already being verified for another account.");
+  }
+  if (pending && Date.now() - pending.lastSentAt.getTime() < config.otpResendSeconds * 1000) {
+    throw new HttpError(429, "Please wait before requesting another verification code.");
+  }
+
+  const verification = pending ?? new OtpRegistration({
+    email,
+    purpose: "EMAIL_CHANGE",
+    user: req.user._id,
+    expiresAt: new Date(),
+    lastSentAt: new Date(0),
+  });
+  verification.purpose = "EMAIL_CHANGE";
+  verification.user = req.user._id;
+  await sendOtpForPending(verification);
+  res.status(202).json({
+    message: "Verification code sent to the new email address.",
+    email,
+    expiresInSeconds: config.otpTtlMinutes * 60,
+    resendAfterSeconds: config.otpResendSeconds,
+  });
+}));
+
+router.post("/email-change/verify", protect, allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    email: emailSchema,
+    otp: z.string().regex(/^\d{6}$/),
+  }), req.body);
+  if (input.email === req.user.email) throw new HttpError(400, "This is already your current email address.");
+  const pending = await OtpRegistration.findOne({
+    email: input.email,
+    purpose: "EMAIL_CHANGE",
+    user: req.user._id,
+  }).select("+otpHash");
+  await verifyPendingOtp(
+    pending,
+    input.email,
+    input.otp,
+    "Verification code is invalid or expired. Request a new code.",
+    "Too many incorrect codes. Request a new code."
+  );
+  const session = await mongoose.startSession();
+  let updatedUser;
+  try {
+    await session.withTransaction(async () => {
+      updatedUser = await User.findOneAndUpdate(
+        { _id: req.user._id, email: req.user.email },
+        { $set: { email: input.email, emailVerifiedAt: new Date() } },
+        { returnDocument: "after", runValidators: true, session }
+      );
+      if (!updatedUser) {
+        throw new HttpError(409, "Your account email changed. Reload your profile and try again.");
+      }
+      await MembershipApplication.updateMany(
+        { user: updatedUser._id },
+        { $set: { email: updatedUser.email } },
+        { session }
+      );
+      await OtpRegistration.deleteOne({ _id: pending._id }, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+  issueSession(updatedUser, res);
+  res.json({ message: "Email address verified and updated.", user: await getUserProfile(updatedUser) });
 }));
 
 router.post("/login", asyncHandler(async (req, res) => {
@@ -124,7 +226,7 @@ router.post("/login", asyncHandler(async (req, res) => {
   }
   if (user.status !== "ACTIVE") throw new HttpError(403, "This account is suspended.");
   issueSession(user, res);
-  res.json({ user: { id: user.id, email: user.email, ownerName: user.ownerName, role: user.role } });
+  res.json({ user: await getUserProfile(user) });
 }));
 
 router.post("/logout", protect, asyncHandler(async (req, res) => {

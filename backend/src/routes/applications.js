@@ -8,8 +8,9 @@ const { z } = require("zod");
 const { config } = require("../config");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { MembershipApplication, Membership, Hostel, Document, Notification } = require("../models");
+const { MembershipApplication, Membership, Hostel, Document, User } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
+const { dispatchNotifications } = require("../notificationDispatch");
 
 const router = express.Router();
 router.use(protect);
@@ -45,7 +46,7 @@ const applicationInput = z.object({
   ownerName: z.string().trim().min(2).max(120),
   phone: z.string().trim().regex(/^[+\d\s()-]{10,16}$/),
   hostelName: z.string().trim().min(2).max(160),
-  hostelCategory: z.enum(["MENS", "WOMENS"]).optional(),
+  hostelCategory: z.enum(["MENS", "WOMENS"]),
   bedCapacity: z.number().int().min(5).max(5000),
   subscriptionTier: z.enum(["ORDINARY_ANNUAL", "ELITE_LIFETIME"]),
   district: z.string().trim().min(2).max(80),
@@ -58,7 +59,7 @@ function newApplicationRef() {
   return `TNHOA-${new Date().getUTCFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-router.post("/", asyncHandler(async (req, res) => {
+router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(applicationInput, req.body);
   const existing = await MembershipApplication.findOne({
     user: req.user._id,
@@ -75,11 +76,41 @@ router.post("/", asyncHandler(async (req, res) => {
     paymentStatus: "UNPAID",
     membershipStatus: "INACTIVE",
   });
+  const [admins, areaAdmins] = await Promise.all([
+    User.find({
+      role: { $in: ["ADMIN", "SUPER_ADMIN"] },
+      status: "ACTIVE",
+    }).select("_id role"),
+    User.find({
+      role: "AREA_ADMIN",
+      status: "ACTIVE",
+      assignedAreas: input.area,
+    }).select("_id role"),
+  ]);
+  await dispatchNotifications({
+    recipients: [
+      { _id: req.user._id, targetRole: "MEMBER" },
+      ...admins,
+      ...areaAdmins,
+    ],
+    eventKey: `membership-registration:${application.id}`,
+    title: "New member registration",
+    message: `${application.ownerName} submitted a membership registration for ${application.hostelName} in ${application.area}.`,
+    category: "REGISTRATION",
+    data: {
+      applicationId: String(application._id),
+      memberId: String(req.user._id),
+      hostelName: application.hostelName,
+      area: application.area,
+    },
+  });
   res.status(201).json({ application });
 }));
 
 router.get("/mine", asyncHandler(async (req, res) => {
-  const applications = await MembershipApplication.find({ user: req.user._id }).sort({ createdAt: -1 });
+  const applications = await MembershipApplication.find({ user: req.user._id })
+    .populate("user", "memberIdNumber")
+    .sort({ createdAt: -1 });
   res.json({ items: await includeApplicationDocuments(applications) });
 }));
 
@@ -125,7 +156,7 @@ const upload = multer({
   },
 });
 
-router.post("/:applicationId/documents", upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/:applicationId/documents", allowRoles("MEMBER", "AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
   const app = await MembershipApplication.findOne({ _id: req.params.applicationId, user: req.user._id });
   if (!app) {
@@ -212,7 +243,9 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
     filter.area = { $in: req.user.assignedAreas.map(String) };
   }
   const [applications, total] = await Promise.all([
-    MembershipApplication.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    MembershipApplication.find(filter)
+      .populate("user", "memberIdNumber")
+      .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(filter),
   ]);
   const items = await includeApplicationDocuments(applications);
@@ -252,7 +285,7 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
             validityDate,
           },
         },
-        { new: true, runValidators: true, session }
+        { returnDocument: "after", runValidators: true, session }
       );
       if (!application) throw new HttpError(409, "Application is not eligible for approval.");
 
@@ -300,13 +333,20 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
         validityDate: application.validityDate,
         branchIds: [hostel._id],
       }], { session });
-      await Notification.create([{
-        recipient: application.user,
+      await dispatchNotifications({
+        recipients: [{ _id: application.user, targetRole: "MEMBER" }],
+        eventKey: `membership-approved:${application.id}`,
         title: "Membership application approved",
         message: `Your application ${application.applicationRef} has been approved.`,
         category: "MEMBERSHIP",
-        data: { applicationId: application.id, membershipNumber: application.membershipNumber },
-      }], { session });
+        data: {
+          applicationId: application.id,
+          memberId: String(application._id),
+          membershipNumber: application.membershipNumber,
+          area: application.area,
+        },
+        session,
+      });
     });
   } finally {
     await session.endSession();
@@ -320,10 +360,21 @@ router.post("/admin/:applicationId/reject", allowRoles("SUPER_ADMIN"), asyncHand
   const application = await MembershipApplication.findOneAndUpdate(
     { _id: req.params.applicationId, applicationStatus: "PENDING_APPROVAL" },
     { $set: { applicationStatus: "REJECTED", membershipStatus: "REJECTED", rejectionReason: reason, reviewedAt: new Date(), reviewedBy: req.user._id } },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
   if (!application) throw new HttpError(409, "Application is not awaiting review.");
-  await Notification.create({ recipient: application.user, title: "Membership application update", message: `Your application was not approved: ${reason}`, category: "MEMBERSHIP", data: { applicationId: application.id } });
+  await dispatchNotifications({
+    recipients: [{ _id: application.user, targetRole: "MEMBER" }],
+    eventKey: `membership-rejected:${application.id}`,
+    title: "Membership application update",
+    message: `Your application was not approved: ${reason}`,
+    category: "MEMBERSHIP",
+    data: {
+      applicationId: application.id,
+      memberId: String(application._id),
+      area: application.area,
+    },
+  });
   await audit(req, "APPLICATION_REJECTED", "MembershipApplication", application.id, { reason });
   res.json({ application });
 }));

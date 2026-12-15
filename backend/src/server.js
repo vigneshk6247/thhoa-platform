@@ -1,11 +1,13 @@
 const app = require("./app");
 const { config, validateConfig } = require("./config");
 const { connectDatabase } = require("./db");
+const { ensureUserMemberIdNumbers } = require("./models");
 const { startScheduledJobs } = require("./jobs");
 
 async function start() {
   validateConfig();
   await connectDatabase(config.mongoUri);
+  await ensureUserMemberIdNumbers();
   startScheduledJobs();
   const server = app.listen(config.port, () => {
     console.log(`TNHOA API listening on ${config.apiBaseUrl}`);

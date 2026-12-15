@@ -646,6 +646,11 @@ export function RegistrationWizard() {
                   Women&apos;s Hostel (5 Licenses incl. Single Window)
                 </option>
               </select>
+              {hostelForm.formState.errors.hostelCategory && (
+                <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                  {hostelForm.formState.errors.hostelCategory.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -681,6 +686,11 @@ export function RegistrationWizard() {
                 className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78]"
                 {...hostelForm.register("area")}
               >
+                {areas.length === 0 && (
+                  <option value="" disabled>
+                    No active areas are available
+                  </option>
+                )}
                 {areas.map((area) => (
                   <option key={area.id} value={area.name}>
                     {area.name}

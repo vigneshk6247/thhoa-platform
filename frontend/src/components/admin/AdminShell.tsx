@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { computeAreaDocEffectiveStatus } from "@/services/areaDocument.service";
+import { AdminProfileAvatar } from "@/components/admin/AdminProfileAvatar";
 import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import {
   filterMembersByAreas,
@@ -123,7 +124,7 @@ export function AdminShell({
     },
     { label: "District & Area Management", href: "/admin/areas", icon: MapPin },
     {
-      label: "Area Executive Admins",
+      label: "Admin Management",
       href: "/admin/executives",
       icon: UserCog,
     },
@@ -139,7 +140,7 @@ export function AdminShell({
       href: "/admin/certificates",
       icon: Award,
     },
-    ...(activeAdmin?.role === "SUPER_ADMIN"
+    ...(activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN"
       ? [{ label: "My Profile", href: "/admin/profile", icon: User }]
       : []),
     { label: "Subscription", href: "/admin/subscription", icon: Crown },
@@ -278,6 +279,12 @@ export function AdminShell({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
 
+            <AdminProfileAvatar
+              name={activeAdmin.name}
+              photo={activeAdmin.photo}
+              className="h-9 w-9 border border-white/25 text-sm"
+            />
+
             <button
               type="button"
               onClick={handleLogout}
@@ -334,6 +341,21 @@ export function AdminShell({
                 aria-label="Admin Navigation"
                 className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
               >
+                <div className="mb-3 flex items-center gap-3 rounded-2xl bg-[#F4F2ED]/70 p-3">
+                  <AdminProfileAvatar
+                    name={activeAdmin.name}
+                    photo={activeAdmin.photo}
+                    className="h-11 w-11 text-base"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[#101E32]">
+                      {activeAdmin.name}
+                    </p>
+                    <p className="truncate text-xs text-[#687586]">
+                      {activeAdmin.email}
+                    </p>
+                  </div>
+                </div>
                 <div className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
                   {navItems.map((item) => {
                     const Icon = item.icon;

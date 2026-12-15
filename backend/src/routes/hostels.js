@@ -7,8 +7,9 @@ const { z } = require("zod");
 const { config } = require("../config");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { Hostel, MembershipApplication, License, Document, Notification } = require("../models");
+const { Hostel, MembershipApplication, License, Document, User } = require("../models");
 const { HttpError, asyncHandler, parse, pagination, pageResult, audit } = require("../http");
+const { dispatchNotifications } = require("../notificationDispatch");
 
 const router = express.Router();
 router.use(protect);
@@ -33,7 +34,7 @@ const upload = multer({
 
 const hostelInput = z.object({
   name: z.string().trim().min(2).max(160),
-  category: z.enum(["MENS", "WOMENS"]).optional(),
+  category: z.enum(["MENS", "WOMENS"]),
   bedCapacity: z.number().int().min(5).max(5000),
   district: z.string().trim().min(2).max(80),
   area: z.string().trim().min(2).max(120),
@@ -42,6 +43,17 @@ const hostelInput = z.object({
   contactNumber: z.string().trim().regex(/^[+\d\s()-]{10,16}$/),
   additionalInfo: z.string().trim().max(600).optional(),
 });
+
+async function findHostelForMutation(req, hostelId) {
+  const hostel = await Hostel.findById(hostelId);
+  if (!hostel) return null;
+  const isOwner = ["MEMBER", "AREA_ADMIN"].includes(req.user.role) &&
+    String(hostel.owner) === String(req.user._id);
+  if (!isOwner && req.user.role !== "SUPER_ADMIN") {
+    throw new HttpError(403, "You cannot modify this hostel.");
+  }
+  return hostel;
+}
 
 async function attachLegacyHostelMedia(hostels) {
   const migrationTargets = hostels.filter((hostel) => !hostel.mediaMigrated);
@@ -192,6 +204,24 @@ router.post("/", asyncHandler(async (req, res) => {
     status: "ACTIVE",
     mediaMigrated: true,
   });
+  const [areaAdmins, statewideAdmins, application] = await Promise.all([
+    User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
+    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
+    MembershipApplication.findOne({ user: req.user._id }).select("_id"),
+  ]);
+  await dispatchNotifications({
+    recipients: [req.user, ...areaAdmins, ...statewideAdmins],
+    eventKey: `hostel-created:${hostel.id}`,
+    title: "New hostel added",
+    message: `${hostel.name} was added in ${hostel.area}.`,
+    category: "HOSTEL",
+    data: {
+      hostelId: String(hostel._id),
+      ownerId: String(hostel.owner),
+      applicationId: application?.id,
+      area: hostel.area,
+    },
+  });
   res.status(201).json({ hostel });
 }));
 
@@ -216,14 +246,26 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
   hostel.reviewedBy = req.user._id;
   hostel.reviewedAt = new Date();
   await hostel.save();
-  await Notification.create({
-    recipient: hostel.owner,
+  const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
+    User.findById(hostel.owner).select("_id role"),
+    User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
+    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
+    MembershipApplication.findOne({ user: hostel.owner }).select("_id"),
+  ]);
+  await dispatchNotifications({
+    recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
+    eventKey: `hostel-review:${hostel.id}:${input.decision}`,
     title: `Hostel branch ${input.decision.toLowerCase()}`,
     message: input.decision === "APPROVED"
       ? `${hostel.name} in ${hostel.area} has been approved.`
       : `${hostel.name} in ${hostel.area} was rejected: ${input.reason}`,
     category: "HOSTEL",
-    data: { hostelId: String(hostel._id) },
+    data: {
+      hostelId: String(hostel._id),
+      ownerId: String(hostel.owner),
+      applicationId: application?.id,
+      area: hostel.area,
+    },
   });
   await audit(req, `HOSTEL_BRANCH_${input.decision}`, "Hostel", hostel.id, {
     area: hostel.area,
@@ -233,7 +275,7 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
 }));
 
 router.patch("/:hostelId", asyncHandler(async (req, res) => {
-  const hostel = await Hostel.findOne({ _id: req.params.hostelId, owner: req.user._id });
+  const hostel = await findHostelForMutation(req, req.params.hostelId);
   if (!hostel) throw new HttpError(404, "Hostel not found.");
   const input = parse(hostelInput.partial(), req.body);
   Object.assign(hostel, input);
@@ -243,7 +285,13 @@ router.patch("/:hostelId", asyncHandler(async (req, res) => {
 
 router.post("/:hostelId/documents", upload.single("file"), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
-  const hostel = await Hostel.findOne({ _id: req.params.hostelId, owner: req.user._id });
+  let hostel;
+  try {
+    hostel = await findHostelForMutation(req, req.params.hostelId);
+  } catch (error) {
+    await fs.rm(req.file.path, { force: true });
+    throw error;
+  }
   if (!hostel) {
     await fs.rm(req.file.path, { force: true });
     throw new HttpError(404, "Hostel not found.");
@@ -323,7 +371,7 @@ router.post("/:hostelId/documents", upload.single("file"), asyncHandler(async (r
 }));
 
 router.delete("/:hostelId/media/:mediaId", asyncHandler(async (req, res) => {
-  const hostel = await Hostel.findOne({ _id: req.params.hostelId, owner: req.user._id });
+  const hostel = await findHostelForMutation(req, req.params.hostelId);
   if (!hostel) throw new HttpError(404, "Hostel not found.");
   if (req.params.mediaId === "logo") {
     if (!hostel.logoDocument) throw new HttpError(404, "Hostel logo not found.");
@@ -348,7 +396,7 @@ router.get("/:hostelId/licenses", asyncHandler(async (req, res) => {
   res.json({ items: await License.find({ hostel: hostel._id }).populate("document", "kind originalName mimeType size reviewStatus") });
 }));
 
-router.post("/:hostelId/licenses", asyncHandler(async (req, res) => {
+router.post("/:hostelId/licenses", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({
     type: z.enum(["FSSAI", "BUILDING_STABILITY", "FIRE_SAFETY", "SANITARY", "SINGLE_WINDOW"]),
     licenseNumber: z.string().trim().min(1).max(100),
@@ -369,17 +417,28 @@ router.post("/:hostelId/licenses", asyncHandler(async (req, res) => {
     status: "PENDING_APPROVAL",
     history: [{ action: "UPLOADED", licenseNumber: input.licenseNumber, issueDate: input.issueDate, expiryDate: input.expiryDate, document: document._id, actor: req.user._id }],
   });
-  await Notification.create({
-    recipient: req.user._id,
+  const [areaAdmins, statewideAdmins] = await Promise.all([
+    User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
+    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
+  ]);
+  await dispatchNotifications({
+    recipients: [req.user, ...areaAdmins, ...statewideAdmins],
+    eventKey: `license-uploaded:${license.id}`,
     title: "License submitted for review",
     message: `${input.type} license ${input.licenseNumber} was submitted for review.`,
     category: "LICENSE_APPROVAL",
-    data: { licenseId: String(license._id), hostelId: String(hostel._id) },
+    data: {
+      licenseId: String(license._id),
+      hostelId: String(hostel._id),
+      licenseType: input.type,
+      expiryDate: input.expiryDate.toISOString(),
+      area: hostel.area,
+    },
   });
   res.status(201).json({ license });
 }));
 
-router.post("/:hostelId/licenses/:licenseId/renew", asyncHandler(async (req, res) => {
+router.post("/:hostelId/licenses/:licenseId/renew", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({
     licenseNumber: z.string().trim().min(1).max(100),
     issueDate: z.coerce.date(),
@@ -403,12 +462,23 @@ router.post("/:hostelId/licenses/:licenseId/renew", asyncHandler(async (req, res
   license.reviewedBy = undefined;
   license.history.push({ action: "RENEWAL_SUBMITTED", licenseNumber: input.licenseNumber, issueDate: input.issueDate, expiryDate: input.expiryDate, document: document._id, actor: req.user._id });
   await license.save();
-  await Notification.create({
-    recipient: req.user._id,
+  const [areaAdmins, statewideAdmins] = await Promise.all([
+    User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
+    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
+  ]);
+  await dispatchNotifications({
+    recipients: [req.user, ...areaAdmins, ...statewideAdmins],
+    eventKey: `license-renewal:${license.id}:${license.updatedAt?.getTime() ?? Date.now()}`,
     title: "License renewal submitted",
     message: `${license.type} license renewal was submitted for review.`,
     category: "LICENSE_RENEWAL",
-    data: { licenseId: String(license._id), hostelId: String(hostel._id) },
+    data: {
+      licenseId: String(license._id),
+      hostelId: String(hostel._id),
+      licenseType: license.type,
+      expiryDate: license.expiryDate.toISOString(),
+      area: hostel.area,
+    },
   });
   res.status(201).json({ license });
 }));
@@ -433,12 +503,26 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
   license.reviewedAt = new Date();
   license.history.push({ action: input.decision, licenseNumber: license.licenseNumber, issueDate: license.issueDate, expiryDate: license.expiryDate, document: license.document, actor: req.user._id, reason: input.reason });
   await license.save();
-  await Notification.create({
-    recipient: license.owner,
+  const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
+    User.findById(license.owner).select("_id role"),
+    User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
+    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
+    MembershipApplication.findOne({ user: license.owner }).select("_id"),
+  ]);
+  await dispatchNotifications({
+    recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
+    eventKey: `license-review:${license.id}:${input.decision}:${license.updatedAt?.getTime() ?? Date.now()}`,
     title: `License ${input.decision.toLowerCase()}`,
     message: input.decision === "APPROVED" ? `${license.type} license was approved.` : `${license.type} license was rejected: ${input.reason}`,
     category: "LICENSE_APPROVAL",
-    data: { licenseId: String(license._id), hostelId: String(hostel._id) },
+    data: {
+      licenseId: String(license._id),
+      hostelId: String(hostel._id),
+      applicationId: application?.id,
+      licenseType: license.type,
+      expiryDate: license.expiryDate.toISOString(),
+      area: hostel.area,
+    },
   });
   await audit(req, `LICENSE_${input.decision}`, "License", license.id, { type: license.type });
   res.json({ license });

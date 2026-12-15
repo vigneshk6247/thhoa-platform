@@ -703,6 +703,7 @@ export default function MemberMeetingsPage() {
                           template: meeting.posterTemplate,
                           customLogoUrl: meeting.customLogoUrl,
                           meetingTitle: meeting.title,
+                          description: meeting.description,
                           date: meeting.date,
                           time: meeting.time,
                           venue: meeting.venue,

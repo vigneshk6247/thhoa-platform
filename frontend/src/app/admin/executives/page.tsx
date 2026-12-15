@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Building2,
@@ -11,6 +11,8 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Shield,
+  Pencil,
   Trash2,
   UserCheck,
   UserCog,
@@ -25,7 +27,7 @@ import {
   isAreaCoveredByAdmin,
   isMemberApproved,
 } from "@/lib/portalHelpers";
-import type { AreaAdminAssignment, MemberAccount } from "@/types/portal";
+import type { AdminUser, AreaAdminAssignment, MemberAccount } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
@@ -35,6 +37,15 @@ import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { portalService } from "@/services/portal.service";
+
+const STATE_ADMIN_DESIGNATIONS = [
+  { value: "STATE_PRESIDENT", label: "State President" },
+  { value: "STATE_SECRETARY", label: "State Secretary" },
+  { value: "STATE_VICE_PRESIDENT", label: "Vice President" },
+  { value: "STATE_JOINT_SECRETARY", label: "Joint Secretary" },
+] as const;
+type StateAdminDesignation = (typeof STATE_ADMIN_DESIGNATIONS)[number]["value"];
 
 export default function AdminExecutivesPage() {
   const {
@@ -48,9 +59,37 @@ export default function AdminExecutivesPage() {
     assignAreasToExecutive,
     removeAreaExecutive,
     toggleAreaAdmin,
+    refreshCurrentSession,
   } = usePortal();
 
   const isReadOnlyAdmin = activeAdmin?.role === "ADMIN";
+  const isSuperAdmin = activeAdmin?.role === "SUPER_ADMIN";
+  const [stateAdmins, setStateAdmins] = useState<AdminUser[]>([]);
+  const [stateAdminEmail, setStateAdminEmail] = useState("");
+  const [stateAdminDesignation, setStateAdminDesignation] =
+    useState<StateAdminDesignation>("STATE_VICE_PRESIDENT");
+  const [editingStateAdmin, setEditingStateAdmin] = useState<AdminUser | null>(null);
+  const [replaceStateAdmin, setReplaceStateAdmin] = useState(false);
+  const [stateAdminBusy, setStateAdminBusy] = useState(false);
+  const [removeStateAdminTarget, setRemoveStateAdminTarget] = useState<AdminUser | null>(null);
+
+  const refreshStateAdmins = useCallback(async () => {
+    try {
+      setStateAdmins(await portalService.listStateAdmins());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load State Admins.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN") {
+      void portalService.listStateAdmins()
+        .then(setStateAdmins)
+        .catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : "Could not load State Admins.");
+        });
+    }
+  }, [activeAdmin?.role]);
 
   const [selectedArea, setSelectedArea] = useState(
     areas.find((a) => !areaAdmins.some((e) => e.assignedArea === a.name))?.name ??
@@ -153,13 +192,183 @@ export default function AdminExecutivesPage() {
     }
   };
 
+  const handleStateAdminSubmit = async () => {
+    if (!editingStateAdmin && !stateAdminEmail.trim()) {
+      toast.error("Enter the email of an existing verified account.");
+      return;
+    }
+    setStateAdminBusy(true);
+    try {
+      if (editingStateAdmin) {
+        await portalService.updateStateAdmin(
+          editingStateAdmin.id,
+          stateAdminDesignation,
+          replaceStateAdmin
+        );
+        toast.success(`Updated ${editingStateAdmin.name}'s State Admin designation.`);
+      } else {
+        await portalService.assignStateAdmin(
+          stateAdminEmail.trim(),
+          stateAdminDesignation,
+          replaceStateAdmin
+        );
+        toast.success("State Admin assigned.");
+      }
+      setStateAdminEmail("");
+      setEditingStateAdmin(null);
+      setReplaceStateAdmin(false);
+      await Promise.all([refreshStateAdmins(), refreshCurrentSession()]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update State Admin assignment.");
+    } finally {
+      setStateAdminBusy(false);
+    }
+  };
+
   return (
     <AdminShell
       requiredRole={["SUPER_ADMIN", "ADMIN"]}
-      title="Area Executive Admins"
-      subtitle="View coordinators across Tamil Nadu districts and areas, member/meeting counts, and assignments."
+      title="Admin Management"
+      subtitle="Manage statewide designations and Area Admin assignments. State Admins have read-only access and can schedule meetings."
     >
       <div className="space-y-6">
+        <section className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+          <div className="flex items-center gap-3 border-b border-[#E5E7EB] pb-4">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
+              <Shield className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                State Admins
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Statewide designations use the existing ADMIN role; President and Secretary each have one seat.
+              </p>
+            </div>
+          </div>
+
+          {isSuperAdmin && (
+            <div className="mt-5 grid gap-3 rounded-2xl bg-[#F4F2ED]/60 p-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,0.7fr)_auto]">
+              <div>
+                <label htmlFor="state-admin-email" className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
+                  Existing verified account
+                </label>
+                <Input
+                  id="state-admin-email"
+                  type="email"
+                  value={editingStateAdmin?.email ?? stateAdminEmail}
+                  onChange={(event) => setStateAdminEmail(event.target.value)}
+                  disabled={stateAdminBusy || Boolean(editingStateAdmin)}
+                  placeholder="person@example.com"
+                />
+              </div>
+              <div>
+                <label htmlFor="state-admin-designation" className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
+                  Designation
+                </label>
+                <select
+                  id="state-admin-designation"
+                  value={stateAdminDesignation}
+                  onChange={(event) => {
+                    const selected = STATE_ADMIN_DESIGNATIONS.find(
+                      (option) => option.value === event.target.value
+                    );
+                    if (selected) setStateAdminDesignation(selected.value);
+                  }}
+                  disabled={stateAdminBusy}
+                  className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+                >
+                  {STATE_ADMIN_DESIGNATIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-end">
+                <Button type="button" disabled={stateAdminBusy} onClick={() => void handleStateAdminSubmit()}>
+                  {stateAdminBusy ? "Saving..." : editingStateAdmin ? "Update designation" : "Assign State Admin"}
+                </Button>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-[#596575] md:col-span-3">
+                <input
+                  type="checkbox"
+                  checked={replaceStateAdmin}
+                  onChange={(event) => setReplaceStateAdmin(event.target.checked)}
+                  className="h-4 w-4 accent-[#147D78]"
+                />
+                Replace an occupied President or Secretary seat; the outgoing administrator returns to the MEMBER role.
+              </label>
+              {editingStateAdmin && (
+                <button
+                  type="button"
+                  className="text-left text-xs font-semibold text-[#147D78] underline md:col-span-3"
+                  onClick={() => {
+                    setEditingStateAdmin(null);
+                    setStateAdminEmail("");
+                    setReplaceStateAdmin(false);
+                  }}
+                >
+                  Cancel designation update
+                </button>
+              )}
+            </div>
+          )}
+
+          {stateAdmins.length === 0 ? (
+            <p className="mt-5 rounded-2xl border border-dashed border-[#E5E7EB] p-6 text-center text-sm text-[#687586]">
+              No State Admins have been assigned.
+            </p>
+          ) : (
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {stateAdmins.map((admin) => (
+                <article key={admin.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] p-4">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-[#101E32]">{admin.name}</p>
+                    <p className="truncate text-xs text-[#687586]">{admin.email}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Badge variant="teal">
+                        {STATE_ADMIN_DESIGNATIONS.find((item) => item.value === admin.designation)?.label ?? "Admin"}
+                      </Badge>
+                      <Badge variant={admin.status === "ACTIVE" ? "muted" : "goldSolid"}>
+                        {admin.status ?? "ACTIVE"}
+                      </Badge>
+                    </div>
+                  </div>
+                  {isSuperAdmin && (
+                    <div className="flex shrink-0 gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Update ${admin.name}'s designation`}
+                        onClick={() => {
+                          setEditingStateAdmin(admin);
+                          const designation = STATE_ADMIN_DESIGNATIONS.find(
+                            (item) => item.value === admin.designation
+                          );
+                          setStateAdminDesignation(designation?.value ?? "STATE_VICE_PRESIDENT");
+                          setReplaceStateAdmin(false);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-red-600 hover:bg-red-50"
+                        aria-label={`Remove ${admin.name} as State Admin`}
+                        onClick={() => setRemoveStateAdminTarget(admin)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Select Area & Assign from Area Members */}
         <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-4">
@@ -692,6 +901,29 @@ export default function AdminExecutivesPage() {
             setRemoveTarget(null);
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not remove Area Admin.");
+          }
+        }}
+      />
+      <ConfirmActionDialog
+        open={Boolean(removeStateAdminTarget)}
+        onOpenChange={(open) => !open && setRemoveStateAdminTarget(null)}
+        title="Remove State Admin"
+        description={
+          removeStateAdminTarget
+            ? `Remove ${removeStateAdminTarget.name} from the State Admin role? Their account will return to MEMBER.`
+            : ""
+        }
+        confirmLabel="Remove State Admin"
+        confirmVariant="default"
+        onConfirm={async () => {
+          if (!removeStateAdminTarget) return;
+          try {
+            await portalService.removeStateAdmin(removeStateAdminTarget.id);
+            toast.info(`${removeStateAdminTarget.name} is no longer a State Admin.`);
+            setRemoveStateAdminTarget(null);
+            await Promise.all([refreshStateAdmins(), refreshCurrentSession()]);
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not remove State Admin.");
           }
         }}
       />

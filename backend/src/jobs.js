@@ -1,5 +1,6 @@
 const cron = require("node-cron");
-const { License, Hostel, Notification } = require("./models");
+const { License, Hostel, User } = require("./models");
+const { dispatchNotifications } = require("./notificationDispatch");
 
 function getReminderStage(expiryDate, now = new Date()) {
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -14,39 +15,42 @@ function getReminderStage(expiryDate, now = new Date()) {
 
 async function runLicenseExpiryReminders() {
   const licenses = await License.find().select("owner hostel type expiryDate licenseNumber");
+  const statewideAdmins = await User.find({
+    role: { $in: ["ADMIN", "SUPER_ADMIN"] },
+    status: "ACTIVE",
+  }).select("_id role");
   for (const license of licenses) {
     const reminder = getReminderStage(license.expiryDate);
     if (!reminder) continue;
     const hostel = await Hostel.findById(license.hostel).select("name area");
-    const ownerId = license.owner;
-    const dedupeKey = `license:${license.id}:${reminder.stage}:${ownerId}`;
-    try {
-      await Notification.updateOne(
-        { dedupeKey },
-        {
-          $setOnInsert: {
-            recipient: ownerId,
-            title: reminder.stage === "EXPIRED" ? "License expired" : "License expiry reminder",
-            message: reminder.stage === "EXPIRED"
-              ? `${license.type} license ${license.licenseNumber} has expired. Submit a renewal.`
-              : `${license.type} license ${license.licenseNumber} expires in ${reminder.daysRemaining} day(s).`,
-            category: "LICENSE_EXPIRY",
-            data: {
-              licenseId: String(license._id),
-              hostelId: String(license.hostel),
-              hostelName: hostel?.name,
-              area: hostel?.area,
-              reminderStage: reminder.stage,
-              daysRemaining: reminder.daysRemaining,
-            },
-            dedupeKey,
-          },
-        },
-        { upsert: true }
-      );
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-    }
+    if (!hostel) continue;
+    const [owner, areaAdmins] = await Promise.all([
+      User.findById(license.owner).select("_id role"),
+      User.find({
+        role: "AREA_ADMIN",
+        status: "ACTIVE",
+        assignedAreas: hostel.area,
+      }).select("_id role"),
+    ]);
+    await dispatchNotifications({
+      recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
+      eventKey: `license-expiry:${license.id}:${license.expiryDate.toISOString().slice(0, 10)}:${reminder.stage}`,
+      title: reminder.stage === "EXPIRED" ? "License expired" : "License expiry reminder",
+      message: reminder.stage === "EXPIRED"
+        ? `${license.type} license ${license.licenseNumber} has expired. Submit a renewal.`
+        : `${license.type} license ${license.licenseNumber} expires in ${reminder.daysRemaining} day(s).`,
+      category: "LICENSE_EXPIRY",
+      data: {
+        licenseId: String(license._id),
+        hostelId: String(license.hostel),
+        hostelName: hostel.name,
+        area: hostel.area,
+        licenseType: license.type,
+        expiryDate: license.expiryDate.toISOString(),
+        reminderStage: reminder.stage,
+        daysRemaining: reminder.daysRemaining,
+      },
+    });
   }
 }
 

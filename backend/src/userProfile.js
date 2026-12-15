@@ -18,6 +18,11 @@ function buildUserProfile(user, statewideAreas = []) {
     ownerName: user.ownerName,
     phone: user.phone,
     role: user.role,
+    designation: user.designation,
+    memberIdNumber: user.memberIdNumber,
+    profilePhotoUrl: user.profilePhotoDocument
+      ? `/me/profile-photo?v=${encodeURIComponent(String(user.profilePhotoDocument))}`
+      : undefined,
     assignedAreas,
     scope,
   };

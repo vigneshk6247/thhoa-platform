@@ -38,7 +38,7 @@ The API listens on `http://localhost:4000`; Swagger UI is at `http://localhost:4
 
 In `frontend`, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=http://localhost:4000` (or the deployed API origin). In `backend/.env`, set `FRONTEND_ORIGIN=http://localhost:3000`; use the exact deployed frontend origin in production. Restart both development servers after changing these values.
 
-The current frontend sends cookie-authenticated requests with `credentials: "include"`. Keep the API and frontend on HTTPS in production and configure the backend cookie/CORS settings for the deployed origins. Frontend registration, OTP verification, sign-in/session restoration, application document upload, application payments, and Super Admin application review use the API. Public content remains static, and several member/association portal workflows (including profile editing, branch management, license administration, meetings, attendance, and notifications) still use local/demo data; those screens are not yet fully integrated with their corresponding API endpoints.
+The current frontend sends cookie-authenticated requests with `credentials: "include"`. Keep the API and frontend on HTTPS in production and configure the backend cookie/CORS settings for the deployed origins. Registration, email verification, sign-in/session restoration, application document upload, application payments, Super Admin profile updates, and administrative review use the API. Public content remains static, and some member/association workflows still use local/demo data.
 
 ## Configuration
 
@@ -121,13 +121,15 @@ Existing Ordinary annual members can start renewal with `POST /api/v1/payments/m
 ### 6. Member and association operations
 
 - Member and administrator profile: `GET/PATCH /api/v1/me/profile`. The profile response includes effective scope; statewide administrators receive the active area list.
+- Super Admin profile image: `POST/DELETE /api/v1/me/profile-photo`; the private image is streamed from `GET /api/v1/me/profile-photo`. Email changes use `POST /api/v1/auth/email-change/request` and `/verify`, reusing the registration OTP delivery, expiry, attempt, and hashing rules.
 - Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members can add branches after an active membership.
 - Hostel documents and licenses: upload with `POST /api/v1/hostels/{hostelId}/documents`; submit first-time licenses with `POST /api/v1/hostels/{hostelId}/licenses`; submit renewals with `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew`.
 - License review: `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/review`; Super Admin handles first-time review, assigned Area Admin handles renewals.
-- Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance.
+- Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance. State Admins can schedule for one or more selected areas or all Tamil Nadu; they cannot edit, cancel, or update attendance.
 - A daily scheduled worker creates deduplicated member notifications as a license approaches expiry and when it expires.
 - Membership data: approval creates a separate `Membership` record; `GET /api/v1/me/membership` returns the member's memberships and applications.
-- Areas and roles: `/api/v1/admin/areas` and `/api/v1/admin/area-admins` endpoints maintain scope; `SUPER_ADMIN` is the only role that can change assignments.
+- Areas and roles: `/api/v1/admin/areas` and `/api/v1/admin/area-admins` endpoints maintain Area Admin scope; `SUPER_ADMIN` is the only role that can change assignments. `/api/v1/admin/state-admins` assigns existing verified accounts to State President, State Secretary, Vice President, or Joint Secretary designations. All use the existing `ADMIN` role; the President and Secretary seats are unique and replacement is explicit.
+- Hostel directory media: Super Admins can update hostel directory details and upload/remove images for any hostel. Members and Area Admins retain owner-scoped access; statewide `ADMIN` accounts remain read-only.
 - Area Admin documents: `/api/v1/area-documents` upload/list and `/api/v1/admin/area-documents/{documentId}/review`. Super Admins can list all submissions and receive notifications for new submissions.
 - Content and contact: public content is read from `/api/v1/public/content/...`; admin content authoring is under `/api/v1/admin/content`. Public enquiries use `/api/v1/public/enquiries` and staff review them under `/api/v1/admin/enquiries`.
 - Dashboard, licenses, member lists, membership and area certificates, documents and audit records have read endpoints under `/api/v1/admin`.
@@ -138,7 +140,7 @@ Existing Ordinary annual members can start renewal with `POST /api/v1/payments/m
 |---|---|
 | `MEMBER` | Own profile, membership, applications, hostels, documents, licenses, meetings, and notifications. |
 | `AREA_ADMIN` | Assigned-area data; area meetings, attendance, license renewals, and own area documents. Cannot review member applications or first-time license submissions. |
-| `ADMIN` | Statewide read-only access plus scheduling meetings, consistent with the current frontend. |
+| `ADMIN` | Statewide read-only access plus scheduling meetings for selected areas or all Tamil Nadu. Designation is stored separately from this role. |
 | `SUPER_ADMIN` | Statewide management, application/doc review, area assignments, member status, content authoring, and audit history. |
 
 Authorization and scope checks are performed in API routes; UI checks are not a security boundary.

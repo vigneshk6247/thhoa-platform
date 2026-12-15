@@ -892,16 +892,13 @@ export function getScopedMemberNotifications(
 }
 
 /**
- * Meetings scheduled by statewide admins are locked for other roles.
- * Super Admin edit actions may explicitly override this restriction.
+ * A meeting is locked for every administrator except its scheduler.
  */
 export function isMeetingLockedFromEdits(
-  meeting: Pick<MeetingRecord, "createdByRole">
+  meeting: Pick<MeetingRecord, "createdById">,
+  adminId?: string
 ): boolean {
-  return (
-    meeting.createdByRole === "SUPER_ADMIN" ||
-    meeting.createdByRole === "ADMIN"
-  );
+  return !adminId || meeting.createdById !== adminId;
 }
 
 /**

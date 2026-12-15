@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,6 +16,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
+import { meetingService } from "@/services/meeting.service";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,8 @@ export default function AdminCreateMeetingPage() {
   const [targetAudience, setTargetAudience] = useState<MeetingTargetAudience>(
     "ALL_MEMBERS_AND_EXECUTIVES"
   );
+  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
+  const areasInitialized = useRef(false);
 
   const defaultArea =
     activeAdmin && activeAdmin.role === "AREA_ADMIN"
@@ -64,10 +67,20 @@ export default function AdminCreateMeetingPage() {
     },
   });
 
+  const isStatewide =
+    activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN";
+
   useEffect(() => {
-    if (activeAdmin?.role === "AREA_ADMIN" || areas.length === 0) return;
-    if (!getValues("area")) setValue("area", areas[0].name);
-  }, [activeAdmin?.role, areas, getValues, setValue]);
+    if (
+      !isStatewide ||
+      areas.length === 0 ||
+      areasInitialized.current
+    ) return;
+    const initialArea = getValues("area") || areas[0].name;
+    setSelectedAreas([initialArea]);
+    setValue("area", initialArea);
+    areasInitialized.current = true;
+  }, [isStatewide, areas, getValues, setValue]);
 
   const watched = useWatch({ control });
 
@@ -76,18 +89,27 @@ export default function AdminCreateMeetingPage() {
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const isStatewide =
-    activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN";
-
   const onSubmit = async (values: MeetingFormInput) => {
+    if (isStatewide && selectedAreas.length === 0) {
+      toast.error("Select one or more areas, or choose All Tamil Nadu.");
+      return;
+    }
     const resolvedAudience: MeetingTargetAudience = isStatewide
       ? targetAudience
       : "ALL_MEMBERS_AND_EXECUTIVES";
+    let logoDocumentId: string | undefined;
     try {
+      if (logoDoc?.fileKey) {
+        logoDocumentId = await meetingService.uploadLogo(logoDoc.fileKey);
+      }
       const created = await createMeeting(
         { ...values, targetAudience: resolvedAudience },
         template,
-        logoDoc?.previewUrl
+        logoDoc?.previewUrl,
+        {
+          areas: isStatewide ? selectedAreas : [values.area],
+          logoDocumentId,
+        }
       );
       toast.success(
         resolvedAudience === "ONLY_AREA_EXECUTIVES"
@@ -96,6 +118,17 @@ export default function AdminCreateMeetingPage() {
       );
       router.push("/admin/meetings");
     } catch (error) {
+      if (logoDocumentId) {
+        try {
+          await meetingService.deleteLogo(logoDocumentId);
+        } catch (cleanupError) {
+          toast.error(
+            cleanupError instanceof Error
+              ? `The meeting logo could not be cleaned up: ${cleanupError.message}`
+              : "The meeting logo could not be cleaned up."
+          );
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Could not create meeting.");
     }
   };
@@ -137,7 +170,7 @@ export default function AdminCreateMeetingPage() {
                 <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
                   Date *
                 </label>
-                <Input {...register("date")} />
+                <Input type="date" {...register("date")} />
                 {errors.date && (
                   <p className="mt-1 text-xs text-red-600">{errors.date.message}</p>
                 )}
@@ -146,7 +179,11 @@ export default function AdminCreateMeetingPage() {
                 <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
                   Time *
                 </label>
-                <Input {...register("time")} />
+                <Input
+                  {...register("time")}
+                  placeholder="10:00 AM - 12:00 PM"
+                  aria-invalid={Boolean(errors.time)}
+                />
                 {errors.time && (
                   <p className="mt-1 text-xs text-red-600">{errors.time.message}</p>
                 )}
@@ -167,19 +204,56 @@ export default function AdminCreateMeetingPage() {
                 <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
                   Area *
                 </label>
-                <select
-                  className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
-                  {...register("area")}
-                >
-                  {isStatewide && (
-                    <option value="All Tamil Nadu">All Tamil Nadu</option>
-                  )}
-                  {areas.map((area) => (
-                    <option key={area.id} value={area.name}>
-                      {area.name}
-                    </option>
-                  ))}
-                </select>
+                {isStatewide ? (
+                  <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-2">
+                    {["All Tamil Nadu", ...areas.map((area) => area.name)].map((name) => {
+                      const checked = selectedAreas.includes(name);
+                      return (
+                        <label
+                          key={name}
+                          className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-[#172B43] hover:bg-[#F4F2ED]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = name === "All Tamil Nadu"
+                                ? checked ? [] : ["All Tamil Nadu"]
+                                : checked
+                                  ? selectedAreas.filter((area) => area !== name)
+                                  : [...selectedAreas.filter((area) => area !== "All Tamil Nadu"), name];
+                              setSelectedAreas(next);
+                              setValue("area", next[0] ?? "");
+                            }}
+                            className="h-4 w-4 accent-[#147D78]"
+                          />
+                          <span>{name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <select
+                    className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
+                    {...register("area")}
+                  >
+                    {areas.map((area) => (
+                      <option key={area.id} value={area.name}>
+                        {area.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {isStatewide && (
+                  <p className="mt-1 text-[11px] text-[#687586]">
+                    Select multiple areas for a joint meeting, or All Tamil Nadu.
+                  </p>
+                )}
+                {errors.area && (
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    {errors.area.message}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -222,6 +296,11 @@ export default function AdminCreateMeetingPage() {
                 Additional Details
               </label>
               <Input {...register("additionalDetails")} />
+              {errors.additionalDetails && (
+                <p className="mt-1 text-xs text-red-600" role="alert">
+                  {errors.additionalDetails.message}
+                </p>
+              )}
             </div>
 
             {isStatewide && (
@@ -335,6 +414,7 @@ export default function AdminCreateMeetingPage() {
                   template,
                   customLogoUrl: logoDoc?.previewUrl,
                   meetingTitle: watched.title ?? "",
+                  description: watched.description ?? "",
                   date: watched.date ?? "",
                   time: watched.time ?? "",
                   venue: watched.venue ?? "",

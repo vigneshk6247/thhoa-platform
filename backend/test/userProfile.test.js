@@ -28,3 +28,32 @@ test("Area Admin profile exposes only its assigned scope", () => {
 
   assert.deepEqual(profile.scope, { type: "AREA", areas: ["Adyar"] });
 });
+
+test("Member profile exposes its sequential TNHOA ID", () => {
+  const profile = buildUserProfile({
+    id: "member-id",
+    email: "member@example.com",
+    ownerName: "Member",
+    phone: "1234567890",
+    role: "MEMBER",
+    memberIdNumber: "TNHOA-001",
+  });
+
+  assert.equal(profile.memberIdNumber, "TNHOA-001");
+});
+
+test("State Admin designation and persisted profile image URL are included in profile data", () => {
+  const profile = buildUserProfile({
+    id: "state-admin-id",
+    email: "president@example.com",
+    ownerName: "State President",
+    phone: "1234567890",
+    role: "ADMIN",
+    designation: "STATE_PRESIDENT",
+    profilePhotoDocument: "profile-photo-document-id",
+  });
+
+  assert.equal(profile.designation, "STATE_PRESIDENT");
+  assert.equal(profile.profilePhotoUrl, "/me/profile-photo?v=profile-photo-document-id");
+  assert.deepEqual(profile.scope, { type: "STATEWIDE", areas: [] });
+});

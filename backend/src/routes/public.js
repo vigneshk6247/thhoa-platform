@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { z } = require("zod");
 const { config } = require("../config");
-const { Area, ContactEnquiry, Content, Document, Hostel } = require("../models");
+const { Area, ContactEnquiry, Content, Document, Hostel, Meeting } = require("../models");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getAmountForTier } = require("../payments");
 
@@ -12,6 +12,31 @@ const router = express.Router();
 router.get("/areas", asyncHandler(async (req, res) => {
   const items = await Area.find({ active: true }).select("district name code").sort({ district: 1, name: 1 });
   res.json({ items });
+}));
+
+router.get("/meeting-logos/:documentId", asyncHandler(async (req, res) => {
+  const meetingUsesLogo = await Meeting.exists({
+    customLogoDocument: req.params.documentId,
+  });
+  if (!meetingUsesLogo) throw new HttpError(404, "Meeting logo not found.");
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName mimeType");
+  if (!document) throw new HttpError(404, "Meeting logo not found.");
+  const filePath = path.resolve(config.uploadDir, document.storedName);
+  try {
+    await fs.access(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw new HttpError(404, "Meeting logo file not found.");
+    throw error;
+  }
+  res.set({
+    "Cache-Control": "public, max-age=3600",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  });
+  res.type(document.mimeType).sendFile(filePath);
 }));
 
 router.get("/hostels/:hostelId/media/:mediaId", asyncHandler(async (req, res) => {

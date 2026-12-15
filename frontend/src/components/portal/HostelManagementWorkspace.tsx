@@ -162,6 +162,7 @@ export function HostelManagementWorkspace({
     resolver: zodResolver(hostelFormSchema),
     defaultValues: {
       name: "",
+      category: linkedMember?.hostelCategory ?? "MENS",
       bedCapacity: 40,
       area: defaultArea,
       address: "",
@@ -197,6 +198,7 @@ export function HostelManagementWorkspace({
     setPhotoItems([]);
     reset({
       name: "",
+      category: linkedMember?.hostelCategory ?? "MENS",
       bedCapacity: 40,
       area: defaultArea,
       address: "",
@@ -224,6 +226,7 @@ export function HostelManagementWorkspace({
     setPhotoItems(normalizeHostelPhotos(hostel));
     reset({
       name: hostel.name,
+      category: hostel.category ?? linkedMember?.hostelCategory ?? "MENS",
       bedCapacity: hostel.bedCapacity,
       area: hostel.area,
       address: hostel.address,
@@ -346,7 +349,7 @@ export function HostelManagementWorkspace({
       const order = await paymentService.createBranchOrder({
         ...pendingSubmitData,
         district: location.districtName,
-        category: linkedMember?.hostelCategory,
+        category: pendingSubmitData.category,
       });
       if (order.provider === "DUMMY") {
         setPaymentOrder(order);
@@ -512,6 +515,22 @@ export function HostelManagementWorkspace({
                   <p className="mt-1 text-xs text-red-600">
                     {errors.name.message}
                   </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]">
+                  Hostel Category *
+                </label>
+                <select
+                  {...register("category")}
+                  className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#101E32]"
+                >
+                  <option value="MENS">Men&apos;s Hostel</option>
+                  <option value="WOMENS">Women&apos;s Hostel</option>
+                </select>
+                {errors.category && (
+                  <p className="mt-1 text-xs text-red-600">{errors.category.message}</p>
                 )}
               </div>
 
@@ -1008,6 +1027,7 @@ export function HostelManagementWorkspace({
 
         const toHostelInput = (h: HostelRecord): HostelFormInput => ({
           name: h.name,
+          category: h.category ?? linkedMember?.hostelCategory ?? "MENS",
           bedCapacity: h.bedCapacity,
           area: h.area,
           address: h.address,

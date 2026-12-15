@@ -42,7 +42,7 @@ export const hostelService = {
   async createHostel(
     data: HostelFormInput & {
       district: string;
-      category?: "MENS" | "WOMENS";
+      category: "MENS" | "WOMENS";
     }
   ) {
     const { hostel } = await apiRequest<{ hostel: { id?: string; _id?: string } }>(
@@ -58,7 +58,7 @@ export const hostelService = {
     hostelId: string,
     data: HostelFormInput & {
       district: string;
-      category?: "MENS" | "WOMENS";
+      category: "MENS" | "WOMENS";
     }
   ) {
     await apiRequest(`/hostels/${encodeURIComponent(hostelId)}`, {
@@ -146,6 +146,7 @@ export const hostelService = {
       id: `hst-${Date.now()}`,
       ownerId,
       name: data.name,
+      category: data.category,
       bedCapacity: data.bedCapacity,
       district: payment?.district,
       area: data.area,

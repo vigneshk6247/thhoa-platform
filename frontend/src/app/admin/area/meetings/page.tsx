@@ -114,7 +114,7 @@ export default function AreaAdminMeetingsPage() {
   };
 
   const openEdit = (m: MeetingRecord) => {
-    if (isMeetingLockedFromEdits(m)) return;
+    if (isMeetingLockedFromEdits(m, activeAdmin?.id)) return;
     setEditingMeeting(m);
     setTitle(m.title);
     setTargetArea(m.area);
@@ -542,15 +542,10 @@ export default function AreaAdminMeetingsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {isMeetingLockedFromEdits(m) ? (
+                      {isMeetingLockedFromEdits(m, activeAdmin?.id) ? (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
                           <Lock className="h-3 w-3 text-[#D6A94F]" />
-                          <span>
-                            Locked •{" "}
-                            {m.createdByRole === "SUPER_ADMIN"
-                              ? "Super Admin"
-                              : "Admin"}
-                          </span>
+                          <span>Only the scheduler or Super Admin may edit</span>
                         </span>
                       ) : (
                         m.status === "Upcoming" && (
@@ -624,6 +619,7 @@ export default function AreaAdminMeetingsPage() {
                           template: m.posterTemplate,
                           customLogoUrl: m.customLogoUrl,
                           meetingTitle: m.title,
+                          description: m.description,
                           date: m.date,
                           time: m.time,
                           venue: m.venue,

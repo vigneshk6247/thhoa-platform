@@ -2,7 +2,8 @@ const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const Razorpay = require("razorpay");
 const { config } = require("./config");
-const { Payment, Membership, MembershipApplication, Hostel, Notification, User } = require("./models");
+const { Payment, Membership, MembershipApplication, Hostel, User } = require("./models");
+const { dispatchNotifications } = require("./notificationDispatch");
 
 function getAmountForTier(tier) {
   return tier === "ELITE_LIFETIME" ? config.eliteFeePaise : config.ordinaryFeePaise;
@@ -55,13 +56,16 @@ async function settlePayment(payment, status, providerPaymentId) {
           { $set: { membershipStatus: "ACTIVE", validityDate: renewalStart, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
           { session }
         );
-        await Notification.create([{
-          recipient: current.owner,
+        const owner = await User.findById(current.owner).select("_id role").session(session);
+        await dispatchNotifications({
+          recipients: owner ? [owner] : [],
+          eventKey: `payment:${current.id}:membership-renewed`,
           title: "Membership renewed",
           message: "Your annual TNHOA membership renewal is active.",
           category: "MEMBERSHIP",
           data: { membershipId: String(membership._id), validityDate: renewalStart },
-        }], { session });
+          session,
+        });
       } else if (status === "SUCCESS" && current.purpose === "BRANCH") {
         const branch = current.metadata?.branch;
         if (!branch) throw new Error("Branch payment is missing its hostel details.");
@@ -84,29 +88,33 @@ async function settlePayment(payment, status, providerPaymentId) {
         };
         current.markModified("metadata");
         await current.save({ session });
-        await Notification.create([{
-          recipient: current.owner,
-          title: "Branch payment received",
+        const [owner, areaAdmins, statewideAdmins] = await Promise.all([
+          User.findById(current.owner).select("_id role").session(session),
+          User.find({
+            role: "AREA_ADMIN",
+            status: "ACTIVE",
+            assignedAreas: hostel.area,
+          }).select("_id role").session(session),
+          User.find({
+            role: { $in: ["ADMIN", "SUPER_ADMIN"] },
+            status: "ACTIVE",
+          }).select("_id role").session(session),
+        ]);
+        await dispatchNotifications({
+          recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
+          eventKey: `hostel-branch-payment:${current.id}`,
+          title: "New hostel branch awaiting approval",
           message: `Payment for ${hostel.name} was verified. The branch is pending verification.`,
           category: "HOSTEL",
-          data: { hostelId: String(hostel._id), paymentId: String(current._id) },
-        }], { session });
-        const superAdmins = await User.find({
-          role: "SUPER_ADMIN",
-          status: "ACTIVE",
-        }).select("_id").session(session);
-        if (superAdmins.length) {
-          await Notification.create(
-            superAdmins.map((admin) => ({
-              recipient: admin._id,
-              title: "New area hostel branch awaiting approval",
-              message: `${hostel.name} in ${hostel.area} was submitted for verification.`,
-              category: "HOSTEL",
-              data: { hostelId: String(hostel._id), ownerId: String(current.owner), area: hostel.area, targetRole: "SUPER_ADMIN" },
-            })),
-            { session }
-          );
-        }
+          data: {
+            hostelId: String(hostel._id),
+            paymentId: String(current._id),
+            ownerId: String(current.owner),
+            applicationId: String(membership.application),
+            area: hostel.area,
+          },
+          session,
+        });
       } else if (status === "SUCCESS" && current.purpose === "SUBSCRIPTION") {
         const membership = await Membership.findById(current.membership).session(session);
         if (!membership) throw new Error("Subscription payment references a missing membership.");
@@ -120,13 +128,16 @@ async function settlePayment(payment, status, providerPaymentId) {
           { $set: { subscriptionTier: "ELITE_LIFETIME", membershipStatus: "ACTIVE", validityDate: undefined, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
           { session }
         );
-        await Notification.create([{
-          recipient: current.owner,
+        const owner = await User.findById(current.owner).select("_id role").session(session);
+        await dispatchNotifications({
+          recipients: owner ? [owner] : [],
+          eventKey: `payment:${current.id}:elite-activated`,
           title: "Elite Lifetime subscription activated",
           message: "Your Elite Lifetime membership subscription is active.",
           category: "MEMBERSHIP",
           data: { membershipId: String(membership._id) },
-        }], { session });
+          session,
+        });
       } else if (status === "SUCCESS") {
         await MembershipApplication.updateOne(
           { _id: current.application, paymentStatus: { $ne: "SUCCESS" } },
@@ -140,29 +151,33 @@ async function settlePayment(payment, status, providerPaymentId) {
           },
           { session }
         );
-        await Notification.create([{
-          recipient: current.owner,
-          title: "Payment received",
-          message: "Your membership application payment was verified and is pending review.",
+        const [application, admins] = await Promise.all([
+          MembershipApplication.findById(current.application).select("user area applicationRef").session(session),
+          User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role").session(session),
+        ]);
+        const [owner, areaAdmins] = await Promise.all([
+          User.findById(current.owner).select("_id role").session(session),
+          application
+            ? User.find({
+                role: "AREA_ADMIN",
+                status: "ACTIVE",
+                assignedAreas: application.area,
+              }).select("_id role").session(session)
+            : [],
+        ]);
+        await dispatchNotifications({
+          recipients: [owner, ...admins, ...areaAdmins].filter(Boolean),
+          eventKey: `payment:${current.id}:application-paid`,
+          title: "Membership application payment received",
+          message: "A paid membership application is ready for review.",
           category: "MEMBERSHIP",
-          data: { applicationId: String(current.application) },
-        }], { session });
-        const superAdmins = await User.find({
-          role: "SUPER_ADMIN",
-          status: "ACTIVE",
-        }).select("_id").session(session);
-        if (superAdmins.length) {
-          await Notification.create(
-            superAdmins.map((admin) => ({
-              recipient: admin._id,
-              title: "Membership application awaiting review",
-              message: "A paid membership application is ready for review.",
-              category: "MEMBERSHIP",
-              data: { applicationId: String(current.application), targetRole: "SUPER_ADMIN" },
-            })),
-            { session }
-          );
-        }
+          data: {
+            applicationId: String(current.application),
+            memberId: String(current.owner),
+            area: application?.area,
+          },
+          session,
+        });
       } else if (current.purpose === "APPLICATION") {
         await MembershipApplication.updateOne(
           { _id: current.application, paymentStatus: { $ne: "SUCCESS" } },

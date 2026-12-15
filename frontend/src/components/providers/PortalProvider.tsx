@@ -17,7 +17,7 @@ import {
 } from "@/lib/portalHelpers";
 import { authService } from "@/services/auth.service";
 import type { AuthUser } from "@/services/auth.service";
-import { apiRequest, isUnauthorized } from "@/services/api-client";
+import { apiRequest, apiUrl, isUnauthorized } from "@/services/api-client";
 import {
   type AreaAdminDocUploadInput,
 } from "@/services/areaDocument.service";
@@ -166,6 +166,8 @@ interface PortalContextValue {
       startTime?: string;
       endTime?: string;
       imageUrl?: string;
+      areas?: string[];
+      logoDocumentId?: string | null;
       createdByRole?: AdminRole;
       createdByName?: string;
     }
@@ -180,7 +182,13 @@ interface PortalContextValue {
     input: MeetingFormInput,
     posterTemplate: PosterTemplateId,
     customLogoUrl?: string,
-    extra?: { startTime?: string; endTime?: string; imageUrl?: string }
+    extra?: {
+      startTime?: string;
+      endTime?: string;
+      imageUrl?: string;
+      areas?: string[];
+      logoDocumentId?: string | null;
+    }
   ) => Promise<void>;
   cancelMeeting: (meetingId: string) => Promise<void>;
   updateAttendanceStatus: (
@@ -345,9 +353,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
                 : "Area Admin";
           setActiveAdmin({
             id: user.id,
+            memberIdNumber: user.memberIdNumber,
             name: user.ownerName,
             email: user.email,
             phone: user.phone,
+            photo: user.profilePhotoUrl ? apiUrl(user.profilePhotoUrl) : undefined,
+            designation: user.designation?.replace(/_/g, " "),
             role: user.role,
             assignedArea: assignedAreas[0] ?? "",
             assignedAreas,
@@ -457,9 +468,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     const assignedAreas = user.assignedAreas ?? [];
     setActiveAdmin({
       id: user.id,
+      memberIdNumber: user.memberIdNumber,
       name: user.ownerName,
       email: user.email,
       phone: user.phone,
+      photo: user.profilePhotoUrl ? apiUrl(user.profilePhotoUrl) : undefined,
+      designation: user.designation?.replace(/_/g, " "),
       role: user.role,
       assignedArea: assignedAreas[0] ?? "",
       assignedAreas,
@@ -671,8 +685,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       }
     ) => {
       void payment;
-      if (!activeMember || !isMemberApproved(activeMember)) {
+      const isAreaAdmin = activeAdmin?.role === "AREA_ADMIN";
+      if ((!activeMember || !isMemberApproved(activeMember)) && !isAreaAdmin) {
         throw new Error("An active member account is required to add a branch.");
+      }
+      if (isAreaAdmin && !activeAdmin?.assignedAreas?.includes(data.area)) {
+        throw new Error("Select an area assigned to your Area Admin account.");
       }
       const location = (await portalService.listPublicAreas()).find(
         (area) => area.name === data.area
@@ -681,7 +699,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const hostelId = await hostelService.createHostel({
         ...data,
         district: location.districtName,
-        category: activeMember.hostelCategory,
+        category: data.category,
       });
       const uploadedFiles = new Set<string>();
       const filesToUpload = [
@@ -726,7 +744,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       if (!created) throw new Error("The new hostel could not be loaded.");
       return created;
     },
-    [activeMember]
+    [activeAdmin, activeMember]
   );
 
   const updateHostel = useCallback(
@@ -750,7 +768,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           areas.find((area) => area.name === data.area)?.districtName ??
           existing.district ??
           "",
-        category: activeMember?.hostelCategory,
+        category: data.category,
       });
       const uploadedFiles = new Set<string>();
       for (const photo of media.photos ?? []) {
@@ -797,7 +815,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       }
       setHostels(await portalService.listHostels());
     },
-    [activeMember?.hostelCategory, areas, hostels]
+    [areas, hostels]
   );
 
   const signInAdmin = useCallback(
@@ -820,9 +838,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               : "Area Admin";
         const admin: AdminUser = {
           id: user.id,
+          memberIdNumber: user.memberIdNumber,
           name: user.ownerName,
           email: user.email,
           phone: user.phone,
+          photo: user.profilePhotoUrl ? apiUrl(user.profilePhotoUrl) : undefined,
+          designation: user.designation?.replace(/_/g, " "),
           role: user.role,
           assignedArea: assignedAreas[0] ?? "",
           assignedAreas,
@@ -1087,21 +1108,30 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         startTime?: string;
         endTime?: string;
         imageUrl?: string;
+        areas?: string[];
+        logoDocumentId?: string | null;
         createdByRole?: AdminRole;
         createdByName?: string;
       }
     ) => {
-      if (!activeAdmin) {
+      if (!activeAdmin || !["SUPER_ADMIN", "ADMIN", "AREA_ADMIN"].includes(activeAdmin.role)) {
         throw new Error("An administrator session is required to create meetings.");
       }
       const [defaultStart = "", defaultEnd = ""] = input.time.split(/\s*(?:\u2013|-)\s*/);
       const startTime = extra?.startTime ?? defaultStart.trim();
       const endTime = extra?.endTime ?? defaultEnd.trim();
-      const area = areas.find((item) => item.name === input.area);
-      if (input.area !== "All Tamil Nadu" && !area) {
-        throw new Error("Select an active area.");
+      const meetingAreas = [...new Set(extra?.areas?.length ? extra.areas : [input.area])];
+      const areaRecords = meetingAreas.map((name) =>
+        name === "All Tamil Nadu" ? undefined : areas.find((item) => item.name === name)
+      );
+      if (meetingAreas.some((name, index) => name !== "All Tamil Nadu" && !areaRecords[index])) {
+        throw new Error("Select active areas.");
       }
-      const district = area?.districtName ?? "All Tamil Nadu";
+      if (meetingAreas.includes("All Tamil Nadu") && meetingAreas.length > 1) {
+        throw new Error("A statewide meeting cannot be combined with selected areas.");
+      }
+      const primaryArea = meetingAreas[0];
+      const district = areaRecords[0]?.districtName ?? "All Tamil Nadu";
       const { meeting } = await apiRequest<{ meeting: ApiMeeting }>("/meetings", {
         method: "POST",
         body: JSON.stringify({
@@ -1112,7 +1142,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           venue: input.venue,
           address: input.address,
           district,
-          area: input.area,
+          area: primaryArea,
+          areas: meetingAreas,
           description: input.description,
           agenda: input.agendaText
             .split("\n")
@@ -1122,6 +1153,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           posterTemplate,
           ...(customLogoUrl && !customLogoUrl.startsWith("data:")
             ? { customLogoUrl }
+            : {}),
+          ...(extra && Object.prototype.hasOwnProperty.call(extra, "logoDocumentId")
+            ? { customLogoDocumentId: extra.logoDocumentId }
             : {}),
           ...(extra?.imageUrl && !extra.imageUrl.startsWith("data:")
             ? { imageUrl: extra.imageUrl }
@@ -1133,6 +1167,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const created = mapMeeting({
         ...meeting,
         createdBy: {
+          id: activeAdmin.id,
           ownerName: activeAdmin.name,
           role: activeAdmin.role,
         },
@@ -1164,19 +1199,35 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       input: MeetingFormInput,
       posterTemplate: PosterTemplateId,
       customLogoUrl?: string,
-      extra?: { startTime?: string; endTime?: string; imageUrl?: string }
+      extra?: {
+        startTime?: string;
+        endTime?: string;
+        imageUrl?: string;
+        areas?: string[];
+        logoDocumentId?: string | null;
+      }
     ) => {
-      if (activeAdmin?.role !== "SUPER_ADMIN" && activeAdmin?.role !== "AREA_ADMIN") throw new Error("You do not have permission to edit meetings.");
+      if (!activeAdmin) throw new Error("An administrator session is required.");
       const existing = meetings.find((meeting) => meeting.id === meetingId);
       if (!existing) throw new Error("Meeting not found.");
-      if (
-        activeAdmin?.role !== "SUPER_ADMIN" &&
-        isMeetingLockedFromEdits(existing)
-      ) {
+      if (activeAdmin.role !== "SUPER_ADMIN" && isMeetingLockedFromEdits(existing, activeAdmin.id)) {
+        throw new Error("Only the meeting scheduler or a Super Admin may edit this meeting.");
+      }
+      if (activeAdmin.role !== "SUPER_ADMIN" && existing.status !== "Upcoming") {
         throw new Error("This meeting can no longer be edited.");
       }
-      const area = areas.find((item) => item.name === input.area);
-      if (input.area !== "All Tamil Nadu" && !area) throw new Error("Select an active area.");
+      const meetingAreas = [...new Set(extra?.areas?.length ? extra.areas : [input.area])];
+      if (meetingAreas.some((name) => name !== "All Tamil Nadu" && !areas.some((item) => item.name === name))) {
+        throw new Error("Select active areas.");
+      }
+      if (meetingAreas.includes("All Tamil Nadu") && meetingAreas.length > 1) {
+        throw new Error("A statewide meeting cannot be combined with selected areas.");
+      }
+      if (activeAdmin.role === "AREA_ADMIN" && meetingAreas.some((name) => !activeAdmin.assignedAreas?.includes(name))) {
+        throw new Error("Meeting is outside your assigned area.");
+      }
+      const primaryArea = meetingAreas[0];
+      const area = areas.find((item) => item.name === primaryArea);
       const [defaultStart = "", defaultEnd = ""] = input.time.split(/\s*(?:\u2013|-)\s*/);
       await apiRequest("/meetings/" + encodeURIComponent(meetingId), {
         method: "PATCH",
@@ -1188,31 +1239,38 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           venue: input.venue,
           address: input.address,
           district: area?.districtName ?? "All Tamil Nadu",
-          area: input.area,
+          area: primaryArea,
+          areas: meetingAreas,
           description: input.description,
           agenda: input.agendaText.split("\n").map((item) => item.trim()).filter(Boolean),
           additionalDetails: input.additionalDetails,
           targetAudience: input.targetAudience ?? existing.targetAudience,
           posterTemplate,
+          ...(extra && Object.prototype.hasOwnProperty.call(extra, "logoDocumentId")
+            ? { customLogoDocumentId: extra.logoDocumentId }
+            : {}),
           ...(customLogoUrl && !customLogoUrl.startsWith("data:") ? { customLogoUrl } : {}),
           ...(extra?.imageUrl && !extra.imageUrl.startsWith("data:") ? { imageUrl: extra.imageUrl } : {}),
         }),
       });
       await refreshCurrentSession();
     },
-    [activeAdmin?.role, areas, meetings, refreshCurrentSession]
+    [activeAdmin, areas, meetings, refreshCurrentSession]
   );
 
   const cancelMeeting = useCallback(
     async (meetingId: string) => {
-      if (activeAdmin?.role !== "SUPER_ADMIN" && activeAdmin?.role !== "AREA_ADMIN") throw new Error("You do not have permission to cancel meetings.");
+      if (!activeAdmin) throw new Error("An administrator session is required.");
       const existing = meetings.find((meeting) => meeting.id === meetingId);
       if (!existing) throw new Error("Meeting not found.");
-      if (isMeetingLockedFromEdits(existing)) throw new Error("This meeting can no longer be cancelled.");
+      if (activeAdmin.role !== "SUPER_ADMIN" && isMeetingLockedFromEdits(existing, activeAdmin.id)) {
+        throw new Error("Only the meeting scheduler or a Super Admin may cancel this meeting.");
+      }
+      if (existing.status !== "Upcoming") throw new Error("This meeting can no longer be cancelled.");
       await apiRequest("/meetings/" + encodeURIComponent(meetingId) + "/cancel", { method: "POST", body: JSON.stringify({}) });
       await refreshCurrentSession();
     },
-    [activeAdmin?.role, meetings, refreshCurrentSession]
+    [activeAdmin, meetings, refreshCurrentSession]
   );
 
   const updateAttendanceStatus = useCallback(

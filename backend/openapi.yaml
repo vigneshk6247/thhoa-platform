@@ -85,6 +85,41 @@ paths:
       responses:
         "201": { description: Account created; sets HttpOnly session cookie }
         "400": { description: OTP invalid, expired or attempts exhausted }
+  /api/v1/auth/email-change/request:
+    post:
+      tags: [Authentication]
+      summary: Send an email verification code to an administrator's proposed address
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "202": { description: Verification code sent using the account registration OTP system }
+        "409": { description: Email is already registered or has a pending verification }
+  /api/v1/auth/email-change/verify:
+    post:
+      tags: [Authentication]
+      summary: Verify and update the authenticated administrator's email address
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200": { description: Account and membership application emails updated; session refreshed }
+        "400": { description: Invalid or expired code }
   /api/v1/auth/login:
     post:
       tags: [Authentication]
@@ -128,7 +163,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ownerName, phone, hostelName, bedCapacity, subscriptionTier, district, area, address, pinCode]
+              required: [ownerName, phone, hostelName, hostelCategory, bedCapacity, subscriptionTier, district, area, address, pinCode]
               properties:
                 ownerName: { type: string }
                 phone: { type: string }
@@ -285,7 +320,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, bedCapacity, district, area, address, pinCode, contactNumber]
+              required: [name, category, bedCapacity, district, area, address, pinCode, contactNumber]
               properties:
                 name: { type: string, minLength: 2, maxLength: 160 }
                 category: { type: string, enum: [MENS, WOMENS] }
@@ -413,7 +448,7 @@ paths:
   /api/v1/hostels/{hostelId}:
     patch:
       tags: [Hostels and licenses]
-      summary: Update an owned hostel
+      summary: Update an owned hostel or any hostel as Super Admin
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: hostelId, required: true, schema: { type: string } }
@@ -424,11 +459,12 @@ paths:
             schema: { allOf: [{ $ref: "#/components/schemas/HostelInput" }] }
       responses:
         "200": { description: Hostel updated }
+        "403": { description: Caller cannot modify this hostel }
         "404": { description: Hostel not found }
   /api/v1/hostels/{hostelId}/documents:
     post:
       tags: [Hostels and licenses]
-      summary: Upload a document or persist hostel logo/photo media
+      summary: Upload a document or persist hostel logo/photo media (owner or Super Admin)
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: hostelId, required: true, schema: { type: string } }
@@ -447,16 +483,18 @@ paths:
                 file: { type: string, format: binary }
       responses:
         "201": { description: Document metadata and persisted media reference }
+        "403": { description: Caller cannot modify this hostel }
   /api/v1/hostels/{hostelId}/media/{mediaId}:
     delete:
       tags: [Hostels and licenses]
-      summary: Remove an owned hostel logo or photograph reference
+      summary: Remove an owned hostel logo or photograph reference (owner or Super Admin)
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: hostelId, required: true, schema: { type: string } }
         - { in: path, name: mediaId, required: true, schema: { type: string } }
       responses:
         "204": { description: Media reference removed }
+        "403": { description: Caller cannot modify this hostel }
         "404": { description: Hostel or media not found }
   /api/v1/hostels/{hostelId}/licenses:
     get:
@@ -571,6 +609,7 @@ paths:
                 address: { type: string }
                 district: { type: string }
                 area: { type: string }
+                areas: { type: array, minItems: 1, items: { type: string }, description: Multiple selected areas or the sole value "All Tamil Nadu" }
                 description: { type: string }
                 agenda: { type: array, items: { type: string } }
                 additionalDetails: { type: string }
@@ -578,10 +617,37 @@ paths:
       responses:
         "201": { description: Meeting created; audience notified }
         "403": { description: Area outside assignment }
+  /api/v1/meetings/logo:
+    post:
+      tags: [Meetings]
+      summary: Upload an authenticated meeting poster logo
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Stored image document ID }
+        "415": { description: Unsupported image type or invalid image content }
+  /api/v1/meetings/logo/{documentId}:
+    delete:
+      tags: [Meetings]
+      summary: Delete an unassociated meeting logo owned by the caller
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Unused meeting logo deleted }
+        "409": { description: Logo is attached to a meeting }
   /api/v1/meetings/{meetingId}:
     patch:
       tags: [Meetings]
-      summary: Edit an upcoming meeting (Super Admin or assigned Area Admin)
+      summary: Edit a meeting as its scheduler or a Super Admin
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: meetingId, required: true, schema: { type: string } }
@@ -651,6 +717,51 @@ paths:
                 phone: { type: string }
       responses:
         "200": { description: Profile updated }
+  /api/v1/me/profile-photo:
+    get:
+      tags: [Member portal]
+      summary: Stream the authenticated user's private profile image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Private profile image stream }
+        "404": { description: Profile image not found }
+    post:
+      tags: [Member portal]
+      summary: Upload or replace the authenticated administrator's profile image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200": { description: Image metadata persisted and updated profile returned }
+        "403": { description: Administrator role required }
+    delete:
+      tags: [Member portal]
+      summary: Remove the authenticated administrator's profile image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Image removed and updated profile returned }
+        "403": { description: Administrator role required }
+  /api/v1/admin/profile-photos/{userId}:
+    get:
+      tags: [Admin]
+      summary: Stream an administrator profile image for ID-card display
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Administrator profile image stream }
+        "403": { description: Admin role required }
+        "404": { description: Administrator profile image not found }
   /api/v1/me/membership:
     get:
       tags: [Member portal]
@@ -891,6 +1002,60 @@ paths:
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       responses:
         "200": { description: Active Super Admin and Admin accounts }
+  /api/v1/admin/state-admins:
+    get:
+      tags: [Administration]
+      summary: List State Admins with their separate designations
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: State Admin accounts; ADMIN remains the role for every designation }
+    post:
+      tags: [Administration]
+      summary: Assign a verified account to a State Admin designation (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, designation]
+              properties:
+                email: { type: string, format: email }
+                designation: { type: string, enum: [STATE_PRESIDENT, STATE_SECRETARY, STATE_VICE_PRESIDENT, STATE_JOINT_SECRETARY] }
+                replaceExisting: { type: boolean, default: false }
+      responses:
+        "200": { description: Existing account assigned; one-seat assignments require explicit replacement }
+        "404": { description: Verified account not found }
+        "409": { description: Account role conflict or designation already occupied }
+  /api/v1/admin/state-admins/{userId}:
+    patch:
+      tags: [Administration]
+      summary: Update a State Admin designation (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [designation]
+              properties:
+                designation: { type: string, enum: [STATE_PRESIDENT, STATE_SECRETARY, STATE_VICE_PRESIDENT, STATE_JOINT_SECRETARY] }
+                replaceExisting: { type: boolean, default: false }
+      responses:
+        "200": { description: Designation updated }
+        "409": { description: Designation already occupied }
+    delete:
+      tags: [Administration]
+      summary: Remove State Admin role and restore MEMBER role (Super Admin only)
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: State Admin role removed and sessions revoked }
   /api/v1/admin/area-admins/{userId}/status:
     patch:
       tags: [Administration]
@@ -1058,6 +1223,15 @@ paths:
       summary: List active areas
       responses:
         "200": { description: Active area list }
+  /api/v1/public/meeting-logos/{documentId}:
+    get:
+      tags: [Public]
+      summary: Retrieve a meeting poster logo referenced by a meeting
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Image stream }
+        "404": { description: Meeting logo not found }
   /api/v1/public/hostels/{hostelId}/media/{mediaId}:
     get:
       tags: [Public]
@@ -1124,7 +1298,7 @@ components:
   schemas:
     HostelInput:
       type: object
-      required: [name, bedCapacity, district, area, address, pinCode, contactNumber]
+      required: [name, category, bedCapacity, district, area, address, pinCode, contactNumber]
       properties:
         name: { type: string }
         category: { type: string, enum: [MENS, WOMENS] }

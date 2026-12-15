@@ -1,0 +1,31 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { User, formatMemberIdNumber } = require("../src/models");
+
+test("member IDs use the TNHOA prefix and retain sequential values above three digits", () => {
+  assert.equal(formatMemberIdNumber(1), "TNHOA-001");
+  assert.equal(formatMemberIdNumber(42), "TNHOA-042");
+  assert.equal(formatMemberIdNumber(1000), "TNHOA-1000");
+});
+
+test("member ID uniqueness is enforced by a sparse unique User index", () => {
+  const memberIdIndex = User.schema.indexes().find(
+    ([keys]) => keys.memberIdNumber === 1
+  );
+  assert.ok(memberIdIndex);
+  assert.deepEqual(memberIdIndex[1], { unique: true, sparse: true });
+});
+
+test("single-seat designation uniqueness uses one compatible compound index", () => {
+  const designationIndexes = User.schema.indexes().filter(
+    ([keys]) => keys.role === 1 && keys.designation === 1
+  );
+  assert.equal(designationIndexes.length, 1);
+  assert.deepEqual(designationIndexes[0][1].partialFilterExpression, {
+    role: "ADMIN",
+    $or: [
+      { designation: "STATE_PRESIDENT" },
+      { designation: "STATE_SECRETARY" },
+    ],
+  });
+});
