@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { associationConfig } from "@/data/association";
 import { newsArticles } from "@/data/news";
-
+export const dynamic = "force-static";
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = associationConfig.siteUrl;
   const staticRoutes = [
