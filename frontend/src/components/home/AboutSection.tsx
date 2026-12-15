@@ -33,7 +33,7 @@ export function AboutSection() {
                     <div className="group relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-xl">
                       <InteractiveMediaFrame className="!absolute inset-0">
                         <SafeImage
-                          src="/images/seetharaman.png"
+                          src="/images/Seetharaman.png"
                           alt="TNHOA members and community leadership meeting"
                           fill
                           sizes="(max-width: 1024px) 70vw, 380px"
