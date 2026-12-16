@@ -7,10 +7,19 @@ const { z } = require("zod");
 const { config } = require("../config");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { Meeting, Attendance, User, MembershipApplication, Area, Document } = require("../models");
+const { Meeting, Attendance, User, MembershipApplication, Membership, Area, Document } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
-const { canEditMeeting } = require("../meetingPermissions");
+const { canEditMeeting, canManageMeetingAttendance } = require("../meetingPermissions");
+const {
+  areaExecutiveFilter,
+  meetingIncludesMembers,
+  matchingExecutiveAreas,
+} = require("../meetingEligibility");
+const {
+  resolveMeetingNotificationScope,
+  targetedMemberApplicationFilter,
+} = require("../meetingNotifications");
 
 const router = express.Router();
 router.use(protect);
@@ -77,6 +86,258 @@ function assertMeetingEditor(user, meeting) {
   }
 }
 
+async function authorizeMeetingAttendance(req, meeting) {
+  if (!meeting.createdByRole) {
+    const creator = await User.findById(meeting.createdBy).select("role");
+    if (!creator) {
+      throw new HttpError(409, "The meeting creator cannot be verified; attendance management is unavailable.");
+    }
+    meeting.createdByRole = creator.role;
+    await Meeting.updateOne(
+      { _id: meeting._id, createdByRole: { $exists: false } },
+      { $set: { createdByRole: creator.role } },
+    );
+  }
+  if (!canManageMeetingAttendance(req.user, meeting)) {
+    throw new HttpError(403, "You are not authorized to manage attendance for this meeting.");
+  }
+  assertMeetingVisible(req.user, meetingAreas(meeting));
+}
+
+function activeMembershipConditions(now) {
+  return [
+    { applicationStatus: "APPROVED" },
+    { paymentStatus: "SUCCESS" },
+    { membershipStatus: "ACTIVE" },
+    { $or: [{ validityDate: null }, { validityDate: { $gt: now } }] },
+  ];
+}
+
+function meetingAreaCondition(meeting) {
+  const areas = meetingAreas(meeting);
+  return areas.includes("All Tamil Nadu") ? {} : { area: { $in: areas } };
+}
+
+async function getEligibleAttendanceMember(user, meeting) {
+  if (!user || user.status !== "ACTIVE") {
+    throw new HttpError(404, "Active approved member not found.");
+  }
+  const audience = meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES";
+  const meetingAreaNames = meetingAreas(meeting);
+  const assignedAreas = user.role === "AREA_ADMIN" ? user.assignedAreas ?? [] : [];
+  const eligibleExecutiveAreas = matchingExecutiveAreas(assignedAreas, meetingAreaNames);
+  const isEligibleAreaExecutive =
+    user.role === "AREA_ADMIN" && eligibleExecutiveAreas.length > 0;
+  if (
+    audience === "ONLY_AREA_EXECUTIVES" ||
+    (user.role === "AREA_ADMIN" && isEligibleAreaExecutive)
+  ) {
+    if (!isEligibleAreaExecutive) {
+      throw new HttpError(404, "Active Area Executive not found in this meeting's area.");
+    }
+    const now = new Date();
+    const applications = await MembershipApplication.find({
+      user: user._id,
+      ...meetingAreaCondition(meeting),
+      $and: activeMembershipConditions(now),
+    }).select("_id area hostelName membershipNumber");
+    const photo = applications.length
+      ? await Document.findOne({
+          owner: user._id,
+          application: { $in: applications.map((application) => application._id) },
+          kind: "passportPhoto",
+        }).sort({ createdAt: -1 }).select("_id")
+      : null;
+    const areas = [...new Set([
+      ...eligibleExecutiveAreas,
+      ...applications.map((application) => application.area),
+    ])];
+    return {
+      id: String(user._id),
+      memberIdNumber: user.memberIdNumber,
+      ownerName: user.ownerName,
+      area: areas[0],
+      areas,
+      hostelName: applications[0]?.hostelName ?? "",
+      membershipNumber: applications[0]?.membershipNumber,
+      membershipStatus: "ACTIVE",
+      role: "AREA_ADMIN",
+      photoUrl: photo
+        ? `/applications/documents/${encodeURIComponent(String(photo._id))}/preview`
+        : undefined,
+    };
+  }
+  if (audience === "ONLY_AREA_EXECUTIVES" || user.role !== "MEMBER") {
+    throw new HttpError(404, "This meeting is only open to Area Executives.");
+  }
+  const now = new Date();
+  const memberships = await Membership.find({
+    owner: user._id,
+    status: "ACTIVE",
+    $or: [{ validityDate: null }, { validityDate: { $gt: now } }],
+  }).select("application").lean();
+  const applicationIds = memberships.map((membership) => membership.application);
+  if (!applicationIds.length) {
+    throw new HttpError(404, "Active approved member not found in this meeting's area.");
+  }
+  const applications = await MembershipApplication.find({
+    _id: { $in: applicationIds },
+    user: user._id,
+    ...meetingAreaCondition(meeting),
+    $and: activeMembershipConditions(now),
+  }).select("_id area hostelName membershipNumber");
+  if (!applications.length) {
+    throw new HttpError(404, "Active approved member not found in this meeting's area.");
+  }
+  const photo = await Document.findOne({
+    owner: user._id,
+    application: { $in: applications.map((application) => application._id) },
+    kind: "passportPhoto",
+  }).sort({ createdAt: -1 }).select("_id");
+  const areas = [...new Set(applications.map((application) => application.area))];
+  return {
+    id: String(user._id),
+    memberIdNumber: user.memberIdNumber,
+    ownerName: user.ownerName,
+    area: applications[0].area,
+    areas,
+    hostelName: applications[0].hostelName,
+    membershipNumber: applications[0].membershipNumber,
+    membershipStatus: "ACTIVE",
+    role: "MEMBER",
+    photoUrl: photo
+      ? `/applications/documents/${encodeURIComponent(String(photo._id))}/preview`
+      : undefined,
+  };
+}
+
+async function findEligibleAttendanceMember(identifier, meeting) {
+  const normalized = identifier.trim().toUpperCase();
+  let user = await User.findOne({ memberIdNumber: normalized });
+  if (!user) {
+    const now = new Date();
+    const application = await MembershipApplication.findOne({
+      $or: [
+        { applicationRef: normalized },
+        { membershipNumber: normalized },
+      ],
+      $and: activeMembershipConditions(now),
+    }).populate("user");
+    user = application?.user ?? null;
+  }
+  return getEligibleAttendanceMember(user, meeting);
+}
+
+async function findEligibleAttendanceMembers(meeting) {
+  const now = new Date();
+  const byUser = new Map();
+  const applicationOwners = new Map();
+  const includeMembers = meetingIncludesMembers(meeting);
+
+  if (includeMembers) {
+    const memberships = await Membership.find({
+      status: "ACTIVE",
+      $or: [{ validityDate: null }, { validityDate: { $gt: now } }],
+    }).select("application").lean();
+    const applicationIds = memberships.map((membership) => membership.application);
+    if (applicationIds.length) {
+      const applications = await MembershipApplication.find({
+        _id: { $in: applicationIds },
+        ...meetingAreaCondition(meeting),
+        $and: activeMembershipConditions(now),
+      }).populate("user", "memberIdNumber ownerName status role");
+
+      for (const application of applications) {
+        const user = application.user;
+        if (!user || user.status !== "ACTIVE" || user.role !== "MEMBER") continue;
+        const userId = String(user._id);
+        const current = byUser.get(userId) ?? {
+          user,
+          role: "MEMBER",
+          areas: new Set(),
+          applicationIds: [],
+          hostelName: application.hostelName,
+          membershipNumber: application.membershipNumber,
+        };
+        current.areas.add(application.area);
+        current.applicationIds.push(application._id);
+        applicationOwners.set(String(application._id), userId);
+        byUser.set(userId, current);
+      }
+    }
+  }
+
+  const meetingAreaNames = meetingAreas(meeting);
+  const areaAdmins = await User.find(
+    areaExecutiveFilter(meetingAreaNames)
+  ).select("_id memberIdNumber ownerName assignedAreas");
+  for (const admin of areaAdmins) {
+    const userId = String(admin._id);
+    const scopedAreas = matchingExecutiveAreas(admin.assignedAreas, meetingAreaNames);
+    if (!scopedAreas.length) continue;
+    const current = byUser.get(userId) ?? {
+      user: admin,
+      role: "AREA_ADMIN",
+      areas: new Set(),
+      applicationIds: [],
+      hostelName: "",
+    };
+    current.role = "AREA_ADMIN";
+    for (const area of scopedAreas) current.areas.add(area);
+    byUser.set(userId, current);
+  }
+
+  const memberIdsByUser = new Map();
+  for (const [userId, entry] of byUser) {
+    memberIdsByUser.set(userId, {
+      id: userId,
+      memberIdNumber: entry.user.memberIdNumber,
+      ownerName: entry.user.ownerName,
+      area: [...entry.areas][0],
+      areas: [...entry.areas],
+      hostelName: entry.hostelName,
+      membershipNumber: entry.membershipNumber,
+      membershipStatus: "ACTIVE",
+      role: entry.role,
+    });
+  }
+
+  const photoDocuments = applicationOwners.size
+    ? await Document.find({
+        application: { $in: [...applicationOwners.keys()] },
+        kind: "passportPhoto",
+      }).select("_id application").sort({ createdAt: -1 }).lean()
+    : [];
+  for (const document of photoDocuments) {
+    const userId = applicationOwners.get(String(document.application));
+    const member = memberIdsByUser.get(userId);
+    if (member && !member.photoUrl) {
+      member.photoUrl = `/applications/documents/${encodeURIComponent(String(document._id))}/preview`;
+    }
+  }
+
+  return [...memberIdsByUser.values()].sort((left, right) =>
+    left.ownerName.localeCompare(right.ownerName)
+  );
+}
+
+async function getAttendanceMeeting(req) {
+  const meeting = await Meeting.findById(req.params.meetingId);
+  if (!meeting) throw new HttpError(404, "Meeting not found.");
+  await authorizeMeetingAttendance(req, meeting);
+  return meeting;
+}
+
+function assertAttendanceOpen(meeting) {
+  if (meeting.attendanceStatus !== "OPEN") {
+    throw new HttpError(409, "Attendance is not currently open for this meeting.");
+  }
+}
+
+function isDuplicateAttendance(error) {
+  return error && error.code === 11000;
+}
+
 async function validateMeetingAreas(areas) {
   if (areas.includes("All Tamil Nadu")) return;
   const active = await Area.find({ name: { $in: areas }, active: true }).distinct("name");
@@ -86,27 +347,47 @@ async function validateMeetingAreas(areas) {
 }
 
 async function notifyMeeting(meeting, verb, previousScope) {
-  const areas = meetingAreas(meeting);
-  const notificationAreas = [...new Set([...areas, ...(previousScope?.areas ?? [])])];
-  const isStatewide = notificationAreas.includes("All Tamil Nadu");
-  const notifyMembers =
-    meeting.targetAudience !== "ONLY_AREA_EXECUTIVES" ||
-    previousScope?.targetAudience !== undefined &&
-      previousScope.targetAudience !== "ONLY_AREA_EXECUTIVES";
+  const {
+    areas,
+    notificationAreas,
+    isStatewide,
+    notifyAllAreaExecutives,
+    notifyMembers,
+  } =
+    resolveMeetingNotificationScope(meeting, previousScope);
   const recipients = [];
   if (notifyMembers) {
-    const apps = await MembershipApplication.find({
-      membershipStatus: "ACTIVE",
-      ...(isStatewide ? {} : { area: { $in: notificationAreas } }),
-    }).select("user").populate("user", "role");
-    recipients.push(...apps.map((app) => ({ _id: app.user, targetRole: "MEMBER" })));
+    const now = new Date();
+    const activeMemberships = await Membership.find({
+      status: "ACTIVE",
+      $or: [{ validityDate: null }, { validityDate: { $gt: now } }],
+    }).select("application").lean();
+    const applicationIds = activeMemberships.map((membership) => membership.application);
+    const apps = applicationIds.length
+      ? await MembershipApplication.find(
+          targetedMemberApplicationFilter(
+            { memberAreas: areas, isStatewide },
+            applicationIds,
+            now
+          )
+        ).select("user").populate({
+          path: "user",
+          match: { status: "ACTIVE", role: "MEMBER" },
+          select: "role status",
+        })
+      : [];
+    recipients.push(
+      ...apps
+        .filter((app) => app.user)
+        .map((app) => ({ _id: app.user, targetRole: "MEMBER" }))
+    );
   }
   const [areaAdmins, statewideAdmins, scheduler] = await Promise.all([
-    User.find({
-      role: "AREA_ADMIN",
-      status: "ACTIVE",
-      assignedAreas: isStatewide ? { $exists: true, $ne: [] } : { $in: notificationAreas },
-    }).select("_id role"),
+    User.find(
+      areaExecutiveFilter(
+        notifyAllAreaExecutives ? ["All Tamil Nadu"] : notificationAreas
+      )
+    ).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
     User.findById(meeting.createdBy).select("_id role"),
   ]);
@@ -131,9 +412,7 @@ async function notifyMeeting(meeting, verb, previousScope) {
       meetingVenue: `${meeting.venue}, ${meeting.address}`,
       area: isStatewide ? "All Tamil Nadu" : areas.join(", "),
       areas,
-      targetAudience: notifyMembers
-        ? "ALL_MEMBERS_AND_EXECUTIVES"
-        : meeting.targetAudience,
+      targetAudience: meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES",
       previousAreas: previousScope?.areas,
       action: verb,
     },
@@ -194,10 +473,17 @@ router.get("/", asyncHandler(async (req, res) => {
     ];
     filter.targetAudience = { $ne: "ONLY_AREA_EXECUTIVES" };
   }
-  const [items, total] = await Promise.all([
+  const [meetings, total] = await Promise.all([
     Meeting.find(filter).populate("createdBy", "ownerName role").populate("customLogoDocument", "originalName").sort({ date: 1 }).skip(skip).limit(limit),
     Meeting.countDocuments(filter),
   ]);
+  const items = meetings.map((meeting) => {
+    const creatorId = meeting.populated("createdBy") ?? meeting.createdBy?._id ?? meeting.createdBy;
+    return {
+      ...meeting.toObject(),
+      createdById: creatorId ? String(creatorId) : undefined,
+    };
+  });
   res.json(pageResult(items, total, page, limit));
 }));
 
@@ -225,6 +511,7 @@ router.post("/", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(
     area: primaryArea,
     areas,
     createdBy: req.user._id,
+    createdByRole: req.user.role,
   });
   await notifyMeeting(meeting, "scheduled");
   await audit(req, "MEETING_CREATED", "Meeting", meeting.id, { area: meeting.area });
@@ -288,33 +575,243 @@ router.post("/:meetingId/cancel", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN
   res.json({ meeting });
 }));
 
-router.get("/:meetingId/attendance", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
-  const meeting = await Meeting.findById(req.params.meetingId);
-  if (!meeting) throw new HttpError(404, "Meeting not found.");
-  assertMeetingVisible(req.user, meetingAreas(meeting));
-  const records = await Attendance.find({ meeting: meeting._id }).populate("member", "email ownerName");
-  res.json({ items: records });
+router.post("/:meetingId/attendance/start", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const meeting = await getAttendanceMeeting(req);
+  if (meeting.status === "CANCELLED") {
+    throw new HttpError(409, "Attendance cannot be started for a cancelled meeting.");
+  }
+  if (meeting.attendanceStatus === "OPEN") {
+    throw new HttpError(409, "Attendance is already open for this meeting.");
+  }
+  if (meeting.attendanceStatus === "CLOSED") {
+    throw new HttpError(409, "Attendance has already been stopped for this meeting.");
+  }
+  meeting.attendanceStatus = "OPEN";
+  meeting.attendanceStartedAt = new Date();
+  meeting.attendanceStartedBy = req.user._id;
+  await meeting.save();
+  await audit(req, "MEETING_ATTENDANCE_STARTED", "Meeting", meeting.id);
+  res.json({
+    attendanceStatus: meeting.attendanceStatus,
+    startedAt: meeting.attendanceStartedAt,
+  });
 }));
 
-router.put("/:meetingId/attendance/:memberId", allowRoles("SUPER_ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
-  const { status } = parse(z.object({ status: z.enum(["PRESENT", "ABSENT", "EXPECTED"]) }), req.body);
-  const meeting = await Meeting.findById(req.params.meetingId);
-  if (!meeting) throw new HttpError(404, "Meeting not found.");
-  assertAreaPermission(req.user, meetingAreas(meeting));
-  const memberAreas = await MembershipApplication.find({
-    user: req.params.memberId,
-    membershipStatus: "ACTIVE",
-  }).distinct("area");
-  const scopes = meetingAreas(meeting);
-  if (!memberAreas.length || (!scopes.includes("All Tamil Nadu") && !memberAreas.some((area) => scopes.includes(area)))) {
-    throw new HttpError(404, "Active member not found in this meeting's area.");
-  }
-  const record = await Attendance.findOneAndUpdate(
-    { meeting: meeting._id, member: req.params.memberId },
-    { $set: { status, updatedBy: req.user._id } },
-    { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
+router.post("/:meetingId/attendance/stop", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const meeting = await getAttendanceMeeting(req);
+  assertAttendanceOpen(meeting);
+  meeting.attendanceStatus = "CLOSED";
+  meeting.attendanceStoppedAt = new Date();
+  meeting.attendanceStoppedBy = req.user._id;
+  await meeting.save();
+  await audit(req, "MEETING_ATTENDANCE_STOPPED", "Meeting", meeting.id);
+  res.json({
+    attendanceStatus: meeting.attendanceStatus,
+    stoppedAt: meeting.attendanceStoppedAt,
+  });
+}));
+
+router.post("/:meetingId/attendance/validate", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { identifier } = parse(
+    z.object({ identifier: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/) }),
+    req.body
   );
-  res.json({ attendance: record });
+  const meeting = await getAttendanceMeeting(req);
+  assertAttendanceOpen(meeting);
+  const member = await findEligibleAttendanceMember(identifier, meeting);
+  res.json({ member });
+}));
+
+async function recordAttendance(req, meeting, member, verificationMethod, manualReason) {
+  const now = new Date();
+  let record;
+  try {
+    record = await Attendance.findOneAndUpdate(
+      {
+        meeting: meeting._id,
+        member: member.id,
+        status: { $ne: "PRESENT" },
+      },
+      {
+        $set: {
+          status: "PRESENT",
+          checkedInAt: now,
+          recordedBy: req.user._id,
+          updatedBy: req.user._id,
+          verificationMethod,
+          ...(manualReason ? { manualReason } : {}),
+        },
+        ...(manualReason ? {} : { $unset: { manualReason: 1 } }),
+      },
+      {
+        upsert: true,
+        returnDocument: "after",
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+  } catch (error) {
+    if (isDuplicateAttendance(error)) {
+      throw new HttpError(409, "This member has already been marked present.");
+    }
+    throw error;
+  }
+  if (!record) throw new HttpError(409, "Could not record attendance. Please try again.");
+  return record;
+}
+
+router.post("/:meetingId/attendance/check-in", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { identifier, confirmIdentity } = parse(
+    z.object({
+      identifier: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/),
+      confirmIdentity: z.literal(true),
+    }),
+    req.body
+  );
+  const meeting = await getAttendanceMeeting(req);
+  assertAttendanceOpen(meeting);
+  const member = await findEligibleAttendanceMember(identifier, meeting);
+  if (!member.photoUrl) {
+    throw new HttpError(409, "No profile photo is available for identity comparison. Use manual attendance with a reason.");
+  }
+  const attendance = await recordAttendance(req, meeting, member, "QR");
+  await audit(req, "MEETING_ATTENDANCE_QR_CHECK_IN", "Attendance", attendance.id, {
+    meetingId: meeting.id,
+    memberId: member.id,
+    verificationMethod: "QR",
+  });
+  res.status(201).json({ attendance });
+}));
+
+router.post("/:meetingId/attendance/manual", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { identifier, reason } = parse(
+    z.object({
+      identifier: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/),
+      reason: z.string().trim().min(5).max(500),
+    }),
+    req.body
+  );
+  const meeting = await getAttendanceMeeting(req);
+  assertAttendanceOpen(meeting);
+  const member = await findEligibleAttendanceMember(identifier, meeting);
+  const attendance = await recordAttendance(req, meeting, member, "MANUAL", reason);
+  await audit(req, "MEETING_ATTENDANCE_MANUAL_CHECK_IN", "Attendance", attendance.id, {
+    meetingId: meeting.id,
+    memberId: member.id,
+    verificationMethod: "MANUAL",
+    reason,
+  });
+  res.status(201).json({ attendance });
+}));
+
+router.get("/:meetingId/attendance/report", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const meeting = await getAttendanceMeeting(req);
+  const members = await findEligibleAttendanceMembers(meeting);
+  const memberIds = members.map((member) => member.id);
+  const records = memberIds.length
+    ? await Attendance.find({
+        meeting: meeting._id,
+        member: { $in: memberIds },
+      }).populate("recordedBy", "ownerName role").populate("updatedBy", "ownerName role").lean()
+    : [];
+  const byMember = new Map(records.map((record) => [String(record.member), record]));
+  const items = members.map((member) => {
+    const record = byMember.get(member.id);
+    return {
+      member,
+      attendanceId: record ? String(record._id) : undefined,
+      status: record?.status ?? "EXPECTED",
+      checkedInAt: record?.checkedInAt,
+      verificationMethod: record?.verificationMethod,
+      recordedBy: record?.recordedBy
+        ? { name: record.recordedBy.ownerName, role: record.recordedBy.role }
+        : undefined,
+      updatedBy: record?.updatedBy
+        ? { name: record.updatedBy.ownerName, role: record.updatedBy.role }
+        : undefined,
+      manualReason: record?.manualReason,
+    };
+  });
+  const presentCount = items.filter((item) => item.status === "PRESENT").length;
+  res.json({
+    session: {
+      status: meeting.attendanceStatus,
+      startedAt: meeting.attendanceStartedAt,
+      stoppedAt: meeting.attendanceStoppedAt,
+    },
+    counts: {
+      present: presentCount,
+      absent: meeting.attendanceStatus === "CLOSED"
+        ? members.length - presentCount
+        : items.filter((item) => item.status === "ABSENT").length,
+      totalEligible: members.length,
+    },
+    items,
+  });
+}));
+
+router.get("/:meetingId/attendance", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const meeting = await getAttendanceMeeting(req);
+  const records = await Attendance.find({ meeting: meeting._id })
+    .populate("member", "memberIdNumber email ownerName")
+    .populate("recordedBy", "ownerName role")
+    .populate("updatedBy", "ownerName role");
+  res.json({
+    session: {
+      status: meeting.attendanceStatus,
+      startedAt: meeting.attendanceStartedAt,
+      stoppedAt: meeting.attendanceStoppedAt,
+    },
+    items: records.filter((record) => record.member),
+  });
+}));
+
+router.put("/:meetingId/attendance/:memberId", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const { status, reason } = parse(
+    z.object({
+      status: z.enum(["PRESENT", "ABSENT", "EXPECTED"]),
+      reason: z.string().trim().min(5).max(500),
+    }),
+    req.body
+  );
+  const meeting = await getAttendanceMeeting(req);
+  const member = await getEligibleAttendanceMember(
+    await User.findById(req.params.memberId),
+    meeting
+  );
+  const previous = await Attendance.findOne({
+    meeting: meeting._id,
+    member: member.id,
+  }).select("status");
+  const attendance = await Attendance.findOneAndUpdate(
+    { meeting: meeting._id, member: member.id },
+    {
+      $set: {
+        status,
+        updatedBy: req.user._id,
+        verificationMethod: "MANUAL",
+        manualReason: reason,
+        ...(status === "PRESENT" ? { checkedInAt: new Date() } : {}),
+      },
+      $setOnInsert: { recordedBy: req.user._id },
+      ...(status === "PRESENT" ? {} : { $unset: { checkedInAt: 1 } }),
+    },
+    {
+      upsert: true,
+      returnDocument: "after",
+      runValidators: true,
+      setDefaultsOnInsert: true,
+    }
+  );
+  await audit(req, "MEETING_ATTENDANCE_CORRECTED", "Attendance", attendance.id, {
+    meetingId: meeting.id,
+    memberId: member.id,
+    previousStatus: previous?.status,
+    status,
+    verificationMethod: "MANUAL",
+    reason,
+  });
+  res.json({ attendance });
 }));
 
 module.exports = router;

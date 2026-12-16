@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   Calendar,
@@ -17,6 +18,7 @@ import {
   filterMembersByAreas,
   formatAdminAssignedAreas,
   getAdminAssignedAreas,
+  canManageMeetingAttendance,
   isAreaCoveredByAdmin,
   isMeetingLockedFromEdits,
   isMemberApproved,
@@ -219,7 +221,7 @@ export default function AreaAdminMeetingsPage() {
       subtitle="Arrange, edit, or cancel meetings for your assigned area. Notifications are sent strictly to approved members in this area."
     >
       <div className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6">
           <div>
             <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
               Scheduled Area Meetings ({areaMeetings.length})
@@ -253,7 +255,7 @@ export default function AreaAdminMeetingsPage() {
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-lg sm:p-8 space-y-5"
+            className="min-w-0 rounded-3xl border border-[#147D78]/40 bg-white p-4 shadow-lg space-y-5 sm:p-8"
           >
             <div className="border-b border-[#E5E7EB] pb-4">
               <h3 className="font-heading text-xl font-extrabold text-[#101E32]">
@@ -518,7 +520,7 @@ export default function AreaAdminMeetingsPage() {
               return (
                 <article
                   key={m.id}
-                  className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs"
+                  className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-6"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
                     <div>
@@ -542,6 +544,14 @@ export default function AreaAdminMeetingsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {canManageMeetingAttendance(m, activeAdmin) && (
+                        <Button asChild type="button" variant="outline" size="sm">
+                          <Link href={`/admin/attendance?meetingId=${encodeURIComponent(m.id)}`}>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Attendance
+                          </Link>
+                        </Button>
+                      )}
                       {isMeetingLockedFromEdits(m, activeAdmin?.id) ? (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
                           <Lock className="h-3 w-3 text-[#D6A94F]" />

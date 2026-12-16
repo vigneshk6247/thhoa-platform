@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { normalizeAreaName } = require("./areaNames");
 
 const { Schema, model } = mongoose;
 const opts = { timestamps: true, versionKey: false };
@@ -108,6 +109,8 @@ userSchema.index(
   },
 );
 userSchema.index({ memberIdNumber: 1 }, { unique: true, sparse: true });
+
+const User = model("User", userSchema);
 
 async function ensureUserMemberIdNumbers() {
   const assignedUsers = await User.find({
@@ -436,13 +439,18 @@ const areaSchema = new Schema(
   {
     district: { type: String, required: true, trim: true },
     name: { type: String, required: true, trim: true },
+    nameKey: { type: String, select: false },
     code: { type: String, required: true, uppercase: true, trim: true },
     description: String,
     active: { type: Boolean, default: true },
   },
   opts,
 );
+areaSchema.pre("validate", function setAreaNameKey() {
+  this.nameKey = normalizeAreaName(this.name);
+});
 areaSchema.index({ district: 1, code: 1 }, { unique: true });
+areaSchema.index({ nameKey: 1 }, { unique: true, sparse: true });
 
 const districtSchema = new Schema(
   {
@@ -486,6 +494,19 @@ const meetingSchema = new Schema(
       default: "UPCOMING",
     },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    createdByRole: {
+      type: String,
+      enum: ["SUPER_ADMIN", "ADMIN", "AREA_ADMIN"],
+    },
+    attendanceStatus: {
+      type: String,
+      enum: ["NOT_STARTED", "OPEN", "CLOSED"],
+      default: "NOT_STARTED",
+    },
+    attendanceStartedAt: Date,
+    attendanceStartedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    attendanceStoppedAt: Date,
+    attendanceStoppedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   opts,
 );
@@ -500,6 +521,14 @@ const attendanceSchema = new Schema(
       default: "EXPECTED",
     },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    checkedInAt: Date,
+    recordedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    verificationMethod: {
+      type: String,
+      enum: ["QR", "MANUAL", "LEGACY"],
+      default: "LEGACY",
+    },
+    manualReason: { type: String, maxlength: 500 },
   },
   opts,
 );
@@ -623,7 +652,7 @@ const contentSchema = new Schema(
 );
 
 module.exports = {
-  User: model("User", userSchema),
+  User,
   Sequence,
   ensureUserMemberIdNumbers,
   formatMemberIdNumber,

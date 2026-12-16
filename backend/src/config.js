@@ -3,8 +3,8 @@ require("dotenv").config();
 const config = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 4000),
-  apiBaseUrl: process.env.API_BASE_URL || "http://localhost:4000",
-  frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
+  apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.10:4000",
+  frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.10:3000",
   mongoUri: process.env.MONGODB_URI,
   jwtSecret: process.env.JWT_SECRET,
   otpSecret: process.env.OTP_SECRET,

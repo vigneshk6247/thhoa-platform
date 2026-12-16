@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { z } = require("zod");
 const { config } = require("../config");
-const { Area, ContactEnquiry, Content, Document, Hostel, Meeting } = require("../models");
+const { Area, ContactEnquiry, Content, District, Document, Hostel, Meeting } = require("../models");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getAmountForTier } = require("../payments");
 
@@ -11,6 +11,11 @@ const router = express.Router();
 
 router.get("/areas", asyncHandler(async (req, res) => {
   const items = await Area.find({ active: true }).select("district name code").sort({ district: 1, name: 1 });
+  res.json({ items });
+}));
+
+router.get("/districts", asyncHandler(async (req, res) => {
+  const items = await District.find({ active: true }).sort({ name: 1 });
   res.json({ items });
 }));
 

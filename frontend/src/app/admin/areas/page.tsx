@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { Edit3, MapPin, Plus, Search, Users, X } from "lucide-react";
-import { filterMembersByArea } from "@/lib/portalHelpers";
+import { filterMembersByArea, normalizeAreaKey } from "@/lib/portalHelpers";
 import type { AreaRecord } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -123,6 +123,16 @@ export default function AdminDistrictAreaPage() {
     });
   }, [areas, districtFilter, search]);
 
+  const duplicateAreaNames = useMemo(() => {
+    const names = new Map<string, { name: string; count: number }>();
+    for (const area of areas) {
+      const key = normalizeAreaKey(area.name);
+      const entry = names.get(key);
+      names.set(key, { name: entry?.name ?? area.name, count: (entry?.count ?? 0) + 1 });
+    }
+    return [...names.values()].filter((entry) => entry.count > 1);
+  }, [areas]);
+
   const inspectAreaMembers = inspectArea
     ? filterMembersByArea(members, inspectArea.name, hostels)
     : [];
@@ -146,12 +156,15 @@ export default function AdminDistrictAreaPage() {
               </p>
             </div>
             {!isReadOnlyAdmin && (
-              <form onSubmit={handleAddDistrict} className="flex gap-2.5">
+              <form
+                onSubmit={handleAddDistrict}
+                className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row"
+              >
                 <Input
                   value={newDistrictName}
                   onChange={(e) => setNewDistrictName(e.target.value)}
                   placeholder="New District (e.g., Salem)"
-                  className="w-56"
+                  className="sm:w-56"
                 />
                 <Button type="submit" variant="default" size="default">
                   <Plus className="h-4 w-4" />
@@ -279,7 +292,7 @@ export default function AdminDistrictAreaPage() {
         {editingArea && (
           <form
             onSubmit={handleSaveAreaEdit}
-            className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-md space-y-4"
+          className="rounded-3xl border border-[#147D78]/40 bg-white p-4 shadow-md space-y-4 sm:p-6"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-heading text-base font-extrabold text-[#101E32]">
@@ -329,6 +342,18 @@ export default function AdminDistrictAreaPage() {
         )}
 
         {/* Areas List */}
+        {duplicateAreaNames.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+          >
+            <p className="font-bold">Duplicate legacy area names need review.</p>
+            <p className="mt-1">
+              {duplicateAreaNames.map((entry) => entry.name).join(", ")}. Rename duplicate records to distinct
+              names. New duplicate area names are now rejected.
+            </p>
+          </div>
+        )}
         {filteredAreas.length === 0 ? (
           <EmptyState
             title="No areas match your filter"
@@ -355,6 +380,11 @@ export default function AdminDistrictAreaPage() {
                         <h3 className="mt-2 font-heading text-base font-extrabold text-[#101E32]">
                           {area.name}
                         </h3>
+                        {duplicateAreaNames.some(
+                          (entry) => normalizeAreaKey(entry.name) === normalizeAreaKey(area.name)
+                        ) && (
+                          <Badge className="mt-2" variant="goldSolid">Duplicate name</Badge>
+                        )}
                       </div>
                       <Badge variant="muted">{area.code}</Badge>
                     </div>

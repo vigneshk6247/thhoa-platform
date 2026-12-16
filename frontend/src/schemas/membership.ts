@@ -47,6 +47,7 @@ export const hostelStepSchema = z.object({
     .int("Bed capacity must be a whole number.")
     .min(5, "Minimum bed capacity is 5.")
     .max(5000, "Maximum bed capacity is 5,000."),
+  district: z.string().trim().min(2, "Please select a district."),
   area: z.string().trim().min(2, "Please select or enter an area."),
   address: z
     .string()

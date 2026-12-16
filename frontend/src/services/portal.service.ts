@@ -3,6 +3,7 @@ import { getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
 import type { AuthUser } from "@/services/auth.service";
 import type { AreaAdminDocUploadInput } from "@/services/areaDocument.service";
 import { membershipService } from "@/services/membership.service";
+import { canManageMeetingAttendance } from "@/lib/portalHelpers";
 import { LICENSE_LABELS } from "@/lib/licenseHelpers";
 import type {
   AdminUser,
@@ -33,6 +34,7 @@ interface ApiArea {
   name: string;
   code: string;
   description?: string;
+  active?: boolean;
 }
 
 interface ApiDistrict {
@@ -122,7 +124,12 @@ export interface ApiMeeting {
   customLogoUrl?: string;
   customLogoDocument?: string | { id?: string; _id?: string };
   imageUrl?: string;
-  createdBy?: string | { id?: string; _id?: string; ownerName?: string; role?: AdminUser["role"] };
+  createdBy?: string | { id?: string; _id?: string; ownerName?: string; role?: AdminUser["role"] } | null;
+  createdById?: string;
+  createdByRole?: AdminUser["role"];
+  attendanceStatus?: "NOT_STARTED" | "OPEN" | "CLOSED";
+  attendanceStartedAt?: string;
+  attendanceStoppedAt?: string;
   createdAt?: string;
 }
 
@@ -230,13 +237,14 @@ function referenceId(value: string | { id?: string; _id?: string }): string {
   return typeof value === "string" ? value : idOf(value);
 }
 
-async function listAll<T>(path: string): Promise<T[]> {
+async function listAll<T>(path: string, init?: RequestInit): Promise<T[]> {
   const result: T[] = [];
   let page = 1;
   let total = Number.POSITIVE_INFINITY;
   while (result.length < total) {
     const response = await apiRequest<PageResult<T>>(
-      `${path}${path.includes("?") ? "&" : "?"}page=${page}&limit=100`
+      `${path}${path.includes("?") ? "&" : "?"}page=${page}&limit=100`,
+      init
     );
     if (!Array.isArray(response.items)) {
       throw new Error(`The API returned an invalid list for ${path}.`);
@@ -258,6 +266,7 @@ function mapArea(item: ApiArea): AreaRecord {
     name: item.name,
     code: item.code,
     description: item.description,
+    active: item.active,
   };
 }
 
@@ -334,10 +343,11 @@ export function mapHostel(item: ApiHostel): HostelRecord {
 
 export function mapMeeting(item: ApiMeeting): MeetingRecord {
   const creator =
-    typeof item.createdBy === "object" ? item.createdBy : undefined;
-  if (!creator?.role || !creator.ownerName) {
-    throw new Error("The API returned a meeting without its creator details.");
-  }
+    typeof item.createdBy === "object" && item.createdBy !== null
+      ? item.createdBy
+      : undefined;
+  const creatorRole = item.createdByRole ?? creator?.role;
+  const creatorName = creator?.ownerName;
   const customLogoDocumentId = typeof item.customLogoDocument === "object"
     ? item.customLogoDocument.id ?? item.customLogoDocument._id
     : item.customLogoDocument;
@@ -370,10 +380,13 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
     imageUrl: item.imageUrl,
     expectedCount: 0,
     attendedCount: 0,
-    createdByRole: creator.role,
-    createdById: creator.id ?? creator._id,
-    createdByName: creator.ownerName,
+    createdByRole: creatorRole ?? "UNKNOWN",
+    createdById: item.createdById ?? creator?.id ?? creator?._id,
+    createdByName: creatorName ?? "Organizer unavailable",
     targetAudience: item.targetAudience,
+    attendanceStatus: item.attendanceStatus ?? "NOT_STARTED",
+    attendanceStartedAt: item.attendanceStartedAt,
+    attendanceStoppedAt: item.attendanceStoppedAt,
   };
 }
 
@@ -398,7 +411,10 @@ function mapNotification(item: ApiNotification): MemberNotification {
           : "info",
     category: category as MemberNotification["category"],
     meetingId: typeof data.meetingId === "string" ? data.meetingId : undefined,
+    meetingTitle: typeof data.meetingTitle === "string" ? data.meetingTitle : undefined,
     meetingDate: typeof meetingDate === "string" ? meetingDate : undefined,
+    meetingTime: typeof data.meetingTime === "string" ? data.meetingTime : undefined,
+    meetingVenue: typeof data.meetingVenue === "string" ? data.meetingVenue : undefined,
     area: typeof data.area === "string" ? data.area : undefined,
     areaAdminDocId:
       typeof data.areaDocumentId === "string"
@@ -550,7 +566,7 @@ function mapAreaAdmin(item: {
       : item.profilePhotoDocument
         ? apiUrl(`/admin/profile-photos/${encodeURIComponent(idOf(item))}?v=${encodeURIComponent(item.profilePhotoDocument)}`)
         : "",
-    memberId: item.memberIdNumber,
+    memberId: idOf(item),
     assignedArea: assignedAreas[0] ?? "",
     assignedAreas,
     assignedDistrict: "",
@@ -619,7 +635,7 @@ export const portalService = {
     const attendance =
       user.role === "MEMBER"
         ? []
-        : await this.listAttendance(meetings, licenseSnapshot.members);
+        : await this.listAttendance(meetings, licenseSnapshot.members, user);
     return {
       areas: areas.map((area) => ({
         ...area,
@@ -651,6 +667,13 @@ export const portalService = {
   async listPublicAreas(): Promise<AreaRecord[]> {
     const { items } = await apiRequest<{ items: ApiArea[] }>("/public/areas");
     return items.map(mapArea);
+  },
+
+  async listPublicDistricts(): Promise<DistrictRecord[]> {
+    const { items } = await apiRequest<{ items: ApiDistrict[] }>(
+      "/public/districts"
+    );
+    return items.map(mapDistrict);
   },
 
   async listDistricts(
@@ -685,11 +708,25 @@ export const portalService = {
 
   async listMeetings(): Promise<MeetingRecord[]> {
     const items = await listAll<ApiMeeting>("/meetings");
+    const missingCreatorCount = items.filter((item) => {
+      const creator =
+        typeof item.createdBy === "object" && item.createdBy !== null
+          ? item.createdBy
+          : undefined;
+      return !creator?.role || !creator.ownerName;
+    }).length;
+    if (missingCreatorCount > 0) {
+      console.warn(
+        `Showing ${missingCreatorCount} meeting(s) with unavailable creator details.`
+      );
+    }
     return items.map(mapMeeting);
   },
 
   async listNotifications(): Promise<MemberNotification[]> {
-    const items = await listAll<ApiNotification>("/me/notifications");
+    const items = await listAll<ApiNotification>("/me/notifications", {
+      cache: "no-store",
+    });
     return items.map(mapNotification);
   },
 
@@ -917,10 +954,14 @@ export const portalService = {
 
   async listAttendance(
     meetings: MeetingRecord[],
-    members: MemberAccount[]
+    members: MemberAccount[],
+    user: AuthUser
   ): Promise<AttendanceRecord[]> {
+    const manageableMeetings = meetings.filter((meeting) =>
+      canManageMeetingAttendance(meeting, user)
+    );
     const results = await Promise.all(
-      meetings.map(async (meeting) => {
+      manageableMeetings.map(async (meeting) => {
         const { items } = await apiRequest<{
           items: Array<{
             member: string | { id?: string; _id?: string; ownerName?: string };

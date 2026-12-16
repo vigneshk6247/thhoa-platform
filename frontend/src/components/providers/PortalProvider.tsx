@@ -12,6 +12,8 @@ import React, {
 import { toast } from "sonner";
 import { inferHostelCategory } from "@/lib/licenseHelpers";
 import {
+  canManageMeetingAttendance,
+  getUniqueAreaRecords,
   isMeetingLockedFromEdits,
   isMemberApproved,
 } from "@/lib/portalHelpers";
@@ -194,11 +196,13 @@ interface PortalContextValue {
   updateAttendanceStatus: (
     meetingId: string,
     memberId: string,
-    status: AttendanceStatus
+    status: AttendanceStatus,
+    reason: string
   ) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsReadForMember: (member: MemberAccount) => Promise<void>;
   markAllNotificationsReadForAdmin: (admin: AdminUser) => Promise<void>;
+  refreshNotifications: () => Promise<void>;
   refreshCurrentSession: () => Promise<void>;
   submitMemberLicense: (
     memberId: string,
@@ -409,6 +413,30 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     const ownerId = activeMember.backendUserId ?? activeMember.id;
     return hostels.filter((h) => h.ownerId === ownerId);
   }, [hostels, activeMember]);
+
+  const refreshNotifications = useCallback(async () => {
+    setNotifications(await portalService.listNotifications());
+  }, []);
+
+  useEffect(() => {
+    if (!activeMember && !activeAdmin) return;
+    let active = true;
+    const refreshVisibleNotifications = () => {
+      if (document.visibilityState !== "visible") return;
+      void refreshNotifications().catch((error: unknown) => {
+        if (active) {
+          console.error("Could not refresh TNHOA notifications.", error);
+        }
+      });
+    };
+    const intervalId = window.setInterval(refreshVisibleNotifications, 30_000);
+    window.addEventListener("focus", refreshVisibleNotifications);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshVisibleNotifications);
+    };
+  }, [activeAdmin, activeMember, refreshNotifications]);
 
   const getDocumentMetaWithMemoryPreview = useCallback(
     (member: MemberAccount) => {
@@ -1121,8 +1149,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const startTime = extra?.startTime ?? defaultStart.trim();
       const endTime = extra?.endTime ?? defaultEnd.trim();
       const meetingAreas = [...new Set(extra?.areas?.length ? extra.areas : [input.area])];
+      const activeAreaRecords = getUniqueAreaRecords(areas);
       const areaRecords = meetingAreas.map((name) =>
-        name === "All Tamil Nadu" ? undefined : areas.find((item) => item.name === name)
+        name === "All Tamil Nadu"
+          ? undefined
+          : activeAreaRecords.find((item) => item.name === name)
       );
       if (meetingAreas.some((name, index) => name !== "All Tamil Nadu" && !areaRecords[index])) {
         throw new Error("Select active areas.");
@@ -1217,7 +1248,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         throw new Error("This meeting can no longer be edited.");
       }
       const meetingAreas = [...new Set(extra?.areas?.length ? extra.areas : [input.area])];
-      if (meetingAreas.some((name) => name !== "All Tamil Nadu" && !areas.some((item) => item.name === name))) {
+      const activeAreaRecords = getUniqueAreaRecords(areas);
+      if (meetingAreas.some((name) => name !== "All Tamil Nadu" && !activeAreaRecords.some((item) => item.name === name))) {
         throw new Error("Select active areas.");
       }
       if (meetingAreas.includes("All Tamil Nadu") && meetingAreas.length > 1) {
@@ -1227,7 +1259,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Meeting is outside your assigned area.");
       }
       const primaryArea = meetingAreas[0];
-      const area = areas.find((item) => item.name === primaryArea);
+      const area = activeAreaRecords.find((item) => item.name === primaryArea);
       const [defaultStart = "", defaultEnd = ""] = input.time.split(/\s*(?:\u2013|-)\s*/);
       await apiRequest("/meetings/" + encodeURIComponent(meetingId), {
         method: "PATCH",
@@ -1274,17 +1306,23 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateAttendanceStatus = useCallback(
-    async (meetingId: string, memberId: string, status: AttendanceStatus) => {
-      if (activeAdmin?.role !== "SUPER_ADMIN" && activeAdmin?.role !== "AREA_ADMIN") {
+    async (
+      meetingId: string,
+      memberId: string,
+      status: AttendanceStatus,
+      reason: string
+    ) => {
+      const meeting = meetings.find((item) => item.id === meetingId);
+      if (!meeting || !canManageMeetingAttendance(meeting, activeAdmin)) {
         throw new Error("You do not have permission to update attendance.");
       }
       const member = members.find((item) => item.id === memberId || item.backendUserId === memberId);
       if (!member?.backendUserId) throw new Error("Active member not found.");
       const path = "/meetings/" + encodeURIComponent(meetingId) + "/attendance/" + encodeURIComponent(member.backendUserId);
-      await apiRequest(path, { method: "PUT", body: JSON.stringify({ status }) });
+      await apiRequest(path, { method: "PUT", body: JSON.stringify({ status, reason }) });
       await refreshCurrentSession();
     },
-    [activeAdmin?.role, members, refreshCurrentSession]
+    [activeAdmin, meetings, members, refreshCurrentSession]
   );
 
   const markNotificationRead = useCallback(async (id: string) => {
@@ -1648,6 +1686,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsReadForMember,
       markAllNotificationsReadForAdmin,
+      refreshNotifications,
       refreshCurrentSession,
       submitMemberLicense,
       approveFirstTimeLicense,
@@ -1706,6 +1745,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       markNotificationRead,
       markAllNotificationsReadForMember,
       markAllNotificationsReadForAdmin,
+      refreshNotifications,
       refreshCurrentSession,
       submitMemberLicense,
       approveFirstTimeLicense,

@@ -670,16 +670,111 @@ paths:
   /api/v1/meetings/{meetingId}/attendance:
     get:
       tags: [Meetings]
-      summary: Get meeting attendance roster
+      summary: Get stored attendance records for an authorized attendance organizer
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: meetingId, required: true, schema: { type: string } }
       responses:
-        "200": { description: Attendance records }
+        "200": { description: Attendance records and attendance session state }
+        "403": { description: Caller is not authorized for this meeting }
+  /api/v1/meetings/{meetingId}/attendance/report:
+    get:
+      tags: [Meetings]
+      summary: Get audience-eligible member and Area Executive roster, attendance records, and live counts
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Audience- and area-scoped roster with verification details and attendance counts }
+        "403": { description: Caller is not authorized for this meeting }
+  /api/v1/meetings/{meetingId}/attendance/start:
+    post:
+      tags: [Meetings]
+      summary: Open attendance for an authorized meeting organizer
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Attendance session opened }
+        "403": { description: Caller is not authorized for this meeting }
+        "409": { description: Attendance cannot be started }
+  /api/v1/meetings/{meetingId}/attendance/stop:
+    post:
+      tags: [Meetings]
+      summary: Stop attendance for an authorized meeting organizer
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Attendance session stopped }
+        "403": { description: Caller is not authorized for this meeting }
+        "409": { description: Attendance session is not open }
+  /api/v1/meetings/{meetingId}/attendance/validate:
+    post:
+      tags: [Meetings]
+      summary: Validate a scanned member identifier and return identity details
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier]
+              properties:
+                identifier: { type: string }
+      responses:
+        "200": { description: Active approved member details for visual confirmation }
+        "403": { description: Caller is not authorized for this meeting }
+        "404": { description: Active approved member not found in meeting scope }
+  /api/v1/meetings/{meetingId}/attendance/check-in:
+    post:
+      tags: [Meetings]
+      summary: Check in a visually verified QR-scanned member
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, confirmIdentity]
+              properties:
+                identifier: { type: string }
+                confirmIdentity: { type: boolean, enum: [true] }
+      responses:
+        "201": { description: QR attendance recorded }
+        "403": { description: Caller is not authorized for this meeting }
+        "409": { description: Duplicate check-in, missing photo, or attendance is closed }
+  /api/v1/meetings/{meetingId}/attendance/manual:
+    post:
+      tags: [Meetings]
+      summary: Record attendance manually with a required reason
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, reason]
+              properties:
+                identifier: { type: string }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "201": { description: Manual attendance recorded and audited }
+        "403": { description: Caller is not authorized for this meeting }
+        "409": { description: Duplicate check-in or attendance is closed }
   /api/v1/meetings/{meetingId}/attendance/{memberId}:
     put:
       tags: [Meetings]
-      summary: Set member attendance status
+      summary: Correct a member attendance status with a required reason
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: meetingId, required: true, schema: { type: string } }
@@ -690,11 +785,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [status]
+              required: [status, reason]
               properties:
                 status: { type: string, enum: [PRESENT, ABSENT, EXPECTED] }
+                reason: { type: string, minLength: 5, maxLength: 500 }
       responses:
-        "200": { description: Attendance upserted }
+        "200": { description: Attendance corrected and audited }
+        "403": { description: Caller is not authorized for this meeting }
   /api/v1/me/profile:
     get:
       tags: [Member portal]
@@ -958,7 +1055,7 @@ paths:
         "200": { description: Area list }
     post:
       tags: [Administration]
-      summary: Create area (Super Admin only)
+      summary: Create an area with a globally unique name (Super Admin only)
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -974,10 +1071,11 @@ paths:
                 description: { type: string }
       responses:
         "201": { description: Area created }
+        "409": { description: An area with this normalized name already exists }
   /api/v1/admin/areas/{areaId}:
     patch:
       tags: [Administration]
-      summary: Update area (Super Admin only)
+      summary: Update an area while preserving globally unique names (Super Admin only)
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: areaId, required: true, schema: { type: string } }
@@ -988,6 +1086,7 @@ paths:
             schema: { type: object, additionalProperties: true }
       responses:
         "200": { description: Area updated }
+        "409": { description: An area with this normalized name already exists }
   /api/v1/admin/area-admins:
     get:
       tags: [Administration]
@@ -1223,6 +1322,12 @@ paths:
       summary: List active areas
       responses:
         "200": { description: Active area list }
+  /api/v1/public/districts:
+    get:
+      tags: [Public]
+      summary: List active districts
+      responses:
+        "200": { description: Active district list }
   /api/v1/public/meeting-logos/{documentId}:
     get:
       tags: [Public]

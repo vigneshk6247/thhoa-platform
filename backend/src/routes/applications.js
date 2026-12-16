@@ -8,7 +8,7 @@ const { z } = require("zod");
 const { config } = require("../config");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { MembershipApplication, Membership, Hostel, Document, User } = require("../models");
+const { Area, District, MembershipApplication, Membership, Hostel, Document, User } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
 
@@ -61,6 +61,16 @@ function newApplicationRef() {
 
 router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(applicationInput, req.body);
+  const [district, area] = await Promise.all([
+    District.exists({ name: input.district, active: true }),
+    Area.exists({
+      district: input.district,
+      name: input.area,
+      active: true,
+    }),
+  ]);
+  if (!district) throw new HttpError(400, "Select an active district.");
+  if (!area) throw new HttpError(400, "Select an active area in the chosen district.");
   const existing = await MembershipApplication.findOne({
     user: req.user._id,
     applicationStatus: { $in: ["PAYMENT_PENDING", "PENDING_APPROVAL"] },
@@ -244,7 +254,7 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
   }
   const [applications, total] = await Promise.all([
     MembershipApplication.find(filter)
-      .populate("user", "memberIdNumber")
+      .populate("user", "memberIdNumber role")
       .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(filter),
   ]);

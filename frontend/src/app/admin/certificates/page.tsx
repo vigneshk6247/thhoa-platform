@@ -174,7 +174,7 @@ export default function AdminIdCardsPage() {
             />
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB]">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[760px] text-left text-xs">
                 <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
                   <tr>
                     <th className="px-4 py-3">Document</th>

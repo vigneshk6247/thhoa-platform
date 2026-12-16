@@ -308,13 +308,13 @@ export function MeetingPosterCanvas({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div
         className={cn(
           "relative overflow-hidden rounded-2xl border-2 shadow-lg transition-colors",
           theme.bg,
           theme.border,
-          compact ? "p-5" : "p-6 sm:p-8"
+          compact ? "p-4 sm:p-5" : "p-4 sm:p-6 lg:p-8"
         )}
       >
         {/* Header */}
@@ -336,7 +336,7 @@ export function MeetingPosterCanvas({
           <div className="min-w-0">
             <p
               className={cn(
-                "text-[10px] font-bold uppercase tracking-[0.16em]",
+                "break-words text-[10px] font-bold uppercase tracking-[0.16em]",
                 theme.accent
               )}
             >
@@ -357,7 +357,7 @@ export function MeetingPosterCanvas({
         <div className="mt-5">
           <h3
             className={cn(
-              "font-heading font-extrabold leading-tight",
+              "break-words font-heading font-extrabold leading-tight",
               theme.text,
               compact ? "text-lg" : "text-2xl sm:text-3xl"
             )}
@@ -365,12 +365,12 @@ export function MeetingPosterCanvas({
             {config.meetingTitle || "TNHOA Zonal Meeting"}
           </h3>
           {config.description && (
-            <p className={cn("mt-2 whitespace-pre-wrap text-sm", theme.muted)}>
+            <p className={cn("mt-2 whitespace-pre-wrap break-words text-sm", theme.muted)}>
               {config.description}
             </p>
           )}
           {(config.organizerName || config.hostelName) && (
-            <p className={cn("mt-1.5 text-xs font-semibold", theme.accent)}>
+            <p className={cn("mt-1.5 break-words text-xs font-semibold", theme.accent)}>
               Hosted by: {config.organizerName}
               {config.hostelName ? ` • ${config.hostelName}` : ""}
             </p>
@@ -386,26 +386,26 @@ export function MeetingPosterCanvas({
             compact ? "grid-cols-1" : "sm:grid-cols-2"
           )}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <Calendar className={cn("mt-0.5 h-4 w-4 shrink-0", theme.accent)} />
-            <div>
-              <span className={cn("block font-bold", theme.text)}>
+            <div className="min-w-0">
+              <span className={cn("block break-words font-bold", theme.text)}>
                 {config.date}
               </span>
-              <span className={cn("mt-0.5 inline-flex items-center gap-1", theme.muted)}>
+              <span className={cn("mt-0.5 inline-flex flex-wrap items-center gap-1 break-words", theme.muted)}>
                 <Clock className="h-3 w-3" />
                 {config.time}
               </span>
             </div>
           </div>
 
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <MapPin className={cn("mt-0.5 h-4 w-4 shrink-0", theme.accent)} />
-            <div>
-              <span className={cn("block font-bold", theme.text)}>
+            <div className="min-w-0">
+              <span className={cn("block break-words font-bold", theme.text)}>
                 {config.venue}
               </span>
-              <span className={cn("mt-0.5 block", theme.muted)}>
+              <span className={cn("mt-0.5 block break-words", theme.muted)}>
                 {config.address}
               </span>
             </div>
@@ -426,7 +426,7 @@ export function MeetingPosterCanvas({
             {config.agenda.slice(0, compact ? 3 : 6).map((item, idx) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className={theme.accent}>•</span>
-                <span>{item}</span>
+                <span className="break-words">{item}</span>
               </li>
             ))}
           </ul>
@@ -447,7 +447,7 @@ export function MeetingPosterCanvas({
           )}
         >
           <span>Helpline: {associationConfig.contact.phone}</span>
-          <span>{associationConfig.contact.email}</span>
+          <span className="break-all">{associationConfig.contact.email}</span>
         </div>
       </div>
 

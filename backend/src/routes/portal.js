@@ -6,6 +6,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { z } = require("zod");
 const { config } = require("../config");
+const { hasAreaNameConflict, normalizeAreaName } = require("../areaNames");
 const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
 const { getUserProfile } = require("../userProfile");
@@ -127,6 +128,7 @@ router.get("/me/hostels", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async
 }));
 
 router.get("/me/notifications", asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const { page, limit, skip } = pagination(req.query);
   const filter = { recipient: req.user._id };
   const [items, total] = await Promise.all([
@@ -343,7 +345,14 @@ router.post("/admin/areas", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, 
   if (!(await District.exists({ name: input.district, active: true }))) {
     throw new HttpError(400, "Select an active district before creating an area.");
   }
-  const area = await Area.create(input);
+  const existingNames = await Area.find().select("name").lean();
+  if (hasAreaNameConflict(input.name, existingNames)) {
+    throw new HttpError(409, "An area with this name already exists. Area names must be unique.");
+  }
+  const area = await Area.create({
+    ...input,
+    nameKey: normalizeAreaName(input.name),
+  });
   await audit(req, "AREA_CREATED", "Area", area.id);
   res.status(201).json({ area });
 }));
@@ -359,7 +368,17 @@ router.patch("/admin/areas/:areaId", allowRoles("SUPER_ADMIN"), asyncHandler(asy
   if (input.district && !(await District.exists({ name: input.district, active: true }))) {
     throw new HttpError(400, "Select an active district.");
   }
-  const area = await Area.findByIdAndUpdate(req.params.areaId, { $set: input }, { returnDocument: "after", runValidators: true });
+  if (input.name !== undefined) {
+    const existingNames = await Area.find().select("name").lean();
+    if (hasAreaNameConflict(input.name, existingNames, req.params.areaId)) {
+      throw new HttpError(409, "An area with this name already exists. Area names must be unique.");
+    }
+  }
+  const update = {
+    ...input,
+    ...(input.name !== undefined ? { nameKey: normalizeAreaName(input.name) } : {}),
+  };
+  const area = await Area.findByIdAndUpdate(req.params.areaId, { $set: update }, { returnDocument: "after", runValidators: true });
   if (!area) throw new HttpError(404, "Area not found.");
   await audit(req, "AREA_UPDATED", "Area", area.id);
   res.json({ area });

@@ -178,6 +178,7 @@ export interface AreaRecord {
   name: string;
   code: string;
   description?: string;
+  active?: boolean;
 }
 
 export type BranchRegistrationStatus =
@@ -296,9 +297,12 @@ export interface MeetingRecord {
   customLogoUrl?: string;
   expectedCount: number;
   attendedCount: number;
-  createdByRole: AdminRole | "HOSTEL_OWNER";
+  createdByRole: AdminRole | "HOSTEL_OWNER" | "UNKNOWN";
   createdById?: string;
   createdByName: string;
+  attendanceStatus?: "NOT_STARTED" | "OPEN" | "CLOSED";
+  attendanceStartedAt?: string;
+  attendanceStoppedAt?: string;
   targetAudience?: MeetingTargetAudience;
   hostelName?: string;
   ownerContact?: string;
@@ -313,6 +317,10 @@ export interface AttendanceRecord {
   hostelName: string;
   area: string;
   status: AttendanceStatus;
+  memberIdNumber?: string;
+  checkedInAt?: string;
+  verificationMethod?: "QR" | "MANUAL" | "LEGACY";
+  manualReason?: string;
 }
 
 export type AdminRole = "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bell,
   Calendar,
@@ -26,8 +26,17 @@ export default function MemberNotificationsPage() {
     notifications,
     markNotificationRead,
     markAllNotificationsReadForMember,
+    refreshNotifications,
   } = usePortal();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const activeMemberId = activeMember?.id;
+
+  useEffect(() => {
+    if (!activeMemberId) return;
+    void refreshNotifications().catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Could not load notifications.");
+    });
+  }, [activeMemberId, refreshNotifications]);
 
   const assignedAreaExec = activeMember
     ? areaAdmins.find(

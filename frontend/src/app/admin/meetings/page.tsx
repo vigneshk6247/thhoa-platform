@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Calendar, CalendarPlus, Edit3, Lock, MapPin, Save, Users, X } from "lucide-react";
-import { isMeetingLockedFromEdits } from "@/lib/portalHelpers";
+import {
+  canManageMeetingAttendance,
+  getUniqueAreaRecords,
+  isMeetingLockedFromEdits,
+} from "@/lib/portalHelpers";
 import type {
   MeetingRecord,
   MeetingTargetAudience,
@@ -20,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 
 export default function AdminMeetingsPage() {
   const { activeAdmin, areas, meetings, updateMeeting } = usePortal();
+  const meetingAreaOptions = getUniqueAreaRecords(areas);
   const [editingMeeting, setEditingMeeting] = useState<MeetingRecord | null>(
     null
   );
@@ -150,9 +155,9 @@ export default function AdminMeetingsPage() {
         {editingMeeting && (
           <form
             onSubmit={handleSaveEdit}
-            className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-lg sm:p-8 space-y-4"
+            className="min-w-0 rounded-3xl border border-[#147D78]/40 bg-white p-4 shadow-lg space-y-4 sm:p-8"
           >
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
               <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
                 Edit Meeting Details
               </h3>
@@ -217,10 +222,13 @@ export default function AdminMeetingsPage() {
                 </label>
                 {isStatewide ? (
                   <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[#E5E7EB] p-2">
-                    {["All Tamil Nadu", ...areas.map((item) => item.name)].map((name) => {
+                    {[
+                      { id: "all-tamil-nadu", name: "All Tamil Nadu" },
+                      ...meetingAreaOptions.map(({ id, name }) => ({ id, name })),
+                    ].map(({ id, name }) => {
                       const checked = selectedAreas.includes(name);
                       return (
-                        <label key={name} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm">
+                        <label key={id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -246,7 +254,7 @@ export default function AdminMeetingsPage() {
                     onChange={(e) => setArea(e.target.value)}
                     className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
                   >
-                    {areas.map((item) => (
+                    {meetingAreaOptions.map((item) => (
                       <option key={item.id} value={item.name}>{item.name}</option>
                     ))}
                   </select>
@@ -408,10 +416,10 @@ export default function AdminMeetingsPage() {
             return (
               <div
                 key={m.id}
-                className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs"
+                className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-6"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge
                         variant={
@@ -437,10 +445,12 @@ export default function AdminMeetingsPage() {
                       >
                         {m.createdByRole === "HOSTEL_OWNER"
                           ? `Owner: ${m.createdByName}${m.hostelName ? ` • ${m.hostelName}` : ""}`
-                          : `By ${m.createdByName}`}
+                          : m.createdByRole === "UNKNOWN"
+                            ? m.createdByName
+                            : `By ${m.createdByName}`}
                       </Badge>
                     </div>
-                    <h3 className="mt-2 font-heading text-lg font-extrabold text-[#101E32]">
+                    <h3 className="mt-2 break-words font-heading text-lg font-extrabold text-[#101E32]">
                       {m.title}
                     </h3>
                     <div className="mt-2 flex flex-wrap gap-4 text-xs text-[#687586]">
@@ -458,8 +468,15 @@ export default function AdminMeetingsPage() {
                       </span>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {canManageMeetingAttendance(m, activeAdmin) && (
+                      <Button asChild type="button" variant="outline" size="sm">
+                        <Link href={`/admin/attendance?meetingId=${encodeURIComponent(m.id)}`}>
+                          <Users className="h-3.5 w-3.5" />
+                          Attendance
+                        </Link>
+                      </Button>
+                    )}
                     {!canEdit && m.status === "Upcoming" ? (
                       <span className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F4F2ED] px-2.5 py-1.5 text-[11px] font-bold text-[#687586]">
                         <Lock className="h-3 w-3 text-[#D6A94F]" />

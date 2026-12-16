@@ -61,9 +61,39 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 
 Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. The current uploaded-file adapter stores files on a private local filesystem path; production must mount an encrypted, access-restricted, backed-up persistent volume and must not serve this directory statically. Use a private object-storage adapter before scaling to multiple API instances.
 
-### First Super Admin
+### Seed the initial administrators
 
-There is no public admin signup endpoint. Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (12+ characters), `BOOTSTRAP_ADMIN_NAME`, and `BOOTSTRAP_ADMIN_PHONE` in the ignored `.env`, then run once:
+The seed command clears **all existing user accounts** and creates the state administrators from a local JSON file. It does not remove other collections, so existing records may still refer to deleted users. Back up the database and verify the configured MongoDB database before running it. The operation uses a MongoDB transaction and requires a replica-set deployment.
+
+Copy the example file and replace every placeholder with the actual administrator details and a unique password of at least 12 characters:
+
+```powershell
+Copy-Item admin-seed.example.json admin-seed.local.json
+```
+
+Add additional `STATE_VICE_PRESIDENT` or `STATE_JOINT_SECRETARY` entries as needed. Entries within each office are assigned IDs in the order they appear in the JSON file. The seed order is always State President, State Secretary, Treasurer, Vice Presidents, then Joint Secretaries. The resulting IDs start at `TNHOA-001`; the member ID counter is reset so the next account created receives the next number.
+
+After confirming that `.env` points to the intended database, run this explicitly destructive command:
+
+```powershell
+npm run admins:seed -- --confirm-clear-users
+```
+
+The required `--confirm-clear-users` flag prevents an accidental run. Treasurer is seeded as `SUPER_ADMIN`; the current schema has no Treasurer designation. This command does not create any accounts until you run it.
+
+### Reset an administrator password
+
+To rotate an existing administrator password without deleting or recreating users, run:
+
+```powershell
+npm run admin:password-reset
+```
+
+The command prompts for the administrator email and a new password twice; password input is hidden. It only updates an active `ADMIN`, `SUPER_ADMIN`, or `AREA_ADMIN` account and revokes existing sessions. Use a unique password with at least 12 characters. Do not pass passwords as command-line arguments or share them in screenshots.
+
+### Create one bootstrap Super Admin
+
+For a non-destructive, single-account bootstrap instead, set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (12+ characters), `BOOTSTRAP_ADMIN_NAME`, and `BOOTSTRAP_ADMIN_PHONE` in the ignored `.env`, then run once:
 
 ```powershell
 npm run admin:create

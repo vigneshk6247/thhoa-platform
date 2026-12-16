@@ -20,6 +20,7 @@ import { meetingService } from "@/services/meeting.service";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { getUniqueAreaRecords } from "@/lib/portalHelpers";
 
 const POSTER_TEMPLATES: { id: PosterTemplateId; label: string; swatch: string }[] = [
   { id: "navy-gold", label: "Navy and Gold", swatch: "bg-[#101E32] border-[#D6A94F]" },
@@ -30,6 +31,7 @@ const POSTER_TEMPLATES: { id: PosterTemplateId; label: string; swatch: string }[
 export default function AdminCreateMeetingPage() {
   const router = useRouter();
   const { activeAdmin, areas, createMeeting } = usePortal();
+  const meetingAreaOptions = getUniqueAreaRecords(areas);
 
   const [template, setTemplate] = useState<PosterTemplateId>("navy-gold");
   const [logoDoc, setLogoDoc] = useState<UploadedDocumentMeta | undefined>();
@@ -41,8 +43,9 @@ export default function AdminCreateMeetingPage() {
 
   const defaultArea =
     activeAdmin && activeAdmin.role === "AREA_ADMIN"
+      && meetingAreaOptions.some((area) => area.name === activeAdmin.assignedArea)
       ? activeAdmin.assignedArea
-      : areas[0]?.name ?? "";
+      : meetingAreaOptions[0]?.name ?? "";
 
   const {
     register,
@@ -73,14 +76,26 @@ export default function AdminCreateMeetingPage() {
   useEffect(() => {
     if (
       !isStatewide ||
-      areas.length === 0 ||
+      meetingAreaOptions.length === 0 ||
       areasInitialized.current
     ) return;
-    const initialArea = getValues("area") || areas[0].name;
+    const initialArea = getValues("area") || meetingAreaOptions[0].name;
     setSelectedAreas([initialArea]);
     setValue("area", initialArea);
     areasInitialized.current = true;
-  }, [isStatewide, areas, getValues, setValue]);
+  }, [isStatewide, meetingAreaOptions, getValues, setValue]);
+
+  useEffect(() => {
+    if (isStatewide || meetingAreaOptions.length === 0) return;
+    const currentArea = getValues("area");
+    if (meetingAreaOptions.some((area) => area.name === currentArea)) return;
+    const assignedArea =
+      activeAdmin?.role === "AREA_ADMIN" &&
+      meetingAreaOptions.some((area) => area.name === activeAdmin.assignedArea)
+        ? activeAdmin.assignedArea
+        : meetingAreaOptions[0].name;
+    setValue("area", assignedArea);
+  }, [activeAdmin, isStatewide, meetingAreaOptions, getValues, setValue]);
 
   const watched = useWatch({ control });
 
@@ -138,13 +153,13 @@ export default function AdminCreateMeetingPage() {
       title="Create Meeting & Poster Designer"
       subtitle="Schedule a meeting and customize an official downloadable PNG/PDF meeting poster."
     >
-      <div className="grid gap-8 xl:grid-cols-12">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-12 xl:gap-8">
         {/* Left: Meeting Form & Poster Controls */}
-        <div className="xl:col-span-6 space-y-6">
+        <div className="min-w-0 space-y-6 xl:col-span-6">
           <form
             onSubmit={handleSubmit(onSubmit)}
             noValidate
-            className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-5"
+            className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-5"
           >
             <div className="border-b border-[#E5E7EB] pb-4">
               <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
@@ -206,11 +221,14 @@ export default function AdminCreateMeetingPage() {
                 </label>
                 {isStatewide ? (
                   <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-2">
-                    {["All Tamil Nadu", ...areas.map((area) => area.name)].map((name) => {
+                    {[
+                      { id: "all-tamil-nadu", name: "All Tamil Nadu" },
+                      ...meetingAreaOptions.map(({ id, name }) => ({ id, name })),
+                    ].map(({ id, name }) => {
                       const checked = selectedAreas.includes(name);
                       return (
                         <label
-                          key={name}
+                          key={id}
                           className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-[#172B43] hover:bg-[#F4F2ED]"
                         >
                           <input
@@ -237,7 +255,7 @@ export default function AdminCreateMeetingPage() {
                     className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#172B43]"
                     {...register("area")}
                   >
-                    {areas.map((area) => (
+                    {meetingAreaOptions.map((area) => (
                       <option key={area.id} value={area.name}>
                         {area.name}
                       </option>
@@ -402,9 +420,9 @@ export default function AdminCreateMeetingPage() {
         </div>
 
         {/* Right: Live Meeting Poster Preview & Export */}
-        <div className="xl:col-span-6">
-          <div className="sticky top-28 space-y-4">
-            <div className="rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:p-6">
+        <div className="min-w-0 xl:col-span-6">
+          <div className="space-y-4 xl:sticky xl:top-28">
+            <div className="rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-6">
               <p className="mb-4 text-xs font-bold uppercase tracking-wider text-[#147D78]">
                 Live Meeting Poster Preview
               </p>

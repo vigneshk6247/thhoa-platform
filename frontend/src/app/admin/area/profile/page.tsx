@@ -53,9 +53,9 @@ export default function AreaAdminProfilePage() {
       subtitle="Your assigned area scope, contact information, and permitted operations."
     >
       {activeAdmin && (
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-6">
+        <div className="min-w-0 space-y-6 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8">
           <div className="flex justify-end">
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="sm" className="max-w-full">
               <Link href="/admin/profile">Edit account details, email, and profile image</Link>
             </Button>
           </div>
@@ -69,7 +69,7 @@ export default function AreaAdminProfilePage() {
                 className="object-cover object-top"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <Badge variant="teal">AREA EXECUTIVE ADMIN</Badge>
               <h2 className="mt-2 font-heading text-2xl font-extrabold text-[#101E32]">
                 {activeAdmin.name}
@@ -86,7 +86,7 @@ export default function AreaAdminProfilePage() {
                 <MapPin className="h-3.5 w-3.5 text-[#147D78]" />
                 <span>Assigned District &amp; Area</span>
               </dt>
-              <dd className="mt-1 font-bold text-[#101E32]">
+              <dd className="mt-1 break-words font-bold text-[#101E32]">
                 {activeAdmin.assignedDistrict ?? "Tamil Nadu"} —{" "}
                 {assignedAreaLabel || activeAdmin.assignedArea}
               </dd>
@@ -106,7 +106,7 @@ export default function AreaAdminProfilePage() {
                 <Mail className="h-3.5 w-3.5 text-[#147D78]" />
                 <span>Official Email</span>
               </dt>
-              <dd className="mt-1 font-bold text-[#101E32]">
+              <dd className="mt-1 break-all font-bold text-[#101E32]">
                 {activeAdmin.email}
               </dd>
             </div>

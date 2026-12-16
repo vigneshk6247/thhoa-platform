@@ -26,11 +26,14 @@ import {
   type OwnerStepInput,
 } from "@/schemas/membership";
 import type {
+  AreaRecord,
+  DistrictRecord,
   DocumentKind,
   SubscriptionTier,
   UploadedDocumentMeta,
 } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
+import { portalService } from "@/services/portal.service";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -52,13 +55,42 @@ const STEPS = [
 export function RegistrationWizard() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { submitRegistrationApplication, areas } = usePortal();
+  const { submitRegistrationApplication } = usePortal();
   const [otpSent, setOtpSent] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [verifiedUser, setVerifiedUser] = useState<AuthUser | null>(null);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
   const [isSubmittingRegistration, setIsSubmittingRegistration] = useState(false);
   const [pricing, setPricing] = useState<MembershipPlanPricing | null>(null);
+  const [registrationDistricts, setRegistrationDistricts] = useState<DistrictRecord[]>([]);
+  const [registrationAreas, setRegistrationAreas] = useState<AreaRecord[]>([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      portalService.listPublicDistricts(),
+      portalService.listPublicAreas(),
+    ]).then(([districts, areas]) => {
+      if (!active) return;
+      setRegistrationDistricts(districts);
+      setRegistrationAreas(areas);
+      setLocationsError(null);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      const message = error instanceof Error
+        ? error.message
+        : "Could not load district and area options.";
+      setLocationsError(message);
+      toast.error(message);
+    }).finally(() => {
+      if (active) setLocationsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -99,6 +131,7 @@ export function RegistrationWizard() {
     hostelCategory: "MENS",
     subscriptionTier: tierFromParam,
     bedCapacity: 50,
+    district: "",
     area: "",
     address: "",
     pinCode: "",
@@ -142,10 +175,11 @@ export function RegistrationWizard() {
     hostelForm.setValue("subscriptionTier", tierFromParam);
   }, [planParam, tierFromParam, hostelForm]);
 
-  useEffect(() => {
-    if (areas.length === 0 || hostelForm.getValues("area")) return;
-    hostelForm.setValue("area", areas[0].name, { shouldDirty: false });
-  }, [areas, hostelForm]);
+  const selectedDistrict = hostelForm.watch("district");
+  const districtAreas = registrationAreas.filter(
+    (area) => area.districtName.toLocaleLowerCase() === (selectedDistrict ?? "").toLocaleLowerCase()
+  );
+  const districtField = hostelForm.register("district");
 
   const handleStep1Submit = ownerForm.handleSubmit((values) => {
     setOwnerData(values);
@@ -196,6 +230,7 @@ export function RegistrationWizard() {
           hostelCategory: hostelData.hostelCategory ?? "MENS",
           bedCapacity: hostelData.bedCapacity,
           subscriptionTier: selectedTier,
+          district: hostelData.district,
           area: hostelData.area,
           address: hostelData.address,
           pinCode: hostelData.pinCode,
@@ -676,6 +711,48 @@ export function RegistrationWizard() {
 
             <div>
               <label
+                htmlFor="reg-district"
+                className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+              >
+                District <span className="text-red-600">*</span>
+              </label>
+              <select
+                id="reg-district"
+                className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] disabled:cursor-not-allowed disabled:bg-[#F4F2ED]"
+                disabled={locationsLoading || registrationDistricts.length === 0}
+                {...districtField}
+                onChange={(event) => {
+                  districtField.onChange(event);
+                  hostelForm.setValue("area", "", { shouldDirty: true });
+                }}
+              >
+                <option value="">
+                  {locationsLoading
+                    ? "Loading districts…"
+                    : registrationDistricts.length === 0
+                      ? "No active districts available"
+                      : "Select a district"}
+                </option>
+                {registrationDistricts.map((district) => (
+                  <option key={district.id} value={district.name}>
+                    {district.name}
+                  </option>
+                ))}
+              </select>
+              {locationsError && (
+                <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                  {locationsError}
+                </p>
+              )}
+              {hostelForm.formState.errors.district && (
+                <p className="mt-1 text-xs font-medium text-red-600">
+                  {hostelForm.formState.errors.district.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
                 htmlFor="reg-area"
                 className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
               >
@@ -683,15 +760,18 @@ export function RegistrationWizard() {
               </label>
               <select
                 id="reg-area"
-                className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78]"
+                className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] disabled:cursor-not-allowed disabled:bg-[#F4F2ED]"
+                disabled={!selectedDistrict || locationsLoading || districtAreas.length === 0}
                 {...hostelForm.register("area")}
               >
-                {areas.length === 0 && (
-                  <option value="" disabled>
-                    No active areas are available
-                  </option>
-                )}
-                {areas.map((area) => (
+                <option value="">
+                  {!selectedDistrict
+                    ? "Select a district first"
+                    : districtAreas.length === 0
+                      ? "No active areas in this district"
+                      : "Select an area"}
+                </option>
+                {districtAreas.map((area) => (
                   <option key={area.id} value={area.name}>
                     {area.name}
                   </option>
@@ -1002,6 +1082,12 @@ export function RegistrationWizard() {
                 <dt className="text-xs text-[#687586]">Bed Capacity</dt>
                 <dd className="mt-0.5 font-semibold text-[#101E32]">
                   {hostelData.bedCapacity} beds
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#687586]">District</dt>
+                <dd className="mt-0.5 font-semibold text-[#101E32]">
+                  {hostelData.district}
                 </dd>
               </div>
               <div>

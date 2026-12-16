@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import {
+  adminProfilePhotoEndpoint,
   loadAdminProfileImage,
   loadMemberProfileImage,
 } from "@/services/profile-photo.service";
@@ -328,9 +329,7 @@ function AdminProfilePhoto({
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
-    const endpoint = isCurrentUser
-      ? "/me/profile-photo"
-      : `/admin/profile-photos/${encodeURIComponent(userId)}`;
+    const endpoint = adminProfilePhotoEndpoint(userId, isCurrentUser, src);
     void apiDownload(endpoint)
       .then((blob) => {
         objectUrl = URL.createObjectURL(blob);
@@ -400,6 +399,23 @@ export function DigitalIdCard({
 
     if (member) {
       const currentRole = resolveMemberAssociationRole(member, areaAdmins);
+      const memberUserId = member.backendUserId ?? member.id;
+      const normalizedEmail = member.email.trim().toLowerCase();
+      const assignedAreaAdmin =
+        currentRole === "AREA_ADMIN"
+          ? activeAdmin?.role === "AREA_ADMIN" &&
+            (activeAdmin.id === memberUserId ||
+              activeAdmin.email.trim().toLowerCase() === normalizedEmail)
+            ? activeAdmin
+            : areaAdmins.find(
+                (assignment) =>
+                  assignment.active &&
+                  ((assignment.memberId &&
+                    assignment.memberId === memberUserId) ||
+                    assignment.email.trim().toLowerCase() === normalizedEmail)
+              )
+          : undefined;
+      const adminPhoto = assignedAreaAdmin?.photo;
       const roleLabel = formatMemberAssociationRole(
         currentRole,
         member.customRoleLabel
@@ -412,8 +428,12 @@ export function DigitalIdCard({
         roleLabel,
         roleTone: currentRole === "AREA_ADMIN" ? "area-admin" : "member",
         phone: member.phone,
-        photo: member.ownerPhoto || "/images/user-icon.webp",
-        photoDocumentId: member.ownerPhotoDocumentId,
+        photo: adminPhoto || member.ownerPhoto || "/images/user-icon.webp",
+        photoDocumentId: adminPhoto ? undefined : member.ownerPhotoDocumentId,
+        photoUserId: adminPhoto ? assignedAreaAdmin?.id : undefined,
+        photoIsCurrentUser: adminPhoto
+          ? assignedAreaAdmin?.id === activeAdmin?.id
+          : undefined,
         validityLabel: `Valid: ${member.validityDate ?? "2027-12-08"}`,
         status: member.membershipStatus,
         qrValue: generateCommonIdCardQrData(member, currentRole),
@@ -508,7 +528,8 @@ export function DigitalIdCard({
     const ownerImg = subject.photoUserId
       ? await loadAdminProfileImage(
           subject.photoUserId,
-          Boolean(subject.photoIsCurrentUser)
+          Boolean(subject.photoIsCurrentUser),
+          subject.photo
         )
       : subject.photoDocumentId
         ? await loadMemberProfileImage(subject.photoDocumentId)

@@ -45,6 +45,17 @@
   }
 }
 
+@layer components {
+  .admin-shell,
+  .admin-content {
+    min-width: 0;
+  }
+
+  .admin-shell :where(input, select, textarea) {
+    max-width: 100%;
+  }
+}
+
 @keyframes accordion-down {
   from {
     height: 0;

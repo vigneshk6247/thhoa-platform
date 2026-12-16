@@ -38,23 +38,33 @@ export const membershipService = {
       if (current.length === 0) break;
       page += 1;
     }
-    return items.map((item) => {
+    const mapped: MemberAccount[] = [];
+    let skippedCount = 0;
+    for (const item of items) {
       const applicationId = item.id ?? item._id;
-      if (!applicationId) {
-        throw new Error("The API returned an application without its ID.");
+      const userId = applicationUserId(item);
+      if (!applicationId || !userId) {
+        skippedCount += 1;
+        continue;
       }
-      return {
+      mapped.push({
         ...mapBackendApplication(item, {
-          id: applicationUserId(item),
+          id: userId,
           email: item.email,
           ownerName: item.ownerName,
           phone: item.phone,
           role: "MEMBER",
         }),
         id: applicationId,
-        backendUserId: applicationUserId(item),
-      };
-    });
+        backendUserId: userId,
+      });
+    }
+    if (skippedCount > 0) {
+      console.warn(
+        `Skipped ${skippedCount} application(s) with missing application or user IDs while loading the admin list.`
+      );
+    }
+    return mapped;
   },
 
   async uploadApplicationDocument(
@@ -141,7 +151,12 @@ export const membershipService = {
 export interface BackendApplication {
   id?: string;
   _id?: string;
-  user?: string | { _id?: string; id?: string; memberIdNumber?: string };
+  user?: string | {
+    _id?: string;
+    id?: string;
+    memberIdNumber?: string;
+    role?: AuthUser["role"];
+  } | null;
   applicationRef: string;
   ownerName: string;
   phone: string;
@@ -201,6 +216,12 @@ export function mapBackendApplication(
   if (!applicationId || !resolvedUserId) {
     throw new Error("The API returned an application without its required IDs.");
   }
+  const applicationUser =
+    typeof application.user === "object" ? application.user : undefined;
+  const associationRole =
+    applicationUser?.role === "AREA_ADMIN" || user?.role === "AREA_ADMIN"
+      ? "AREA_ADMIN"
+      : "MEMBER";
   const submittedAt = application.submittedAt ?? new Date().toISOString();
   const mappedDocuments = { ...documents };
   const labels: Record<DocumentKind, string> = {
@@ -246,6 +267,7 @@ export function mapBackendApplication(
     membershipNumber: application.membershipNumber,
     subscriptionTier: application.subscriptionTier,
     ownerName: application.ownerName,
+    role: associationRole,
     ownerPhoto:
       mappedDocuments.passportPhoto?.previewUrl ?? "/images/user-icon.webp",
     ownerPhotoDocumentId: passportPhoto?.id,

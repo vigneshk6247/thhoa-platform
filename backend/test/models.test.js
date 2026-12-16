@@ -1,6 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { User, formatMemberIdNumber } = require("../src/models");
+const {
+  Area,
+  Attendance,
+  Notification,
+  User,
+  formatMemberIdNumber,
+} = require("../src/models");
 
 test("member IDs use the TNHOA prefix and retain sequential values above three digits", () => {
   assert.equal(formatMemberIdNumber(1), "TNHOA-001");
@@ -28,4 +34,34 @@ test("single-seat designation uniqueness uses one compatible compound index", ()
       { designation: "STATE_SECRETARY" },
     ],
   });
+});
+
+test("attendance records enforce one entry per meeting and member in MongoDB", () => {
+  const attendanceIndex = Attendance.schema.indexes().find(
+    ([keys]) => keys.meeting === 1 && keys.member === 1
+  );
+  assert.ok(attendanceIndex);
+  assert.deepEqual(attendanceIndex[1], { unique: true });
+});
+
+test("area records maintain a case-insensitive unique name key", async () => {
+  const area = new Area({
+    district: "North District",
+    name: "  TESTING   AREA ",
+    code: "TEST-1",
+  });
+  await area.validate();
+  assert.equal(area.nameKey, "testing area");
+
+  const nameIndex = Area.schema.indexes().find(([keys]) => keys.nameKey === 1);
+  assert.ok(nameIndex);
+  assert.deepEqual(nameIndex[1], { unique: true, sparse: true });
+});
+
+test("notification dedupe keys have a unique sparse MongoDB index", () => {
+  const dedupeIndex = Notification.schema.indexes().find(
+    ([keys]) => keys.dedupeKey === 1
+  );
+  assert.ok(dedupeIndex);
+  assert.deepEqual(dedupeIndex[1], { unique: true, sparse: true });
 });

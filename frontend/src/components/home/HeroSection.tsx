@@ -63,7 +63,7 @@ export function HeroSection() {
         isTransitioningRef.current = false;
       }, 750);
     },
-    [shouldPlay]
+    [shouldPlay],
   );
 
   // Sync play/pause cleanly on hover, viewport visibility, and reduced motion
@@ -108,7 +108,7 @@ export function HeroSection() {
       ref={sectionRef}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="relative flex min-h-[600px] items-center overflow-hidden bg-[#0B1728] text-white sm:min-h-[680px] lg:min-h-[760px]"
+      className="relative flex min-h-[420px] items-center overflow-hidden bg-[#0B1728] text-white sm:min-h-[600px] lg:min-h-[760px]"
     >
       {/* Continuous Crossfading Background Videos (intro1.mp4 <-> intro2.mp4) */}
       <div
@@ -152,7 +152,7 @@ export function HeroSection() {
                 if (!isActive || !shouldPlay) return;
                 triggerVideoMerge(nextIndex);
               }}
-              className={`absolute inset-0 h-full w-full object-cover object-center brightness-[1.04] contrast-[1.03] transition-opacity duration-700 ease-in-out ${
+              className={`absolute inset-0 h-full w-full object-contain object-center md:object-cover brightness-[1.04] contrast-[1.03] transition-opacity duration-700 ease-in-out ${
                 isActive ? "z-[2] opacity-100" : "z-[1] opacity-0"
               }`}
             />

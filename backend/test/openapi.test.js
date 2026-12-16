@@ -22,6 +22,7 @@ test("Swagger document parses and includes the primary workflows", () => {
     "/api/v1/me/profile-photo",
     "/api/v1/admin/state-admins",
     "/api/v1/public/enquiries",
+    "/api/v1/public/districts",
   ]) {
     assert.ok(spec.paths[endpoint], `Swagger missing ${endpoint}`);
   }

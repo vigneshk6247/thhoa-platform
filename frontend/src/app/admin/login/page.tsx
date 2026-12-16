@@ -66,8 +66,8 @@ export default function AdminLoginPage() {
 
       {/* Standalone Admin Header */}
       <header className="relative z-10 border-b border-white/10 bg-[#0B1728]/80 backdrop-blur-sm">
-        <Container className="flex h-16 items-center justify-between">
-          <div className="flex items-center gap-3">
+        <Container className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1">
               <Image
                 src={associationConfig.logo.src}
@@ -77,7 +77,7 @@ export default function AdminLoginPage() {
                 className="h-full w-full object-contain"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="block font-heading text-sm font-extrabold text-white">
                 TNHOA Admin Console
               </span>
@@ -89,7 +89,7 @@ export default function AdminLoginPage() {
 
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/15"
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/15"
           >
             <span>Public Website</span>
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -134,7 +134,7 @@ export default function AdminLoginPage() {
 
           <div className="grid gap-8 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 shadow-sm sm:p-9">
+              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-9">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
                     <Shield className="h-5 w-5" />

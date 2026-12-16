@@ -1,5 +1,6 @@
 import type {
   AdminRole,
+  AdminUser,
   AreaAdminAssignment,
   AreaCredentialRecord,
   AreaRecord,
@@ -22,10 +23,23 @@ export function computeOneYearValidityDate(fromDate = new Date()): string {
 
 export function normalizeAreaKey(areaName: string): string {
   return areaName
+    .normalize("NFKC")
     .trim()
     .toLowerCase()
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ");
+}
+
+export function getUniqueAreaRecords(areas: AreaRecord[]): AreaRecord[] {
+  const unique = new Map<string, AreaRecord>();
+  for (const area of areas) {
+    if (area.active === false) continue;
+    const key = normalizeAreaKey(area.name);
+    if (key && key !== normalizeAreaKey("All Tamil Nadu") && !unique.has(key)) {
+      unique.set(key, area);
+    }
+  }
+  return [...unique.values()];
 }
 
 /**
@@ -249,20 +263,24 @@ export function isMemberApproved(member: Pick<MemberAccount, "membershipStatus">
  * across the unified Member ID card without re-issuing a card.
  */
 export function resolveMemberAssociationRole(
-  member: Pick<MemberAccount, "id" | "email" | "role">,
+  member: Pick<MemberAccount, "id" | "email" | "role"> &
+    Partial<Pick<MemberAccount, "backendUserId" | "memberIdNumber">>,
   areaAdmins: AreaAdminAssignment[] = []
 ): MemberAssociationRole {
+  if (member.role === "AREA_ADMIN") return "AREA_ADMIN";
   const normalizedEmail = member.email.trim().toLowerCase();
+  const memberIds = new Set(
+    [member.id, member.backendUserId, member.memberIdNumber].filter(
+      (id): id is string => Boolean(id)
+    )
+  );
   const activeAssignment = areaAdmins.find(
     (exec) =>
       exec.active &&
-      ((exec.memberId && exec.memberId === member.id) ||
+      ((exec.memberId && memberIds.has(exec.memberId)) ||
         exec.email.trim().toLowerCase() === normalizedEmail)
   );
   if (activeAssignment) return "AREA_ADMIN";
-  if (areaAdmins.length === 0 && member.role === "AREA_ADMIN") {
-    return "AREA_ADMIN";
-  }
   return "MEMBER";
 }
 
@@ -270,7 +288,7 @@ export function formatMemberAssociationRole(
   role: MemberAssociationRole,
   customRoleLabel?: string
 ): string {
-  if (customRoleLabel?.trim()) return customRoleLabel.trim();
+  if (role === "MEMBER" && customRoleLabel?.trim()) return customRoleLabel.trim();
   return role === "AREA_ADMIN" ? "Area Admin" : "Member";
 }
 
@@ -282,8 +300,9 @@ export function generateCommonIdCardQrData(
   role: MemberAssociationRole
 ): string {
   const memNo = member.membershipNumber ?? member.applicationRef;
+  const memberId = member.memberIdNumber ?? memNo;
   const roleLabel = formatMemberAssociationRole(role, member.customRoleLabel);
-  return `https://tnhoa.in/verify?id=${encodeURIComponent(memNo)}&name=${encodeURIComponent(member.ownerName)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(member.phone)}&status=${encodeURIComponent(member.membershipStatus)}`;
+  return `https://tnhoa.in/verify?id=${encodeURIComponent(memNo)}&memberId=${encodeURIComponent(memberId)}&name=${encodeURIComponent(member.ownerName)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(member.phone)}&status=${encodeURIComponent(member.membershipStatus)}`;
 }
 
 /**
@@ -899,6 +918,29 @@ export function isMeetingLockedFromEdits(
   adminId?: string
 ): boolean {
   return !adminId || meeting.createdById !== adminId;
+}
+
+export function canManageMeetingAttendance(
+  meeting: Pick<MeetingRecord, "createdByRole" | "createdById">,
+  admin?: (Pick<AdminUser, "id"> & {
+    role: AdminUser["role"] | "MEMBER";
+  }) | null
+): boolean {
+  if (!admin) return false;
+  const isScheduler = meeting.createdById === admin.id;
+  if (meeting.createdByRole === "SUPER_ADMIN") {
+    return admin.role === "SUPER_ADMIN" && isScheduler;
+  }
+  if (meeting.createdByRole === "ADMIN") {
+    return admin.role === "SUPER_ADMIN" ||
+      admin.role === "ADMIN" && isScheduler;
+  }
+  if (meeting.createdByRole === "AREA_ADMIN") {
+    return admin.role === "SUPER_ADMIN" ||
+      admin.role === "ADMIN" ||
+      admin.role === "AREA_ADMIN" && isScheduler;
+  }
+  return false;
 }
 
 /**

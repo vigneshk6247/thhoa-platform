@@ -1,6 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildNotificationEntries } = require("../src/notificationDispatch");
+const { Notification } = require("../src/models");
+const {
+  buildNotificationEntries,
+  dispatchNotifications,
+} = require("../src/notificationDispatch");
 
 test("notification fan-out targets each recipient once and adds role-scoped metadata", () => {
   const entries = buildNotificationEntries({
@@ -51,4 +55,43 @@ test("notification fan-out supports explicit member or area-admin recipient role
     "SUPER_ADMIN",
   ]);
   assert.equal(entries[2].data.targetAdminId, "super-1");
+});
+
+test("notification delivery upserts one persisted inbox item per recipient", async () => {
+  const originalBulkWrite = Notification.bulkWrite;
+  let capturedOperations;
+  Notification.bulkWrite = async (operations) => {
+    capturedOperations = operations;
+    return { upsertedCount: operations.length };
+  };
+  try {
+    const count = await dispatchNotifications({
+      recipients: [
+        { _id: "member-1", targetRole: "MEMBER" },
+        { _id: "member-1", targetRole: "MEMBER" },
+      ],
+      eventKey: "meeting:meeting-1:scheduled",
+      title: "Meeting scheduled",
+      message: "A meeting was scheduled.",
+      category: "MEETING",
+      data: { meetingId: "meeting-1" },
+    });
+
+    assert.equal(count, 1);
+    assert.equal(capturedOperations.length, 1);
+    assert.deepEqual(capturedOperations[0].updateOne.filter, {
+      dedupeKey: "meeting:meeting-1:scheduled:member-1",
+    });
+    assert.equal(capturedOperations[0].updateOne.upsert, true);
+    assert.equal(
+      capturedOperations[0].updateOne.update.$setOnInsert.recipient,
+      "member-1"
+    );
+    assert.equal(
+      capturedOperations[0].updateOne.update.$setOnInsert.data.targetRole,
+      "MEMBER"
+    );
+  } finally {
+    Notification.bulkWrite = originalBulkWrite;
+  }
 });

@@ -168,10 +168,10 @@ export default function SuperAdminProfilePage() {
       title={activeAdmin?.role === "SUPER_ADMIN" ? "My Super Admin Profile" : "My Admin Profile"}
       subtitle="View and update your account details and assigned access scope."
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+      <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
         <form
           onSubmit={saveProfile}
-          className="space-y-6 rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8"
+          className="min-w-0 space-y-6 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8"
         >
           <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4">
             <AdminProfileAvatar
@@ -223,11 +223,11 @@ export default function SuperAdminProfilePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 border-b border-[#E5E7EB] pb-4">
+          <div className="flex min-w-0 items-center gap-3 border-b border-[#E5E7EB] pb-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
               <UserRound className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
                 Account Details
               </h2>
@@ -339,12 +339,12 @@ export default function SuperAdminProfilePage() {
           </div>
         </form>
 
-        <section className="space-y-5 rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8">
-          <div className="flex items-center gap-3 border-b border-[#E5E7EB] pb-4">
+        <section className="min-w-0 space-y-5 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8">
+          <div className="flex min-w-0 items-center gap-3 border-b border-[#E5E7EB] pb-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#147D78]/10 text-[#147D78]">
               <Shield className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
                 Access Scope
               </h2>

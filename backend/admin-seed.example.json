@@ -1,0 +1,51 @@
+[
+  {
+    "office": "STATE_PRESIDENT",
+    "email": "seetharaman.president@gmail.com",
+    "password": "Seetharaman@123",
+    "ownerName": "A. Seetharaman",
+    "phone": "1234567890"
+  },
+  {
+    "office": "STATE_SECRETARY",
+    "email": "subbaiah.secretary@gmail.com",
+    "password": "Subbaiah@123",
+    "ownerName": "R.V. Subbaiah",
+    "phone": "1234567890"
+  },
+  {
+    "office": "TREASURER",
+    "email": "karthick.treasurer@gmail.com",
+    "password": "Karthick@123",
+    "ownerName": "G. Karthick",
+    "phone": "1234567890"
+  },
+  {
+    "office": "STATE_VICE_PRESIDENT",
+    "email": "srinivasalu.vicepresident@gmail.com",
+    "password": "Srinivasalu@123",
+    "ownerName": "R. Srinivasalu",
+    "phone": "1234567890"
+  },
+  {
+    "office": "STATE_VICE_PRESIDENT",
+    "email": "lakasrinivasalu.vicepresident@gmail.com",
+    "password": "LakaSrinivasalu@123",
+    "ownerName": "Laka Srinivasalu",
+    "phone": "1234567890"
+  },
+  {
+    "office": "STATE_JOINT_SECRETARY",
+    "email": "chinnaraja.jointsecretary@gmail.com",
+    "password": "Chinnaraja@123",
+    "ownerName": "P. Chinna Raja",
+    "phone": "1234567890"
+  },
+  {
+    "office": "STATE_JOINT_SECRETARY",
+    "email": "subbarayan.jointsecretary@gmail.com",
+    "password": "Subbarayan@123",
+    "ownerName": "M. N. Subbarayan",
+    "phone": "1234567890"
+  }
+]

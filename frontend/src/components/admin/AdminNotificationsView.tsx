@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -43,11 +43,18 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
     areaAdminDocuments,
     markNotificationRead,
     markAllNotificationsReadForAdmin,
+    refreshNotifications,
   } = usePortal();
 
   const [areaFilter, setAreaFilter] = useState("All");
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+
+  useEffect(() => {
+    void refreshNotifications().catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Could not load notifications.");
+    });
+  }, [refreshNotifications]);
 
   const scopedNotifications = useMemo(
     () => getScopedAdminNotifications(notifications, activeAdmin),
@@ -126,14 +133,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
               </span>
             )}
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 className="font-heading text-base font-extrabold text-[#101E32]">
               {unreadCount} Unread Notifications •{" "}
               {mode === "SUPER_ADMIN"
                 ? "All Tamil Nadu"
                 : activeAdmin?.assignedArea}
             </h2>
-            <p className="text-xs text-[#687586]">
+            <p className="break-words text-xs text-[#687586]">
               {mode === "SUPER_ADMIN"
                 ? "Includes new member registrations across all districts, license approvals, and expiry alerts."
                 : `Scoped strictly to ${activeAdmin?.assignedArea ?? "your area"} registrations, renewals, expiry alerts, and meetings.`}
@@ -209,7 +216,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             value={areaFilter}
             onChange={(e) => setAreaFilter(e.target.value)}
             aria-label="Filter notifications by area"
-            className="h-9 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
+            className="h-9 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32] sm:w-auto"
           >
             <option value="All">All Areas</option>
             {areas.map((a) => (
@@ -297,15 +304,15 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-[#687586]">
+                  <span className="break-words text-xs text-[#687586]">
                     {n.notificationDate} ({n.timestamp})
                   </span>
                 </div>
 
-                <h3 className="mt-2.5 font-heading text-base font-extrabold text-[#101E32]">
+                <h3 className="mt-2.5 break-words font-heading text-base font-extrabold text-[#101E32]">
                   {n.title}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#687586] sm:text-sm">
+                <p className="mt-1 break-words text-xs leading-relaxed text-[#687586] sm:text-sm">
                   {n.message}
                 </p>
 
@@ -332,7 +339,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                           />
                         )}
                       </div>
-                      <div className="space-y-1 text-xs">
+                      <div className="min-w-0 space-y-1 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-heading text-sm font-extrabold text-[#101E32]">
                             {n.memberName}
@@ -355,7 +362,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                             ({n.hostelCategory === "WOMENS" ? "Women's Hostel" : "Men's Hostel"})
                           </span>
                         </p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[#687586]">
+                        <div className="flex flex-wrap break-words gap-x-4 gap-y-1 text-[#687586]">
                           {n.memberPhone && (
                             <span className="inline-flex items-center gap-1">
                               <Phone className="h-3 w-3 text-[#147D78]" />

@@ -225,11 +225,11 @@ export function AdminShell({
     : false;
 
   return (
-    <div className="min-h-screen bg-[#EEF1F5]">
+    <div className="admin-shell min-h-screen min-w-0 bg-[#EEF1F5]">
       {/* Standalone Admin Top Bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1728] text-white">
         <div className="mx-auto flex min-h-16 max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-1">
               <Image
                 src={associationConfig.logo.src}
@@ -239,11 +239,11 @@ export function AdminShell({
                 className="h-full w-full object-contain"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="block font-heading text-sm font-extrabold leading-tight">
                 TNHOA Admin Panel
               </span>
-              <span className="block text-[11px] text-[#D6A94F]">
+              <span className="block truncate text-[11px] text-[#D6A94F]">
                 {isSuper
                   ? "Statewide Super Admin"
                   : isReadOnlyAdmin
@@ -253,7 +253,7 @@ export function AdminShell({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
             {/* Admin Notification Bell */}
             <Link
               href={
@@ -297,10 +297,10 @@ export function AdminShell({
         </div>
       </header>
 
-      <section className="py-8 sm:py-10">
+      <section className="min-w-0 py-5 sm:py-10">
         <Container>
-          <div className="mb-8 flex flex-col justify-between gap-4 rounded-3xl border border-[#D6A94F]/35 bg-[#101E32] p-6 text-white shadow-md sm:flex-row sm:items-center sm:px-8">
-            <div>
+          <div className="mb-6 flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-[#D6A94F]/35 bg-[#101E32] p-4 text-white shadow-md sm:mb-8 sm:flex-row sm:items-center sm:p-6 lg:px-8">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                   <Shield className="h-3.5 w-3.5" />
@@ -322,21 +322,21 @@ export function AdminShell({
                       : "AREA EXECUTIVE ADMIN"}
                 </Badge>
               </div>
-              <h1 className="mt-2 font-heading text-2xl font-extrabold sm:text-3xl">
+              <h1 className="mt-2 break-words font-heading text-2xl font-extrabold sm:text-3xl">
                 {title}
               </h1>
               <p className="mt-1 text-sm text-slate-300">{subtitle}</p>
             </div>
 
-            <div className="text-left sm:text-right text-xs text-slate-300">
+            <div className="min-w-0 break-words text-left text-xs text-slate-300 sm:text-right">
               <p className="font-semibold text-white">{activeAdmin.name}</p>
               <p>{activeAdmin.title}</p>
               <p className="text-[#D6A94F]">Scope: {activeAdmin.assignedArea}</p>
             </div>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-12">
-            <aside className="lg:col-span-3">
+          <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:gap-8">
+            <aside className="min-w-0 lg:col-span-3">
               <nav
                 aria-label="Admin Navigation"
                 className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
@@ -356,7 +356,7 @@ export function AdminShell({
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
+                <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
                   {navItems.map((item) => {
                     const Icon = item.icon;
                     const isActive =
@@ -368,7 +368,7 @@ export function AdminShell({
                         key={item.href}
                         href={item.href}
                         className={cn(
-                          "flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
+                          "flex min-h-11 shrink-0 snap-start items-center justify-between gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
                           isActive
                             ? "bg-[#101E32] text-white"
                             : "text-[#172B43] hover:bg-[#F4F2ED]"
@@ -404,7 +404,7 @@ export function AdminShell({
               </nav>
             </aside>
 
-            <div className="lg:col-span-9">
+            <div className="admin-content min-w-0 lg:col-span-9">
               {roleMismatch ? (
                 <div className="rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
                   <ShieldAlert className="mx-auto h-10 w-10 text-amber-600" />
