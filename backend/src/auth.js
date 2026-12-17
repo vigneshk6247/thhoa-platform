@@ -4,6 +4,10 @@ const { config } = require("./config");
 const { HttpError, asyncHandler } = require("./http");
 
 const COOKIE_NAME = "tnhoa_access";
+const REFRESH_COOKIE_NAME = "tnhoa_refresh";
+const REFRESH_COOKIE_PATH = "/api/v1/auth/refresh";
+const REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const protect = asyncHandler(async (req, res, next) => {
   const header = req.get("authorization");
@@ -15,6 +19,9 @@ const protect = asyncHandler(async (req, res, next) => {
   try {
     payload = jwt.verify(token, config.jwtSecret);
   } catch {
+    throw new HttpError(401, "Session is invalid or expired.");
+  }
+  if (payload.tokenUse && payload.tokenUse !== "access") {
     throw new HttpError(401, "Session is invalid or expired.");
   }
 
@@ -35,11 +42,41 @@ function allowRoles(...roles) {
   };
 }
 
-function issueSession(user, res) {
+function clearSessionCookies(res) {
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    secure: config.cookieSecure,
+    sameSite: "lax",
+    path: "/",
+  });
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: config.cookieSecure,
+    sameSite: "lax",
+    path: REFRESH_COOKIE_PATH,
+  });
+}
+
+function issueSession(user, res, authAt = Math.floor(Date.now() / 1000)) {
   const token = jwt.sign(
-    { sub: String(user._id), ver: user.tokenVersion, role: user.role },
+    {
+      sub: String(user._id),
+      ver: user.tokenVersion,
+      role: user.role,
+      tokenUse: "access",
+    },
     config.jwtSecret,
     { expiresIn: config.accessTokenTtl }
+  );
+  const refreshToken = jwt.sign(
+    {
+      sub: String(user._id),
+      ver: user.tokenVersion,
+      tokenUse: "refresh",
+      authAt,
+    },
+    config.jwtSecret,
+    { expiresIn: REFRESH_TOKEN_TTL_SECONDS }
   );
   const maxAge = 15 * 60 * 1000;
   res.cookie(COOKIE_NAME, token, {
@@ -49,6 +86,23 @@ function issueSession(user, res) {
     maxAge,
     path: "/",
   });
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+    httpOnly: true,
+    secure: config.cookieSecure,
+    sameSite: "lax",
+    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+    path: REFRESH_COOKIE_PATH,
+  });
 }
 
-module.exports = { protect, allowRoles, issueSession, COOKIE_NAME };
+module.exports = {
+  protect,
+  allowRoles,
+  issueSession,
+  clearSessionCookies,
+  COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_PATH,
+  REFRESH_COOKIE_MAX_AGE_MS,
+  REFRESH_TOKEN_TTL_SECONDS,
+};

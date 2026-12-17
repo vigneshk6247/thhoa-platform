@@ -116,6 +116,13 @@ export const hostelService = {
     );
   },
 
+  deleteHostelDocument(documentId: string) {
+    return apiRequest<void>(
+      `/hostels/documents/${encodeURIComponent(documentId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   createHostelRecord(
     ownerId: string,
     data: HostelFormInput,

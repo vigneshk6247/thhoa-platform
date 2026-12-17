@@ -44,6 +44,26 @@ export const meetingService = {
     }));
   },
 
+  async uploadPoster(fileKey: string): Promise<string> {
+    const original = await getOriginalFileFromIdb(fileKey);
+    if (!original) {
+      throw new Error("The selected poster image is no longer available. Please upload it again.");
+    }
+    const body = new FormData();
+    body.append("file", original.blob, original.fileName);
+    const { documentId } = await apiRequest<{ documentId: string }>("/meetings/poster", {
+      method: "POST",
+      body,
+    });
+    return documentId;
+  },
+
+  deletePoster(documentId: string) {
+    return apiRequest<void>(`/meetings/poster/${encodeURIComponent(documentId)}`, {
+      method: "DELETE",
+    });
+  },
+
   deleteLogo(documentId: string) {
     return apiRequest<void>(`/meetings/logo/${encodeURIComponent(documentId)}`, {
       method: "DELETE",

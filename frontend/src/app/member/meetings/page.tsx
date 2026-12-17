@@ -20,6 +20,7 @@ import type { MeetingRecord, UploadedDocumentMeta } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
+import { meetingService } from "@/services/meeting.service";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -193,6 +194,7 @@ export default function MemberMeetingsPage() {
 
     setFieldErrors({});
     const timeRange = `${startTime.trim()} – ${endTime.trim()}`;
+    let posterDocumentId: string | undefined;
     const payload = {
       title: title.trim(),
       date: date.trim(),
@@ -206,6 +208,9 @@ export default function MemberMeetingsPage() {
     };
 
     try {
+      if (imageDoc?.fileKey) {
+        posterDocumentId = await meetingService.uploadPoster(imageDoc.fileKey);
+      }
       if (editingMeeting) {
         await updateMeeting(
           editingMeeting.id,
@@ -215,7 +220,7 @@ export default function MemberMeetingsPage() {
           {
             startTime: startTime.trim(),
             endTime: endTime.trim(),
-            imageUrl: imageDoc?.previewUrl ?? editingMeeting.imageUrl,
+            ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
           }
         );
         toast.success(`Meeting updated for ${execArea}.`);
@@ -223,11 +228,18 @@ export default function MemberMeetingsPage() {
         await createMeeting(payload, "teal-community", undefined, {
           startTime: startTime.trim(),
           endTime: endTime.trim(),
-          imageUrl: imageDoc?.previewUrl,
+          ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
         });
         toast.success(`Meeting created for ${execArea}.`);
       }
     } catch (error) {
+      if (posterDocumentId) {
+        try {
+          await meetingService.deletePoster(posterDocumentId);
+        } catch (cleanupError) {
+          console.error("Could not clean up an unattached meeting poster image.", cleanupError);
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Could not save meeting.");
       return;
     }
@@ -250,7 +262,7 @@ export default function MemberMeetingsPage() {
           : "View meeting schedules, agendas, and official posters arranged for your registered area."
       }
     >
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         {assignedAreaExec ? (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#147D78]/40 bg-white p-5 shadow-2xs">
             <div className="space-y-1">
@@ -309,10 +321,10 @@ export default function MemberMeetingsPage() {
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-lg sm:p-8 space-y-5"
+            className="rounded-3xl border border-[#147D78]/40 bg-white p-4 shadow-lg space-y-5 sm:p-8"
           >
             <div className="border-b border-[#E5E7EB] pb-4">
-              <h3 className="font-heading text-xl font-extrabold text-[#101E32]">
+              <h3 className="break-words font-heading text-xl font-extrabold text-[#101E32]">
                 {editingMeeting
                   ? `Edit Meeting: ${editingMeeting.title}`
                   : `Arrange Meeting for ${execArea}`}
@@ -525,15 +537,16 @@ export default function MemberMeetingsPage() {
               onChange={setImageDoc}
             />
 
-            <div className="flex justify-end gap-3 border-t border-[#E5E7EB] pt-4">
+            <div className="flex flex-col-reverse gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
+                className="w-full sm:w-auto"
                 onClick={() => setFormOpen(false)}
               >
                 Cancel
               </Button>
-              <Button type="submit" variant="gold">
+              <Button type="submit" variant="gold" className="w-full sm:w-auto">
                 {editingMeeting
                   ? "Save & Update Notifications"
                   : "Create Meeting & Notify Area"}
@@ -567,10 +580,10 @@ export default function MemberMeetingsPage() {
               return (
                 <article
                   key={meeting.id}
-                  className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8"
+                  className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-5">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={
@@ -590,7 +603,7 @@ export default function MemberMeetingsPage() {
                           </Badge>
                         )}
                       </div>
-                      <h2 className="mt-3 font-heading text-xl font-extrabold text-[#101E32] sm:text-2xl">
+                      <h2 className="mt-3 break-words font-heading text-xl font-extrabold text-[#101E32] sm:text-2xl">
                         {meeting.title}
                       </h2>
                       <p className="mt-1 text-xs font-medium text-[#687586]">
@@ -686,8 +699,8 @@ export default function MemberMeetingsPage() {
                       Agenda
                     </p>
                     <ul className="mt-2.5 grid gap-2 text-sm text-[#172B43] sm:grid-cols-2">
-                      {meeting.agenda.map((point) => (
-                        <li key={point} className="flex items-start gap-2">
+                      {meeting.agenda.map((point, index) => (
+                        <li key={`${index}-${point}`} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                           <span>{point}</span>
                         </li>

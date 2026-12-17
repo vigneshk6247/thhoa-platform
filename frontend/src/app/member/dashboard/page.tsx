@@ -123,7 +123,7 @@ export default function MemberDashboardPage() {
       subtitle="View your membership status, digital credentials, area meetings, and notifications."
     >
       {activeMember && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Pending Review Banner */}
           {isPending && (
             <div className="rounded-3xl border border-[#D6A94F]/55 bg-[#D6A94F]/12 p-6 text-[#172B43]">
@@ -195,7 +195,7 @@ export default function MemberDashboardPage() {
           {/* Status Summary Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                   Membership Status
                 </span>
@@ -210,24 +210,24 @@ export default function MemberDashboardPage() {
             </div>
 
             <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                   Membership Number
                 </span>
                 <FileText className="h-4 w-4 text-[#147D78]" />
               </div>
-              <p className="mt-3 font-heading text-base font-extrabold text-[#101E32]">
+              <p className="mt-3 break-all font-heading text-base font-extrabold text-[#101E32]">
                 {isApproved
                   ? activeMember.membershipNumber ?? activeMember.applicationRef
                   : "Pending Approval"}
               </p>
-              <p className="mt-1 text-xs text-[#687586]">
+              <p className="mt-1 break-all text-xs text-[#687586]">
                 App Ref: {activeMember.applicationRef}
               </p>
             </div>
 
             <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                   Upcoming Area Meetings
                 </span>
@@ -246,7 +246,7 @@ export default function MemberDashboardPage() {
             </div>
 
             <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                   Area Notifications
                 </span>
@@ -271,9 +271,9 @@ export default function MemberDashboardPage() {
               <div className="grid gap-6 lg:grid-cols-12">
                 <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 lg:col-span-7">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <CreditCard className="h-5 w-5 text-[#147D78]" />
-                      <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                      <h2 className="min-w-0 break-words font-heading text-lg font-extrabold text-[#101E32]">
                         Common Digital Member ID Card
                       </h2>
                     </div>
@@ -384,7 +384,7 @@ export default function MemberDashboardPage() {
                         : "border-[#E5E7EB] bg-[#F4F2ED]/50 text-[#687586]"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold">0{idx + 1}</span>
                     {step.done ? (
                       <CheckCircle2 className="h-4 w-4 text-[#147D78]" />
@@ -399,9 +399,9 @@ export default function MemberDashboardPage() {
           </div>
 
           {/* Upcoming Area Meetings & Hostels Snapshot */}
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6">
-              <div className="flex items-center justify-between">
+          <div className="grid min-w-0 gap-6 md:grid-cols-2">
+            <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
                   Upcoming Area Meetings
                 </h2>
@@ -421,7 +421,7 @@ export default function MemberDashboardPage() {
                       <p className="font-heading font-bold text-[#101E32]">
                         {m.title}
                       </p>
-                      <p className="mt-1 text-[#687586]">
+                      <p className="mt-1 break-words text-[#687586]">
                         {m.date} • {m.time} • {m.venue}
                       </p>
                     </div>
@@ -435,7 +435,7 @@ export default function MemberDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 flex flex-col justify-between">
+            <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between">
                   <h2 className="font-heading text-lg font-extrabold text-[#101E32]">

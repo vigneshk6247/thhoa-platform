@@ -1,16 +1,33 @@
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
-const path = require("node:path");
 const express = require("express");
-const multer = require("multer");
 const { z } = require("zod");
-const { config } = require("../config");
-const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { Area, District, MembershipApplication, Membership, Hostel, Document, User } = require("../models");
+const {
+  Area,
+  District,
+  MembershipApplication,
+  Membership,
+  Hostel,
+  Document,
+  User,
+  AreaDocument,
+  License,
+  Meeting,
+} = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
+const { canAccessPrivateDocument } = require("../documentAccess");
+const {
+  singleUpload,
+  createDocumentRecord,
+  relocateUploadedFile,
+  getDocumentFilePath,
+  removeUploadedFile,
+  removeDocumentRecord,
+  validateAndHashUpload,
+} = require("../uploadStorage");
 
 const router = express.Router();
 router.use(protect);
@@ -110,8 +127,17 @@ router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, re
     data: {
       applicationId: String(application._id),
       memberId: String(req.user._id),
+      memberName: application.ownerName,
+      memberIdNumber: req.user.memberIdNumber,
+      memberPhone: application.phone,
+      memberEmail: req.user.email,
       hostelName: application.hostelName,
+      hostelCategory: application.hostelCategory,
       area: application.area,
+      district: application.district,
+      registrationDate: application.createdAt?.toISOString?.(),
+      membershipStatus: application.membershipStatus,
+      status: application.applicationStatus,
     },
   });
   res.status(201).json({ application });
@@ -146,55 +172,78 @@ router.get("/:applicationId/documents", asyncHandler(async (req, res) => {
   });
 }));
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: async (req, file, callback) => {
-      try {
-        const directory = path.resolve(config.uploadDir);
-        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-        callback(null, directory);
-      } catch (error) {
-        callback(error);
-      }
-    },
-    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 },
-  fileFilter: (req, file, callback) => {
-    const allowed = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"];
-    callback(allowed.includes(file.mimetype) ? null : new HttpError(415, "Only PDF, JPEG, PNG, or WebP files are accepted."), allowed.includes(file.mimetype));
-  },
-});
-
-router.post("/:applicationId/documents", allowRoles("MEMBER", "AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/:applicationId/documents", allowRoles("MEMBER", "AREA_ADMIN"), singleUpload("documents"), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
   const app = await MembershipApplication.findOne({ _id: req.params.applicationId, user: req.user._id });
-  if (!app) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(404, "Application not found.");
+  if (!app) throw new HttpError(404, "Application not found.");
+  const kind = z.enum(["passportPhoto", "nameBoardPhoto", "aadhaarCard", "hostelLicence", "OTHER"]).parse(req.body.kind);
+  if (kind === "passportPhoto") await relocateUploadedFile(req.file, "profiles");
+  const { sha256 } = await validateAndHashUpload(req.file);
+  const duplicate = await Document.findOne({
+    application: app._id,
+    kind,
+    sha256,
+  });
+  if (duplicate) {
+    await removeUploadedFile(req.file);
+    req.markUploadPersisted();
+    return res.status(200).json({
+      document: {
+        id: duplicate.id,
+        kind: duplicate.kind,
+        originalName: duplicate.originalName,
+        mimeType: duplicate.mimeType,
+        size: duplicate.size,
+        reviewStatus: duplicate.reviewStatus,
+      },
+    });
   }
-  let kind;
-  try {
-    kind = z.enum(["passportPhoto", "nameBoardPhoto", "aadhaarCard", "hostelLicence", "OTHER"]).parse(req.body.kind);
-  } catch (error) {
-    await fs.rm(req.file.path, { force: true });
-    throw error;
-  }
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared type.");
-  }
-  const document = await Document.create({
+  const previousDocuments = await Document.find({
+    application: app._id,
+    kind,
+  }).select("+storedName +storagePath");
+  const document = await createDocumentRecord(req.file, {
     owner: req.user._id,
     application: app._id,
     kind,
-    originalName: path.basename(req.file.originalname),
-    storedName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
   });
+  req.markUploadPersisted();
+  const existingHostelId = previousDocuments.find((item) => item.hostel)?.hostel;
+  if (existingHostelId) {
+    document.hostel = existingHostelId;
+    await document.save();
+    await Promise.all([
+      Hostel.updateMany(
+        { logoDocument: { $in: previousDocuments.map((item) => item._id) } },
+        { $set: { logoDocument: document._id } }
+      ),
+      Hostel.updateMany(
+        { "photos.document": { $in: previousDocuments.map((item) => item._id) } },
+        { $set: { "photos.$[photo].document": document._id } },
+        { arrayFilters: [{ "photo.document": { $in: previousDocuments.map((item) => item._id) } }] }
+      ),
+    ]);
+  }
+  for (const previous of previousDocuments) {
+    const [hostelUse, licenseUse, meetingUse, areaDocumentUse, userUse] = await Promise.all([
+      Hostel.exists({
+        $or: [{ logoDocument: previous._id }, { "photos.document": previous._id }],
+      }),
+      License.exists({
+        $or: [{ document: previous._id }, { "history.document": previous._id }],
+      }),
+      Meeting.exists({
+        $or: [{ customLogoDocument: previous._id }, { imageDocument: previous._id }],
+      }),
+      AreaDocument.exists({
+        $or: [{ document: previous._id }, { "history.document": previous._id }],
+      }),
+      User.exists({ profilePhotoDocument: previous._id }),
+    ]);
+    if (!hostelUse && !licenseUse && !meetingUse && !areaDocumentUse && !userUse) {
+      await removeDocumentRecord(previous);
+    }
+  }
   res.status(201).json({
     document: {
       id: document.id, kind: document.kind, originalName: document.originalName,
@@ -203,32 +252,73 @@ router.post("/:applicationId/documents", allowRoles("MEMBER", "AREA_ADMIN"), upl
   });
 }));
 
+router.delete("/documents/:documentId", allowRoles("MEMBER", "AREA_ADMIN", "SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const document = await Document.findById(req.params.documentId)
+    .select("+storedName +storagePath");
+  if (!document || !document.application) throw new HttpError(404, "Application document not found.");
+  const application = await MembershipApplication.findById(document.application)
+    .select("user area applicationStatus");
+  if (!application) throw new HttpError(404, "Application not found.");
+  if (
+    req.user.role !== "SUPER_ADMIN" &&
+    String(application.user) !== String(req.user._id)
+  ) {
+    throw new HttpError(403, "You can only delete your own application documents.");
+  }
+  if (!canAccessPrivateDocument(req.user, document, { application })) {
+    throw new HttpError(403, "You cannot delete this document.");
+  }
+  if (req.user.role !== "SUPER_ADMIN" && application.applicationStatus !== "PAYMENT_PENDING") {
+    throw new HttpError(409, "Submitted application documents cannot be deleted.");
+  }
+  const [hostelUse, licenseUse, meetingUse, areaDocumentUse, userUse] = await Promise.all([
+    Hostel.exists({
+      $or: [{ logoDocument: document._id }, { "photos.document": document._id }],
+    }),
+    License.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+    Meeting.exists({
+      $or: [{ customLogoDocument: document._id }, { imageDocument: document._id }],
+    }),
+    AreaDocument.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+    User.exists({ profilePhotoDocument: document._id }),
+  ]);
+  if (hostelUse || licenseUse || meetingUse || areaDocumentUse || userUse) {
+    throw new HttpError(409, "This document is referenced by an active record and cannot be deleted.");
+  }
+  await removeDocumentRecord(document);
+  res.status(204).end();
+}));
+
 router.get("/documents/:documentId/download", asyncHandler(async (req, res) => {
-  const document = await Document.findById(req.params.documentId).select("+storedName");
+  const document = await Document.findById(req.params.documentId).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Document not found.");
-  const canReview = ["SUPER_ADMIN", "ADMIN"].includes(req.user.role);
-  const ownsDocument = String(document.owner) === String(req.user._id);
-  if (!canReview && !ownsDocument) throw new HttpError(403, "You cannot access this document.");
-  res.download(path.resolve(config.uploadDir, document.storedName), document.originalName);
+  const [application, hostel, areaDocument] = await Promise.all([
+    document.application ? MembershipApplication.findById(document.application).select("area") : null,
+    document.hostel ? Hostel.findById(document.hostel).select("area") : null,
+    AreaDocument.findOne({ document: document._id }).select("area"),
+  ]);
+  if (!canAccessPrivateDocument(req.user, document, { application, hostel, areaDocument })) {
+    throw new HttpError(403, "You cannot access this document.");
+  }
+  res.download(getDocumentFilePath(document), document.originalName);
 }));
 
 router.get("/documents/:documentId/preview", asyncHandler(async (req, res) => {
-  const document = await Document.findById(req.params.documentId).select("+storedName");
+  const document = await Document.findById(req.params.documentId).select("+storedName +storagePath");
   if (!document || document.kind !== "passportPhoto" || !document.mimeType.startsWith("image/")) {
     throw new HttpError(404, "Profile photo not found.");
   }
-  const ownsDocument = String(document.owner) === String(req.user._id);
-  const canReview = ["SUPER_ADMIN", "ADMIN"].includes(req.user.role);
   const application = document.application
     ? await MembershipApplication.findById(document.application).select("area")
     : null;
-  const areaAdminCanReview = req.user.role === "AREA_ADMIN" &&
-    application &&
-    req.user.assignedAreas.includes(application.area);
-  if (!ownsDocument && !canReview && !areaAdminCanReview) {
+  if (!canAccessPrivateDocument(req.user, document, { application })) {
     throw new HttpError(403, "You cannot access this profile photo.");
   }
-  const filePath = path.resolve(config.uploadDir, document.storedName);
+  const filePath = getDocumentFilePath(document);
   try {
     await fs.access(filePath);
   } catch (error) {
@@ -254,7 +344,7 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
   }
   const [applications, total] = await Promise.all([
     MembershipApplication.find(filter)
-      .populate("user", "memberIdNumber role")
+      .populate("user", "memberIdNumber role profilePhotoDocument")
       .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(filter),
   ]);
@@ -351,8 +441,19 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
         category: "MEMBERSHIP",
         data: {
           applicationId: application.id,
-          memberId: String(application._id),
+          memberId: String(application.user),
+          memberName: application.ownerName,
+          memberPhone: application.phone,
+          memberEmail: application.email,
+          hostelName: application.hostelName,
+          hostelCategory: application.hostelCategory,
+          district: application.district,
           membershipNumber: application.membershipNumber,
+          membershipId: application.membershipNumber,
+          membershipStatus: application.membershipStatus,
+          status: application.applicationStatus,
+          validityDate: application.validityDate?.toISOString?.(),
+          registrationDate: application.createdAt?.toISOString?.(),
           area: application.area,
         },
         session,
@@ -381,7 +482,17 @@ router.post("/admin/:applicationId/reject", allowRoles("SUPER_ADMIN"), asyncHand
     category: "MEMBERSHIP",
     data: {
       applicationId: application.id,
-      memberId: String(application._id),
+      memberId: String(application.user),
+      memberName: application.ownerName,
+      memberPhone: application.phone,
+      memberEmail: application.email,
+      hostelName: application.hostelName,
+      hostelCategory: application.hostelCategory,
+      district: application.district,
+      membershipId: application.membershipNumber,
+      membershipStatus: application.membershipStatus,
+      status: application.applicationStatus,
+      registrationDate: application.createdAt?.toISOString?.(),
       area: application.area,
     },
   });

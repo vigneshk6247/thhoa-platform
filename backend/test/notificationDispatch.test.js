@@ -4,6 +4,7 @@ const { Notification } = require("../src/models");
 const {
   buildNotificationEntries,
   dispatchNotifications,
+  getNotificationActionHref,
 } = require("../src/notificationDispatch");
 
 test("notification fan-out targets each recipient once and adds role-scoped metadata", () => {
@@ -31,9 +32,28 @@ test("notification fan-out targets each recipient once and adds role-scoped meta
     "AREA_EXECUTIVE",
   ]);
   assert.equal(entries[0].data.targetMemberId, "member-1");
+  assert.equal(entries[0].data.actionHref, "/member/membership");
+  assert.equal(entries[0].data.description, "An update occurred.");
   assert.equal(entries[1].data.targetAdminId, "admin-1");
   assert.equal(entries[2].dedupeKey, "event-1:member-2");
   assert.equal(entries[3].dedupeKey, "event-1:area-1");
+});
+
+test("notification actions route attendance to meetings and preserve area scoping", () => {
+  assert.equal(
+    getNotificationActionHref("MEMBER", "ATTENDANCE", { meetingId: "meeting 1" }),
+    "/member/meetings?meetingId=meeting%201"
+  );
+  assert.equal(
+    getNotificationActionHref("AREA_EXECUTIVE", "REGISTRATION", {
+      applicationId: "app-1",
+    }),
+    "/admin/area/members?memberId=app-1"
+  );
+  assert.equal(
+    getNotificationActionHref("ADMIN", "LICENSE_EXPIRY", { licenseId: "license-1" }),
+    "/admin/licenses?licenseId=license-1"
+  );
 });
 
 test("notification fan-out supports explicit member or area-admin recipient roles", () => {

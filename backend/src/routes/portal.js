@@ -1,13 +1,8 @@
-const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const express = require("express");
-const multer = require("multer");
 const fs = require("node:fs/promises");
-const path = require("node:path");
 const { z } = require("zod");
-const { config } = require("../config");
 const { hasAreaNameConflict, normalizeAreaName } = require("../areaNames");
-const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
 const { getUserProfile } = require("../userProfile");
 const {
@@ -16,6 +11,13 @@ const {
 } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
+const { canAccessPrivateDocument } = require("../documentAccess");
+const {
+  singleUpload,
+  createDocumentRecord,
+  getDocumentFilePath,
+  removeDocumentRecord,
+} = require("../uploadStorage");
 
 const router = express.Router();
 router.use(protect);
@@ -100,8 +102,15 @@ router.patch("/me/profile", asyncHandler(async (req, res) => {
       data: {
         memberId: String(req.user._id),
         applicationId: String(previousApplication._id),
+        memberName: req.user.ownerName,
+        memberIdNumber: req.user.memberIdNumber,
+        memberPhone: req.user.phone,
+        memberEmail: req.user.email,
+        hostelName: previousApplication.hostelName,
+        membershipStatus: previousApplication.membershipStatus,
         previousArea: previousApplication.area,
         area: input.area,
+        status: "UPDATED",
       },
     });
   }
@@ -229,6 +238,7 @@ router.get("/admin/certificates", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandl
     AreaDocument.find()
       .populate("areaAdmin", "email ownerName phone")
       .populate("document", "kind originalName mimeType size")
+      .populate("history.document", "originalName mimeType size")
       .sort({ createdAt: -1 }),
   ]);
   res.json({ items, areaDocuments });
@@ -527,7 +537,16 @@ router.patch("/admin/area-admins/:userId/status", allowRoles("SUPER_ADMIN"), asy
     title: `Area Admin account ${status.toLowerCase()}`,
     message: `Your Area Admin account is now ${status.toLowerCase()}.`,
     category: "AREA_ASSIGNMENT",
-    data: { area: user.assignedAreas[0], areas: user.assignedAreas },
+    data: {
+      memberId: user.id,
+      memberName: user.ownerName,
+      memberIdNumber: user.memberIdNumber,
+      memberEmail: user.email,
+      memberPhone: user.phone,
+      area: user.assignedAreas[0],
+      areas: user.assignedAreas,
+      status,
+    },
   });
   await audit(req, `AREA_ADMIN_${status}`, "User", user.id);
   res.json({ user: { id: user.id, status } });
@@ -542,6 +561,7 @@ router.put("/admin/area-admins/:userId/areas", allowRoles("SUPER_ADMIN"), asyncH
   if (!["MEMBER", "AREA_ADMIN"].includes(user.role)) {
     throw new HttpError(409, "Remove this statewide administrator before assigning an Area Admin role.");
   }
+  const previousAreas = [...(user.assignedAreas ?? [])];
   const roleChanged = user.role !== "AREA_ADMIN";
   user.role = "AREA_ADMIN";
   user.designation = undefined;
@@ -558,13 +578,27 @@ router.put("/admin/area-admins/:userId/areas", allowRoles("SUPER_ADMIN"), asyncH
     title: "Area Admin assignment updated",
     message: `${user.ownerName} is assigned to ${user.assignedAreas.join(", ")}.`,
     category: "AREA_ASSIGNMENT",
-    data: { area: user.assignedAreas[0], areas: user.assignedAreas },
+    data: {
+      memberId: user.id,
+      memberName: user.ownerName,
+      memberIdNumber: user.memberIdNumber,
+      memberEmail: user.email,
+      memberPhone: user.phone,
+      previousAreas,
+      area: user.assignedAreas[0],
+      areas: user.assignedAreas,
+      status: user.status,
+    },
   });
   await audit(req, "AREA_ADMIN_ASSIGNED", "User", user.id, { areas: user.assignedAreas });
   res.json({ user: { id: user.id, email: user.email, role: user.role, assignedAreas: user.assignedAreas } });
 }));
 
 router.delete("/admin/area-admins/:userId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+  const currentUser = await User.findOne({
+    _id: req.params.userId,
+    role: "AREA_ADMIN",
+  }).select("_id ownerName email phone memberIdNumber assignedAreas");
   const user = await User.findOneAndUpdate(
     { _id: req.params.userId, role: "AREA_ADMIN" },
     {
@@ -585,35 +619,24 @@ router.delete("/admin/area-admins/:userId", allowRoles("SUPER_ADMIN"), asyncHand
     title: "Area Admin assignment removed",
     message: "Your Area Admin assignment has been removed.",
     category: "AREA_ASSIGNMENT",
-    data: { memberId: user.id },
+    data: {
+      memberId: user.id,
+      memberName: currentUser?.ownerName,
+      memberIdNumber: currentUser?.memberIdNumber,
+      memberEmail: currentUser?.email,
+      memberPhone: currentUser?.phone,
+      previousAreas: currentUser?.assignedAreas ?? [],
+      status: "REMOVED",
+    },
   });
   await audit(req, "AREA_ADMIN_REMOVED", "User", user.id);
   res.status(204).end();
 }));
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: async (req, file, callback) => {
-      try {
-        const directory = path.resolve(config.uploadDir);
-        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-        callback(null, directory);
-      } catch (error) { callback(error); }
-    },
-    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: config.maxUploadMb * 1024 * 1024 },
-  fileFilter: (req, file, callback) => {
-    const allowed = ["application/pdf", "image/jpeg", "image/png"];
-    callback(allowed.includes(file.mimetype) ? null : new HttpError(415, "Only PDF, JPEG, or PNG files are accepted."), allowed.includes(file.mimetype));
-  },
+const profileUpload = singleUpload("profiles", {
+  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
 });
-
-async function removeStoredDocument(document) {
-  if (!document) return;
-  await fs.rm(path.resolve(config.uploadDir, document.storedName), { force: true });
-  await document.deleteOne();
-}
+const documentUpload = singleUpload("documents");
 
 router.get("/me/profile-photo", asyncHandler(async (req, res) => {
   if (!req.user.profilePhotoDocument) throw new HttpError(404, "Profile photo not found.");
@@ -622,9 +645,9 @@ router.get("/me/profile-photo", asyncHandler(async (req, res) => {
     owner: req.user._id,
     kind: "profilePhoto",
     mimeType: /^image\//,
-  }).select("+storedName");
+  }).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Profile photo not found.");
-  const filePath = path.resolve(config.uploadDir, document.storedName);
+  const filePath = getDocumentFilePath(document);
   try {
     await fs.access(filePath);
   } catch (error) {
@@ -639,21 +662,36 @@ router.get("/me/profile-photo", asyncHandler(async (req, res) => {
   res.type(document.mimeType).sendFile(filePath);
 }));
 
-router.get("/admin/profile-photos/:userId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+router.get("/admin/profile-photos/:userId", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
   const profile = await User.findById(req.params.userId)
-    .select("role profilePhotoDocument")
+    .select("role profilePhotoDocument assignedAreas")
     .lean();
-  if (!profile || !["AREA_ADMIN", "ADMIN", "SUPER_ADMIN"].includes(profile.role) || !profile.profilePhotoDocument) {
-    throw new HttpError(404, "Administrator profile photo not found.");
+  if (!profile || !profile.profilePhotoDocument) {
+    throw new HttpError(404, "Profile photo not found.");
+  }
+  if (req.user.role === "AREA_ADMIN") {
+    const assignedAreas = req.user.assignedAreas ?? [];
+    const isOwnAreaAdminProfile =
+      profile.role === "AREA_ADMIN" &&
+      String(req.params.userId) === String(req.user._id);
+    const memberInArea = profile.role === "MEMBER" && assignedAreas.length
+      ? await MembershipApplication.exists({
+          user: profile._id,
+          area: { $in: assignedAreas },
+        })
+      : false;
+    if (!isOwnAreaAdminProfile && !memberInArea) {
+      throw new HttpError(403, "You cannot access this profile photo.");
+    }
   }
   const document = await Document.findOne({
     _id: profile.profilePhotoDocument,
     owner: req.params.userId,
     kind: "profilePhoto",
     mimeType: /^image\//,
-  }).select("+storedName");
+  }).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Administrator profile photo not found.");
-  const filePath = path.resolve(config.uploadDir, document.storedName);
+  const filePath = getDocumentFilePath(document);
   try {
     await fs.access(filePath);
   } catch (error) {
@@ -668,59 +706,45 @@ router.get("/admin/profile-photos/:userId", allowRoles("SUPER_ADMIN", "ADMIN"), 
   res.type(document.mimeType).sendFile(filePath);
 }));
 
-router.post("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN", "MEMBER"), profileUpload, asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A profile image file is required.");
-  if (!req.file.mimetype.startsWith("image/")) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "Profile images must be JPEG or PNG files.");
-  }
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared image type.");
-  }
   let previous;
   let document;
   try {
     previous = req.user.profilePhotoDocument
-      ? await Document.findById(req.user.profilePhotoDocument).select("+storedName")
+      ? await Document.findById(req.user.profilePhotoDocument).select("+storedName +storagePath")
       : null;
-    document = await Document.create({
+    document = await createDocumentRecord(req.file, {
       owner: req.user._id,
       kind: "profilePhoto",
-      originalName: path.basename(req.file.originalname),
-      storedName: req.file.filename,
-      mimeType: req.file.mimetype,
-      size: req.file.size,
-      sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
     });
   } catch (error) {
-    await fs.rm(req.file.path, { force: true });
     throw error;
   }
   try {
     req.user.profilePhotoDocument = document._id;
     await req.user.save();
   } catch (error) {
-    await removeStoredDocument(await Document.findById(document._id).select("+storedName"));
+    await removeDocumentRecord(await Document.findById(document._id).select("+storedName +storagePath"));
     throw error;
   }
-  await removeStoredDocument(previous);
-  await audit(req, "ADMIN_PROFILE_PHOTO_UPDATED", "User", req.user.id);
+  req.markUploadPersisted();
+  await removeDocumentRecord(previous);
+  await audit(req, "PROFILE_PHOTO_UPDATED", "User", req.user.id);
   res.json({ user: await getUserProfile(req.user) });
 }));
 
-router.delete("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+router.delete("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN", "MEMBER"), asyncHandler(async (req, res) => {
   if (!req.user.profilePhotoDocument) throw new HttpError(404, "Profile photo not found.");
   const document = await Document.findOne({
     _id: req.user.profilePhotoDocument,
     owner: req.user._id,
     kind: "profilePhoto",
-  }).select("+storedName");
+  }).select("+storedName +storagePath");
   req.user.profilePhotoDocument = undefined;
   await req.user.save();
-  await removeStoredDocument(document);
-  await audit(req, "ADMIN_PROFILE_PHOTO_REMOVED", "User", req.user.id);
+  await removeDocumentRecord(document);
+  await audit(req, "PROFILE_PHOTO_REMOVED", "User", req.user.id);
   res.json({ user: await getUserProfile(req.user) });
 }));
 
@@ -730,10 +754,11 @@ router.get("/area-documents", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), 
   res.json({ items: await AreaDocument.find(filter)
     .populate("areaAdmin", "email ownerName phone")
     .populate("document", "kind originalName mimeType size")
+    .populate("history.document", "originalName mimeType size")
     .sort({ createdAt: -1 }) });
 }));
 
-router.post("/area-documents", allowRoles("AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/area-documents", allowRoles("AREA_ADMIN"), documentUpload, asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
   let input;
   try {
@@ -747,53 +772,58 @@ router.post("/area-documents", allowRoles("AREA_ADMIN"), upload.single("file"), 
       notes: z.string().trim().max(1000).optional(),
     }), req.body);
   } catch (error) {
-    await fs.rm(req.file.path, { force: true });
     throw error;
   }
   if (!req.user.assignedAreas.includes(input.area)) {
-    await fs.rm(req.file.path, { force: true });
     throw new HttpError(403, "Area is outside your assignment.");
   }
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared type.");
-  }
-  const doc = await Document.create({
+  const doc = await createDocumentRecord(req.file, {
     owner: req.user._id,
     kind: "OTHER",
-    originalName: path.basename(req.file.originalname),
-    storedName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
   });
-  const areaDocument = await AreaDocument.create({
-    ...input,
-    areaAdmin: req.user._id,
-    document: doc._id,
-    history: [{ action: "UPLOADED", actor: req.user._id }],
-  });
-  const superAdmins = await User.find({ role: "SUPER_ADMIN", status: "ACTIVE" }).select("_id");
-  if (superAdmins.length) {
-    await Notification.insertMany(superAdmins.map(({ _id }) => ({
-      recipient: _id,
-      title: "Area certificate submitted",
-      message: `${areaDocument.documentName} for ${areaDocument.area} was submitted for review.`,
-      category: "AREA_ADMIN_DOCUMENT",
-      data: { areaDocumentId: String(areaDocument._id), area: areaDocument.area, targetRole: "SUPER_ADMIN" },
-    })));
+  let areaDocument;
+  try {
+    areaDocument = await AreaDocument.create({
+      ...input,
+      areaAdmin: req.user._id,
+      document: doc._id,
+      history: [{ action: "UPLOADED", actor: req.user._id, document: doc._id }],
+    });
+  } catch (error) {
+    await removeDocumentRecord(doc);
+    throw error;
   }
+  req.markUploadPersisted();
+  const superAdmins = await User.find({
+    role: "SUPER_ADMIN",
+    status: "ACTIVE",
+  }).select("_id role");
+  await dispatchNotifications({
+    recipients: [{ _id: req.user._id, role: "AREA_ADMIN" }, ...superAdmins],
+    eventKey: `area-document-submitted:${areaDocument.id}:${areaDocument.updatedAt?.getTime() ?? Date.now()}`,
+    title: "Area certificate submitted",
+    message: `${areaDocument.documentName} for ${areaDocument.area} was submitted for review.`,
+    category: "AREA_ADMIN_DOCUMENT",
+    data: {
+      areaDocumentId: String(areaDocument._id),
+      areaAdminName: req.user.ownerName,
+      documentName: areaDocument.documentName,
+      licenseType: areaDocument.licenseType,
+      licenseNumber: areaDocument.licenseNumber,
+      issueDate: areaDocument.issueDate?.toISOString?.(),
+      expiryDate: areaDocument.expiryDate?.toISOString?.(),
+      submissionDate: areaDocument.createdAt?.toISOString?.(),
+      status: areaDocument.status,
+      area: areaDocument.area,
+    },
+  });
   res.status(201).json({ areaDocument });
 }));
 
-router.post("/area-documents/:documentId/renew", allowRoles("AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/area-documents/:documentId/renew", allowRoles("AREA_ADMIN"), documentUpload, asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
   const areaDocument = await AreaDocument.findOne({ _id: req.params.documentId, areaAdmin: req.user._id });
-  if (!areaDocument) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(404, "Area document not found.");
-  }
+  if (!areaDocument) throw new HttpError(404, "Area document not found.");
   let input;
   try {
     input = parse(z.object({
@@ -805,22 +835,11 @@ router.post("/area-documents/:documentId/renew", allowRoles("AREA_ADMIN"), uploa
       notes: z.string().trim().max(1000).optional(),
     }), req.body);
   } catch (error) {
-    await fs.rm(req.file.path, { force: true });
     throw error;
   }
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared type.");
-  }
-  const document = await Document.create({
+  const document = await createDocumentRecord(req.file, {
     owner: req.user._id,
     kind: "OTHER",
-    originalName: path.basename(req.file.originalname),
-    storedName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
   });
   Object.assign(areaDocument, input);
   areaDocument.document = document._id;
@@ -829,27 +848,80 @@ router.post("/area-documents/:documentId/renew", allowRoles("AREA_ADMIN"), uploa
   areaDocument.rejectionReason = undefined;
   areaDocument.reviewedBy = undefined;
   areaDocument.reviewedAt = undefined;
-  areaDocument.history.push({ action: "RENEWED", actor: req.user._id });
-  await areaDocument.save();
+  areaDocument.history.push({ action: "RENEWED", actor: req.user._id, document: document._id });
+  try {
+    await areaDocument.save();
+  } catch (error) {
+    await removeDocumentRecord(document);
+    throw error;
+  }
+  req.markUploadPersisted();
   res.status(201).json({ areaDocument });
+}));
+
+async function downloadAreaDocument(req, res, areaDocument, fileId) {
+  if (
+    req.user.role === "AREA_ADMIN" &&
+    String(areaDocument.areaAdmin) !== String(req.user._id)
+  ) {
+    throw new HttpError(403, "You cannot access this area document.");
+  }
+  const isReferenced = String(areaDocument.document) === String(fileId) ||
+    areaDocument.history.some((entry) => String(entry.document ?? "") === String(fileId));
+  if (!isReferenced) throw new HttpError(404, "Area document file not found.");
+  const document = await Document.findById(fileId)
+    .select("+storedName +storagePath");
+  if (!document) throw new HttpError(404, "Area document file not found.");
+  if (!canAccessPrivateDocument(req.user, document, { areaDocument })) {
+    throw new HttpError(403, "You cannot access this document.");
+  }
+  res.download(getDocumentFilePath(document), document.originalName);
+}
+
+router.get("/area-documents/:documentId/download", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const areaDocument = await AreaDocument.findById(req.params.documentId);
+  if (!areaDocument) throw new HttpError(404, "Area document not found.");
+  await downloadAreaDocument(req, res, areaDocument, areaDocument.document);
+}));
+
+router.get("/area-documents/:documentId/files/:fileId/download", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const areaDocument = await AreaDocument.findById(req.params.documentId);
+  if (!areaDocument) throw new HttpError(404, "Area document not found.");
+  await downloadAreaDocument(req, res, areaDocument, req.params.fileId);
 }));
 
 router.post("/admin/area-documents/:documentId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }), req.body);
   if (input.decision === "REJECTED" && !input.reason) throw new HttpError(400, "A rejection reason is required.");
+  const pendingAreaDocument = await AreaDocument.findOne({
+    _id: req.params.documentId,
+    status: "PENDING",
+  }).select("document");
+  if (!pendingAreaDocument) throw new HttpError(404, "Pending area document not found.");
   const areaDocument = await AreaDocument.findOneAndUpdate(
     { _id: req.params.documentId, status: "PENDING" },
     { $set: { status: input.decision, rejectionReason: input.decision === "REJECTED" ? input.reason : undefined, reviewedBy: req.user._id, reviewedAt: new Date() },
-      $push: { history: { action: input.decision, actor: req.user._id, reason: input.reason } } },
+      $push: { history: { action: input.decision, actor: req.user._id, document: pendingAreaDocument.document, reason: input.reason } } },
     { returnDocument: "after", runValidators: true }
   );
   if (!areaDocument) throw new HttpError(404, "Pending area document not found.");
-  await Notification.create({
-    recipient: areaDocument.areaAdmin,
+  await dispatchNotifications({
+    recipients: [{ _id: areaDocument.areaAdmin, role: "AREA_ADMIN" }],
+    eventKey: `area-document-review:${areaDocument.id}:${input.decision}:${areaDocument.updatedAt?.getTime() ?? Date.now()}`,
     title: `Area document ${input.decision.toLowerCase()}`,
     message: input.decision === "APPROVED" ? `${areaDocument.documentName} was approved.` : `${areaDocument.documentName} was rejected: ${input.reason}`,
     category: "AREA_ADMIN_DOCUMENT",
-    data: { areaDocumentId: areaDocument.id, area: areaDocument.area, targetRole: "AREA_EXECUTIVE" },
+    data: {
+      areaDocumentId: areaDocument.id,
+      documentName: areaDocument.documentName,
+      licenseType: areaDocument.licenseType,
+      licenseNumber: areaDocument.licenseNumber,
+      issueDate: areaDocument.issueDate?.toISOString?.(),
+      expiryDate: areaDocument.expiryDate?.toISOString?.(),
+      status: areaDocument.status,
+      rejectionReason: input.decision === "REJECTED" ? input.reason : undefined,
+      area: areaDocument.area,
+    },
   });
   await audit(req, `AREA_DOCUMENT_${input.decision}`, "AreaDocument", areaDocument.id);
   res.json({ areaDocument });

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Camera, MapPin, MailCheck, Save, Shield, Trash2, UserRound } from "lucide-react";
+import { MapPin, MailCheck, Save, Shield, UserRound } from "lucide-react";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { AdminProfileAvatar } from "@/components/admin/AdminProfileAvatar";
+import { ProfileImageEditor } from "@/components/portal/ProfileImageEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,13 +25,6 @@ export default function SuperAdminProfilePage() {
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpBusy, setEmailOtpBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState<string>();
-  const photoInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!photoPreview) return;
-    return () => URL.revokeObjectURL(photoPreview);
-  }, [photoPreview]);
 
   useEffect(() => {
     let active = true;
@@ -120,23 +113,13 @@ export default function SuperAdminProfilePage() {
     }
   };
 
-  const uploadPhoto = async (file?: File) => {
-    if (!file) return;
-    if (!["image/jpeg", "image/png"].includes(file.type)) {
-      toast.error("Choose a JPEG or PNG image.");
-      return;
-    }
+  const uploadPhoto = async (file: File) => {
     setPhotoBusy(true);
-    setPhotoPreview(URL.createObjectURL(file));
     try {
       const updatedProfile = await adminProfileService.uploadProfilePhoto(file);
       setProfile(updatedProfile);
       await refreshCurrentSession();
-      setPhotoPreview(undefined);
       toast.success("Profile image updated.");
-    } catch (error) {
-      setPhotoPreview(undefined);
-      toast.error(error instanceof Error ? error.message : "Could not upload profile image.");
     } finally {
       setPhotoBusy(false);
     }
@@ -148,7 +131,6 @@ export default function SuperAdminProfilePage() {
       const updatedProfile = await adminProfileService.removeProfilePhoto();
       setProfile(updatedProfile);
       await refreshCurrentSession();
-      setPhotoPreview(undefined);
       toast.success("Profile image removed.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not remove profile image.");
@@ -159,8 +141,9 @@ export default function SuperAdminProfilePage() {
 
   const scope = profile?.scope ?? activeAdmin?.scope;
   const scopeAreas = scope?.areas ?? [];
-  const photoSrc = photoPreview ??
-    (profile?.profilePhotoUrl ? apiUrl(profile.profilePhotoUrl) : activeAdmin?.photo);
+  const photoSrc =
+    (profile?.profilePhotoUrl ? apiUrl(profile.profilePhotoUrl) : undefined) ??
+    activeAdmin?.photo;
 
   return (
     <AdminShell
@@ -173,55 +156,13 @@ export default function SuperAdminProfilePage() {
           onSubmit={saveProfile}
           className="min-w-0 space-y-6 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8"
         >
-          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4">
-            <AdminProfileAvatar
-              name={profile?.ownerName ?? activeAdmin?.name ?? "Admin"}
-              photo={photoSrc}
-              className="h-20 w-20 border-2 border-white text-2xl shadow-sm"
-            />
-            <div className="min-w-0 flex-1">
-              <h2 className="font-heading text-base font-extrabold text-[#101E32]">
-                Profile Image
-              </h2>
-              <p className="mt-1 text-xs text-[#687586]">JPEG or PNG, up to 10 MB.</p>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/jpeg,image/png"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void uploadPhoto(file);
-                }}
-              />
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={photoBusy || loading}
-                  onClick={() => photoInputRef.current?.click()}
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  {photoBusy ? "Saving..." : photoSrc ? "Change image" : "Upload image"}
-                </Button>
-                {profile?.profilePhotoUrl && !photoPreview && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-red-600 hover:bg-red-50"
-                    disabled={photoBusy}
-                    onClick={() => void removePhoto()}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Remove
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
+          <ProfileImageEditor
+            name={profile?.ownerName ?? activeAdmin?.name ?? "Admin"}
+            photo={photoSrc}
+            disabled={photoBusy || loading}
+            onUpload={uploadPhoto}
+            onRemove={profile?.profilePhotoUrl ? removePhoto : undefined}
+          />
 
           <div className="flex min-w-0 items-center gap-3 border-b border-[#E5E7EB] pb-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">

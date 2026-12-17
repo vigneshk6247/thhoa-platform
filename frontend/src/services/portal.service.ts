@@ -124,6 +124,7 @@ export interface ApiMeeting {
   customLogoUrl?: string;
   customLogoDocument?: string | { id?: string; _id?: string };
   imageUrl?: string;
+  imageDocument?: string | { id?: string; _id?: string };
   createdBy?: string | { id?: string; _id?: string; ownerName?: string; role?: AdminUser["role"] } | null;
   createdById?: string;
   createdByRole?: AdminUser["role"];
@@ -222,6 +223,13 @@ interface ApiAreaDocument {
     _id?: string;
     action: string;
     actor?: string | { ownerName?: string; role?: string };
+    document?: string | {
+      id?: string;
+      _id?: string;
+      originalName?: string;
+      mimeType?: string;
+      size?: number;
+    };
     at: string;
     reason?: string;
   }>;
@@ -348,9 +356,14 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
       : undefined;
   const creatorRole = item.createdByRole ?? creator?.role;
   const creatorName = creator?.ownerName;
-  const customLogoDocumentId = typeof item.customLogoDocument === "object"
+  const customLogoDocumentId = typeof item.customLogoDocument === "object" &&
+    item.customLogoDocument !== null
     ? item.customLogoDocument.id ?? item.customLogoDocument._id
     : item.customLogoDocument;
+  const imageDocumentId = typeof item.imageDocument === "object" &&
+    item.imageDocument !== null
+    ? item.imageDocument.id ?? item.imageDocument._id
+    : item.imageDocument;
   const date = item.date.slice(0, 10);
   return {
     id: idOf(item),
@@ -374,10 +387,16 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
           ? "Completed"
           : "Upcoming",
     posterTemplate: item.posterTemplate ?? "navy-gold",
-    customLogoUrl: item.customLogoUrl ?? (customLogoDocumentId
-      ? apiUrl(`/public/meeting-logos/${encodeURIComponent(customLogoDocumentId)}`)
-      : undefined),
-    imageUrl: item.imageUrl,
+    customLogoUrl: item.customLogoUrl?.startsWith("data:")
+      ? undefined
+      : item.customLogoUrl ?? (customLogoDocumentId
+        ? apiUrl(`/public/meeting-logos/${encodeURIComponent(customLogoDocumentId)}`)
+        : undefined),
+    imageUrl: imageDocumentId
+      ? apiUrl(`/public/meetings/${encodeURIComponent(idOf(item))}/poster`)
+      : item.imageUrl?.startsWith("data:")
+        ? undefined
+        : item.imageUrl,
     expectedCount: 0,
     attendedCount: 0,
     createdByRole: creatorRole ?? "UNKNOWN",
@@ -406,7 +425,7 @@ function mapNotification(item: ApiNotification): MemberNotification {
     type:
       item.category === "MEMBERSHIP"
         ? "success"
-        : item.category.includes("REJECT")
+        : item.message.toLowerCase().includes("reject")
           ? "warning"
           : "info",
     category: category as MemberNotification["category"],
@@ -416,6 +435,12 @@ function mapNotification(item: ApiNotification): MemberNotification {
     meetingTime: typeof data.meetingTime === "string" ? data.meetingTime : undefined,
     meetingVenue: typeof data.meetingVenue === "string" ? data.meetingVenue : undefined,
     area: typeof data.area === "string" ? data.area : undefined,
+    actionHref:
+      typeof data.actionHref === "string" &&
+      data.actionHref.startsWith("/") &&
+      !data.actionHref.startsWith("//")
+        ? data.actionHref
+        : undefined,
     areaAdminDocId:
       typeof data.areaDocumentId === "string"
         ? data.areaDocumentId
@@ -423,12 +448,10 @@ function mapNotification(item: ApiNotification): MemberNotification {
           ? data.areaAdminDocId
           : undefined,
     memberId:
-      category === "REGISTRATION" && typeof data.applicationId === "string"
+      typeof data.applicationId === "string"
         ? data.applicationId
         : typeof data.memberId === "string"
-        ? data.memberId
-        : typeof data.applicationId === "string"
-          ? data.applicationId
+          ? data.memberId
           : undefined,
     targetRole: data.targetRole,
     targetAdminId: data.targetAdminId,
@@ -442,6 +465,29 @@ function mapNotification(item: ApiNotification): MemberNotification {
       : undefined,
     licenseExpiryDate: typeof data.expiryDate === "string" ? data.expiryDate : undefined,
     remainingDays: typeof data.daysRemaining === "number" ? data.daysRemaining : undefined,
+    memberName: typeof data.memberName === "string" ? data.memberName : undefined,
+    memberIdNumber: typeof data.memberIdNumber === "string" ? data.memberIdNumber : undefined,
+    memberPhone: typeof data.memberPhone === "string" ? data.memberPhone : undefined,
+    memberEmail: typeof data.memberEmail === "string" ? data.memberEmail : undefined,
+    membershipId: typeof data.membershipId === "string" ? data.membershipId : undefined,
+    hostelName: typeof data.hostelName === "string" ? data.hostelName : undefined,
+    hostelCategory:
+      data.hostelCategory === "MENS" || data.hostelCategory === "WOMENS"
+        ? data.hostelCategory
+        : undefined,
+    district: typeof data.district === "string" ? data.district : undefined,
+    registrationDate:
+      typeof data.registrationDate === "string" ? data.registrationDate : undefined,
+    membershipStatus:
+      typeof (data.membershipStatus ?? data.status) === "string"
+        ? (data.membershipStatus ?? data.status) as MemberNotification["membershipStatus"]
+        : undefined,
+    areaAdminName:
+      typeof data.areaAdminName === "string" ? data.areaAdminName : undefined,
+    documentName: typeof data.documentName === "string" ? data.documentName : undefined,
+    submissionDate:
+      typeof data.submissionDate === "string" ? data.submissionDate : undefined,
+    isRenewalSubmission: Boolean(data.isRenewal),
     notificationMetadata: data,
   };
 }
@@ -515,6 +561,7 @@ function mapAreaDocument(item: ApiAreaDocument): AreaAdminDocumentRecord {
     fileSize: document.size ?? 0,
     mimeType: document.mimeType ?? "application/octet-stream",
     backendDocumentId: idOf(document),
+    backendDownloadPath: `/area-documents/${encodeURIComponent(id)}/download`,
     status: item.status,
     isRenewal: item.isRenewal,
     reviewedAt: item.reviewedAt,
@@ -522,6 +569,13 @@ function mapAreaDocument(item: ApiAreaDocument): AreaAdminDocumentRecord {
     notes: item.notes,
     history: (item.history ?? []).map((entry) => {
       const actor = typeof entry.actor === "string" ? undefined : entry.actor;
+      const historyDocument =
+        typeof entry.document === "object" ? entry.document : undefined;
+      const historyDocumentId = historyDocument
+        ? historyDocument.id ?? historyDocument._id
+        : typeof entry.document === "string"
+          ? entry.document
+          : undefined;
       return {
         id: entry.id ?? entry._id ?? "",
         action: entry.action as AreaAdminDocumentRecord["history"][number]["action"],
@@ -529,9 +583,12 @@ function mapAreaDocument(item: ApiAreaDocument): AreaAdminDocumentRecord {
         licenseNumber: item.licenseNumber,
         issueDate: item.issueDate?.slice(0, 10),
         expiryDate: item.expiryDate?.slice(0, 10),
-        fileName: document.originalName ?? "",
-        mimeType: document.mimeType ?? "application/octet-stream",
-        backendDocumentId: idOf(document),
+        fileName: historyDocument?.originalName ?? document.originalName ?? "",
+        mimeType: historyDocument?.mimeType ?? document.mimeType ?? "application/octet-stream",
+        backendDocumentId: historyDocumentId ?? idOf(document),
+        backendDownloadPath: historyDocumentId
+          ? `/area-documents/${encodeURIComponent(id)}/files/${encodeURIComponent(historyDocumentId)}/download`
+          : `/area-documents/${encodeURIComponent(id)}/download`,
         submittedAt: entry.at,
         actorName: actor?.ownerName ?? "",
         actorRole:

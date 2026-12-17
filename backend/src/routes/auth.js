@@ -2,15 +2,26 @@ const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const express = require("express");
 const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const { z } = require("zod");
 const { User, OtpRegistration, MembershipApplication } = require("../models");
 const { config } = require("../config");
-const { protect, allowRoles, issueSession, COOKIE_NAME } = require("../auth");
+const {
+  protect,
+  allowRoles,
+  issueSession,
+  clearSessionCookies,
+  REFRESH_COOKIE_NAME,
+  REFRESH_TOKEN_TTL_SECONDS,
+} = require("../auth");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getUserProfile } = require("../userProfile");
 const { sendRegistrationOtp } = require("../email");
+const { createApiRateLimiter } = require("../rateLimit");
 
 const router = express.Router();
+const refreshLimiter = createApiRateLimiter(60);
+const currentUserLimiter = createApiRateLimiter(60);
 const emailSchema = z.string().email().max(254).transform((v) => v.trim().toLowerCase());
 const registrationSchema = z.object({
   email: emailSchema,
@@ -229,13 +240,54 @@ router.post("/login", asyncHandler(async (req, res) => {
   res.json({ user: await getUserProfile(user) });
 }));
 
+router.post("/refresh", (req, res, next) => {
+  if (config.nodeEnv === "development") {
+    console.debug("[auth] POST /api/v1/auth/refresh started");
+    res.once("finish", () => {
+      const state = res.statusCode < 400 ? "completed" : "failed";
+      console.debug(`[auth] POST /api/v1/auth/refresh ${state} status=${res.statusCode}`);
+    });
+  }
+  next();
+}, refreshLimiter, asyncHandler(async (req, res) => {
+  const token = req.cookies[REFRESH_COOKIE_NAME];
+  if (!token) throw new HttpError(401, "Authentication required.");
+
+  let payload;
+  try {
+    payload = jwt.verify(token, config.jwtSecret);
+  } catch {
+    clearSessionCookies(res);
+    throw new HttpError(401, "Session is invalid or expired.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (
+    payload.tokenUse !== "refresh" ||
+    !Number.isInteger(payload.authAt) ||
+    now - payload.authAt >= REFRESH_TOKEN_TTL_SECONDS
+  ) {
+    clearSessionCookies(res);
+    throw new HttpError(401, "Session is invalid or expired.");
+  }
+
+  const user = await User.findById(payload.sub);
+  if (!user || user.status !== "ACTIVE" || user.tokenVersion !== payload.ver) {
+    clearSessionCookies(res);
+    throw new HttpError(401, "Session is no longer active.");
+  }
+
+  issueSession(user, res, payload.authAt);
+  res.json({ user: await getUserProfile(user) });
+}));
+
 router.post("/logout", protect, asyncHandler(async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
-  res.clearCookie(COOKIE_NAME, { httpOnly: true, secure: config.cookieSecure, sameSite: "lax", path: "/" });
+  clearSessionCookies(res);
   res.status(204).end();
 }));
 
-router.get("/me", protect, asyncHandler(async (req, res) => {
+router.get("/me", currentUserLimiter, protect, asyncHandler(async (req, res) => {
   res.json({ user: await getUserProfile(req.user) });
 }));
 

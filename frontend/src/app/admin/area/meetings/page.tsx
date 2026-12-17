@@ -29,6 +29,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
+import { meetingService } from "@/services/meeting.service";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -183,7 +184,11 @@ export default function AreaAdminMeetingsPage() {
       additionalDetails: `Arranged by Area Executive Admin (${resolvedTargetArea})`,
     };
 
+    let posterDocumentId: string | undefined;
     try {
+      if (imageDoc?.fileKey) {
+        posterDocumentId = await meetingService.uploadPoster(imageDoc.fileKey);
+      }
       if (editingMeeting) {
         await updateMeeting(
           editingMeeting.id,
@@ -193,7 +198,7 @@ export default function AreaAdminMeetingsPage() {
           {
             startTime: startTime.trim(),
             endTime: endTime.trim(),
-            imageUrl: imageDoc?.previewUrl,
+            ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
           }
         );
         toast.success(`Meeting updated for ${resolvedTargetArea}.`);
@@ -201,11 +206,18 @@ export default function AreaAdminMeetingsPage() {
         await createMeeting(payload, "teal-community", undefined, {
           startTime: startTime.trim(),
           endTime: endTime.trim(),
-          imageUrl: imageDoc?.previewUrl,
+          ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
         });
         toast.success(`Meeting created for ${resolvedTargetArea}.`);
       }
     } catch (error) {
+      if (posterDocumentId) {
+        try {
+          await meetingService.deletePoster(posterDocumentId);
+        } catch (cleanupError) {
+          console.error("Could not clean up an unattached meeting poster image.", cleanupError);
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Could not save meeting.");
       return;
     }
@@ -613,8 +625,8 @@ export default function AreaAdminMeetingsPage() {
                   </div>
 
                   <ul className="mt-4 grid gap-1.5 text-xs text-[#172B43] sm:grid-cols-2">
-                    {m.agenda.map((pt) => (
-                      <li key={pt} className="flex items-start gap-2">
+                    {m.agenda.map((pt, index) => (
+                      <li key={`${index}-${pt}`} className="flex items-start gap-2">
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#147D78]" />
                         <span>{pt}</span>
                       </li>

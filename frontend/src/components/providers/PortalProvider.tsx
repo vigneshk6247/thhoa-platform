@@ -168,6 +168,7 @@ interface PortalContextValue {
       startTime?: string;
       endTime?: string;
       imageUrl?: string;
+      imageDocumentId?: string | null;
       areas?: string[];
       logoDocumentId?: string | null;
       createdByRole?: AdminRole;
@@ -188,6 +189,7 @@ interface PortalContextValue {
       startTime?: string;
       endTime?: string;
       imageUrl?: string;
+      imageDocumentId?: string | null;
       areas?: string[];
       logoDocumentId?: string | null;
     }
@@ -308,6 +310,24 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const inMemoryPreviewsRef = useRef<
     Map<string, Partial<Record<DocumentKind, string>>>
   >(new Map());
+  const sessionRestoreRequestRef = useRef<Promise<{
+    user: AuthUser;
+    snapshot: Awaited<ReturnType<typeof portalService.loadSnapshot>>;
+  }> | null>(null);
+  const notificationRefreshRequestRef = useRef<Promise<void> | null>(null);
+  const clearSessionState = useCallback(() => {
+    setActiveMemberId(null);
+    setActiveApplicationId(null);
+    setActiveAdmin(null);
+    setMembers([]);
+    setHostels([]);
+    setMeetings([]);
+    setAttendance([]);
+    setAreaAdmins([]);
+    setAdministrators([]);
+    setAreaAdminDocuments([]);
+    setNotifications([]);
+  }, []);
 
   useEffect(() => {
     try {
@@ -316,10 +336,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       console.error("Could not remove legacy local portal data.", error);
     }
     let active = true;
-    void (async () => {
-      try {
-        const user = await authService.currentUser();
-        const snapshot = await portalService.loadSnapshot(user);
+    const restoreRequest = sessionRestoreRequestRef.current ??= (async () => {
+      const user = await authService.currentUser();
+      const snapshot = await portalService.loadSnapshot(user);
+      return { user, snapshot };
+    })();
+    void restoreRequest
+      .then(({ user, snapshot }) => {
         if (!active) return;
         setAreas(snapshot.areas);
         setDistricts(snapshot.districts);
@@ -370,19 +393,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             title: roleLabel,
           });
         }
-      } catch (error) {
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
         if (isUnauthorized(error)) {
-          setActiveMemberId(null);
-          setActiveApplicationId(null);
-          setActiveAdmin(null);
-          setMembers([]);
-          setHostels([]);
-          setMeetings([]);
-          setAttendance([]);
-          setAreaAdmins([]);
-          setAdministrators([]);
-          setAreaAdminDocuments([]);
-          setNotifications([]);
+          clearSessionState();
         } else {
           console.error("Could not restore the TNHOA API session.", error);
           toast.error(
@@ -391,12 +406,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               : "Could not load your account data from TNHOA."
           );
         }
-      }
-    })();
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [clearSessionState]);
 
   const activeMember = useMemo(
     () => members.find((m) => m.id === activeMemberId) ?? null,
@@ -415,16 +429,35 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, [hostels, activeMember]);
 
   const refreshNotifications = useCallback(async () => {
-    setNotifications(await portalService.listNotifications());
-  }, []);
+    if (notificationRefreshRequestRef.current) {
+      return notificationRefreshRequestRef.current;
+    }
+    const request = (async () => {
+      try {
+        setNotifications(await portalService.listNotifications());
+      } catch (error) {
+        if (isUnauthorized(error)) clearSessionState();
+        throw error;
+      }
+    })();
+    notificationRefreshRequestRef.current = request;
+    try {
+      await request;
+    } finally {
+      if (notificationRefreshRequestRef.current === request) {
+        notificationRefreshRequestRef.current = null;
+      }
+    }
+  }, [clearSessionState]);
 
+  const hasPortalSession = Boolean(activeMember || activeAdmin);
   useEffect(() => {
-    if (!activeMember && !activeAdmin) return;
+    if (!hasPortalSession) return;
     let active = true;
     const refreshVisibleNotifications = () => {
       if (document.visibilityState !== "visible") return;
       void refreshNotifications().catch((error: unknown) => {
-        if (active) {
+        if (active && !isUnauthorized(error)) {
           console.error("Could not refresh TNHOA notifications.", error);
         }
       });
@@ -436,7 +469,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       window.clearInterval(intervalId);
       window.removeEventListener("focus", refreshVisibleNotifications);
     };
-  }, [activeAdmin, activeMember, refreshNotifications]);
+  }, [hasPortalSession, refreshNotifications]);
 
   const getDocumentMetaWithMemoryPreview = useCallback(
     (member: MemberAccount) => {
@@ -610,13 +643,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOutMember = useCallback(() => {
-    setActiveMemberId(null);
-    setActiveApplicationId(null);
-    setActiveAdmin(null);
+    clearSessionState();
     void authService.logout().catch((error: unknown) => {
       if (!isUnauthorized(error)) console.error("Could not end the API session.", error);
     });
-  }, []);
+  }, [clearSessionState]);
 
 
   const updateActiveMemberProfile = useCallback(
@@ -674,6 +705,17 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     async (updatedDocs: Partial<Record<DocumentKind, UploadedDocumentMeta>>) => {
       if (!activeMember?.backendApplicationId) {
         throw new Error("No saved membership application is available.");
+      }
+      for (const [kind, currentDocument] of Object.entries(activeMember.documents)) {
+        if (
+          currentDocument?.backendDocumentId &&
+          Object.prototype.hasOwnProperty.call(updatedDocs, kind) &&
+          updatedDocs[kind as DocumentKind] === undefined
+        ) {
+          await membershipService.deleteApplicationDocument(
+            currentDocument.backendDocumentId
+          );
+        }
       }
       for (const [kind, document] of Object.entries(updatedDocs)) {
         if (!document || document.backendDocumentId) continue;
@@ -890,20 +932,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOutAdmin = useCallback(() => {
-    setActiveAdmin(null);
-    setActiveMemberId(null);
-    setActiveApplicationId(null);
-    setMembers([]);
-    setHostels([]);
-    setMeetings([]);
-    setAttendance([]);
-    setAreaAdmins([]);
-    setAreaAdminDocuments([]);
-    setNotifications([]);
+    clearSessionState();
     void authService.logout().catch((error: unknown) => {
       if (!isUnauthorized(error)) console.error("Could not end the API session.", error);
     });
-  }, []);
+  }, [clearSessionState]);
 
   const approveMemberApplication = useCallback(
     async (memberId: string) => {
@@ -1136,6 +1169,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         startTime?: string;
         endTime?: string;
         imageUrl?: string;
+        imageDocumentId?: string | null;
         areas?: string[];
         logoDocumentId?: string | null;
         createdByRole?: AdminRole;
@@ -1191,6 +1225,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           ...(extra?.imageUrl && !extra.imageUrl.startsWith("data:")
             ? { imageUrl: extra.imageUrl }
             : {}),
+          ...(extra && Object.prototype.hasOwnProperty.call(extra, "imageDocumentId")
+            ? { imageDocumentId: extra.imageDocumentId }
+            : {}),
           targetAudience:
             input.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES",
         }),
@@ -1234,6 +1271,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         startTime?: string;
         endTime?: string;
         imageUrl?: string;
+        imageDocumentId?: string | null;
         areas?: string[];
         logoDocumentId?: string | null;
       }
@@ -1283,6 +1321,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
             : {}),
           ...(customLogoUrl && !customLogoUrl.startsWith("data:") ? { customLogoUrl } : {}),
           ...(extra?.imageUrl && !extra.imageUrl.startsWith("data:") ? { imageUrl: extra.imageUrl } : {}),
+          ...(extra && Object.prototype.hasOwnProperty.call(extra, "imageDocumentId")
+            ? { imageDocumentId: extra.imageDocumentId }
+            : {}),
         }),
       });
       await refreshCurrentSession();
@@ -1391,10 +1432,19 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         const document = await hostelService.uploadHostelDocument(hostel.id, "hostelLicence", input.fileKey);
         const path = "/hostels/" + encodeURIComponent(hostel.id) + "/licenses";
         const requestPath = isRenewal && existing?.backendLicenseId ? path + "/" + encodeURIComponent(existing.backendLicenseId) + "/renew" : path;
-        await apiRequest(requestPath, {
-          method: "POST",
-          body: JSON.stringify({ type, licenseNumber: input.licenseNumber.trim(), issueDate: input.issueDate, expiryDate: input.expiryDate, documentId: document.id }),
-        });
+        try {
+          await apiRequest(requestPath, {
+            method: "POST",
+            body: JSON.stringify({ type, licenseNumber: input.licenseNumber.trim(), issueDate: input.issueDate, expiryDate: input.expiryDate, documentId: document.id }),
+          });
+        } catch (error) {
+          try {
+            await hostelService.deleteHostelDocument(document.id);
+          } catch (cleanupError) {
+            console.error("Could not clean up an unattached hostel license document.", cleanupError);
+          }
+          throw error;
+        }
         await refreshCurrentSession();
         return { ok: true, isRenewal };
       } catch (error) {

@@ -411,7 +411,7 @@ export function HostelManagementWorkspace({
           TNHOA membership application is reviewed and approved by the State
           Super Admin.
         </p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           <Button asChild variant="default" size="sm">
             <Link href="/member/dashboard">Back to Dashboard</Link>
           </Button>
@@ -475,9 +475,9 @@ export function HostelManagementWorkspace({
       {showForm && (
         <div
           ref={formRef}
-          className="rounded-3xl border border-[#147D78]/35 bg-white p-6 shadow-sm sm:p-8"
+          className="min-w-0 rounded-3xl border border-[#147D78]/35 bg-white p-4 shadow-sm sm:p-8"
         >
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+          <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
               <h3 className="font-heading text-base font-extrabold text-[#101E32]">
                 {editingHostel
@@ -674,12 +674,12 @@ export function HostelManagementWorkspace({
 
       {/* Backend branch-payment workflow */}
       {pendingSubmitData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-3 sm:p-4">
+          <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <CreditCard className="h-5 w-5 text-[#D6A94F]" />
-                <h3 className="font-heading text-base font-extrabold text-[#101E32]">
+                <h3 className="break-words font-heading text-base font-extrabold text-[#101E32]">
                   New Area Branch Fee
                   {paymentOrder
                     ? ` — ₹${(paymentOrder.amountPaise / 100).toLocaleString("en-IN")}`
@@ -984,7 +984,7 @@ export function HostelManagementWorkspace({
                     <ShieldCheck className="h-3.5 w-3.5" />
                     <span>{hostel.registrationStatus ?? "APPROVED"}</span>
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       type="button"
                       variant="outline"
@@ -1037,11 +1037,11 @@ export function HostelManagementWorkspace({
         });
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-            <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xl sm:p-8">
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-3 sm:p-4">
+            <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xl sm:p-8">
               <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-                <div>
-                  <h3 className="font-heading text-lg font-extrabold text-[#101E32]">
+                <div className="min-w-0">
+                  <h3 className="break-words font-heading text-lg font-extrabold text-[#101E32]">
                     {viewingHostel.name}
                   </h3>
                   <p className="text-xs font-semibold text-[#147D78]">
@@ -1058,22 +1058,22 @@ export function HostelManagementWorkspace({
               </div>
 
               <div className="mt-4 space-y-2.5 text-xs text-[#596575]">
-                <p>
+                <p className="break-words">
                   <strong className="text-[#101E32]">Address:</strong>{" "}
                   {viewingHostel.address} — PIN {viewingHostel.pinCode}
                 </p>
-                <p>
+                <p className="break-words">
                   <strong className="text-[#101E32]">Contact:</strong>{" "}
                   {viewingHostel.contactNumber}
                 </p>
                 {viewingHostel.additionalInfo && (
-                  <p>
+                  <p className="break-words">
                     <strong className="text-[#101E32]">Facilities:</strong>{" "}
                     {viewingHostel.additionalInfo}
                   </p>
                 )}
                 {viewingHostel.certificateNumber && (
-                  <p>
+                  <p className="break-words">
                     <strong className="text-[#101E32]">
                       Area Certificate:
                     </strong>{" "}
@@ -1194,7 +1194,7 @@ export function HostelManagementWorkspace({
                 />
               </div>
 
-              <div className="mt-6 flex justify-end gap-2">
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
                 {canEditViewing && (
                   <Button
                     type="button"

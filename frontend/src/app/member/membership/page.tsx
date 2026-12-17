@@ -89,14 +89,14 @@ export default function MemberMembershipPage() {
       subtitle="Review your lifecycle status, membership ID, area certificate, and common Digital ID Card."
     >
       {activeMember && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Reference Banner */}
           <div className="grid gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:grid-cols-3 sm:p-8">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                 Membership / Application Ref
               </p>
-              <p className="mt-1.5 font-heading text-lg font-extrabold text-[#101E32]">
+              <p className="mt-1.5 break-all font-heading text-lg font-extrabold text-[#101E32]">
                 {activeMember.membershipNumber ?? activeMember.applicationRef}
               </p>
               {activeMember.membershipNumber && (
@@ -109,7 +109,7 @@ export default function MemberMembershipPage() {
               <p className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                 Payment Reference
               </p>
-              <p className="mt-1.5 font-heading text-lg font-extrabold text-[#147D78]">
+              <p className="mt-1.5 break-all font-heading text-lg font-extrabold text-[#147D78]">
                 {activeMember.paymentRef ?? "Not yet recorded"}
               </p>
             </div>

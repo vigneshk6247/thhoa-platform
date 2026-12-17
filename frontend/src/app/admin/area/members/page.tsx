@@ -16,6 +16,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
+import { AreaMemberDocuments } from "@/components/portal/AreaMemberDocuments";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -299,6 +300,8 @@ export default function AreaAdminMembersPage() {
                   member={inspectMember}
                   areaHighlight={assignedArea}
                 />
+
+                <AreaMemberDocuments member={inspectMember} />
 
                 <p className="text-[11px] text-[#687586]">
                   Read-only view. Contact Super Admin for membership edits or

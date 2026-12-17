@@ -63,8 +63,8 @@ export default async function MembershipPage() {
                   "Uniform industry discussions on rent benchmarks, EB charges, and holidays",
                   "Mandatory compliance guidance on CCTV, biometrics, name boards & registers",
                   "Protection and representation for legally compliant hostel operators",
-                ].map((point) => (
-                  <li key={point} className="flex items-start gap-3">
+                ].map((point, index) => (
+                  <li key={`${index}-${point}`} className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#147D78]/15 text-[#147D78]">
                       <Check className="h-3.5 w-3.5" />
                     </span>

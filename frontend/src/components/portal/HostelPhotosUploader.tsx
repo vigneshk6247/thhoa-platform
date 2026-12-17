@@ -472,7 +472,7 @@ export function HostelPhotosUploader({
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[80] bg-[#0B1728]/80 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-[80] w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl bg-white p-5 shadow-2xl">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-[80] max-h-[92dvh] w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-3xl bg-white p-4 shadow-2xl sm:p-5">
             {previewModal && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">

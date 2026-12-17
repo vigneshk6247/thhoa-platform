@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { Award, FileText, Search, Shield } from "lucide-react";
 import {
   buildAreaCredentialRecords,
+  filterMembersByAreas,
+  getAdminAssignedAreas,
   isMemberApproved,
 } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
@@ -29,14 +31,21 @@ export default function AdminIdCardsPage() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
   const activeOfficial =
+    (activeAdmin?.role === "AREA_ADMIN" ? activeAdmin : undefined) ??
     administrators.find((a) => a.id === selectedOfficialId) ??
     administrators.find((a) => a.id === activeAdmin?.id) ??
     administrators[0] ??
     null;
 
   const approvedMembers = useMemo(
-    () => members.filter(isMemberApproved),
-    [members]
+    () => {
+      const visibleMembers =
+        activeAdmin?.role === "AREA_ADMIN"
+          ? filterMembersByAreas(members, getAdminAssignedAreas(activeAdmin), hostels)
+          : members;
+      return visibleMembers.filter(isMemberApproved);
+    },
+    [activeAdmin, members, hostels]
   );
 
   const filtered = useMemo(() => {
@@ -56,12 +65,32 @@ export default function AdminIdCardsPage() {
 
   return (
     <AdminShell
-      requiredRole={["SUPER_ADMIN", "ADMIN"]}
+      requiredRole={["SUPER_ADMIN", "ADMIN", "AREA_ADMIN"]}
       title="TNHOA Certificates & Digital ID Cards"
-      subtitle="Official ID Cards for Executive Office Bearers, plus Single-Area Membership Certificates and Common Digital ID Cards for Approved Members."
+      subtitle={
+        activeAdmin?.role === "AREA_ADMIN"
+          ? "View your official Area Admin ID and certificates, plus ID cards and membership certificates for approved members in your assigned areas."
+          : "Official ID Cards for Executive Office Bearers, plus Single-Area Membership Certificates and Common Digital ID Cards for Approved Members."
+      }
     >
       <div className="space-y-8">
         {/* Official Administrator ID Cards */}
+        {activeAdmin?.role === "AREA_ADMIN" ? (
+          <section className="rounded-3xl border border-[#D6A94F]/35 bg-white p-5 shadow-2xs sm:p-7">
+            <div className="mb-5 border-b border-[#E5E7EB] pb-4">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
+                <Shield className="h-3.5 w-3.5" />
+                <span>My Area Admin ID</span>
+              </p>
+              <h2 className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
+                Official Digital ID Card
+              </h2>
+            </div>
+            <div className="rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 sm:p-6">
+              <DigitalIdCard admin={activeAdmin} />
+            </div>
+          </section>
+        ) : (
         <div className="rounded-3xl border border-[#D6A94F]/35 bg-white p-6 shadow-2xs sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
@@ -145,26 +174,37 @@ export default function AdminIdCardsPage() {
             </div>
           </div>
         </div>
+        )}
 
         <section className="space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
                 <FileText className="h-3.5 w-3.5" />
-                <span>Area Executive Submissions</span>
+                <span>
+                  {activeAdmin?.role === "AREA_ADMIN"
+                    ? "My Area Certificates"
+                    : "Area Executive Submissions"}
+                </span>
               </p>
               <h2 className="mt-1 font-heading text-lg font-extrabold text-[#101E32]">
                 Area Certificates &amp; Documents ({areaAdminDocuments.length})
               </h2>
               <p className="text-xs text-[#687586]">
-                All area document submissions across Tamil Nadu.
+                {activeAdmin?.role === "AREA_ADMIN"
+                  ? "Your submitted area certificates and supporting documents."
+                  : "All area document submissions across Tamil Nadu."}
               </p>
             </div>
             <Link
-              href="/admin/licenses?tab=area-docs"
+              href={
+                activeAdmin?.role === "AREA_ADMIN"
+                  ? "/admin/area/documents"
+                  : "/admin/licenses?tab=area-docs"
+              }
               className="text-xs font-bold text-[#147D78] hover:underline"
             >
-              Review submissions
+              {activeAdmin?.role === "AREA_ADMIN" ? "View my documents" : "Review submissions"}
             </Link>
           </div>
           {areaAdminDocuments.length === 0 ? (

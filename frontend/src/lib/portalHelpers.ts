@@ -866,12 +866,13 @@ export function getScopedAdminNotifications(
  */
 export function getScopedMemberNotifications(
   notifications: MemberNotification[],
-  member: Pick<MemberAccount, "id" | "area"> | null,
+  member: Pick<MemberAccount, "id" | "area" | "backendUserId"> | null,
   assignedAreaExec?: Pick<AreaAdminAssignment, "id" | "assignedArea">
 ): MemberNotification[] {
   if (!member) return [];
   const seenIds = new Set<string>();
   const memberAreaKey = normalizeAreaKey(member.area ?? "");
+  const memberUserId = member.backendUserId ?? member.id;
 
   return notifications.filter((n) => {
     if (seenIds.has(n.id)) return false;
@@ -890,7 +891,7 @@ export function getScopedMemberNotifications(
     if (n.targetAudience === "ONLY_AREA_EXECUTIVES") {
       const allowed = Boolean(
         assignedAreaExec &&
-          (n.targetMemberId === member.id ||
+          (n.targetMemberId === memberUserId ||
             normalizeAreaKey(n.area ?? "") ===
               normalizeAreaKey(assignedAreaExec.assignedArea))
       );
@@ -899,7 +900,7 @@ export function getScopedMemberNotifications(
     }
 
     const match =
-      n.targetMemberId === member.id ||
+      n.targetMemberId === memberUserId ||
       (!n.targetMemberId &&
         !n.targetAdminId &&
         (normalizeAreaKey(n.area ?? "") === memberAreaKey ||

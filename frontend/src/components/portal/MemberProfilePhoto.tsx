@@ -7,7 +7,10 @@ import type { MemberAccount } from "@/types/portal";
 import { SafeImage } from "@/components/shared/SafeImage";
 
 interface MemberProfilePhotoProps extends Omit<ImageProps, "src" | "alt" | "onError"> {
-  member: Pick<MemberAccount, "ownerPhoto" | "ownerPhotoDocumentId">;
+  member: Pick<
+    MemberAccount,
+    "ownerPhoto" | "ownerPhotoDocumentId" | "profilePhotoUrl"
+  >;
   alt: string;
 }
 
@@ -45,6 +48,7 @@ export function MemberProfilePhoto({
   }, [documentId]);
 
   const src =
+    member.profilePhotoUrl ??
     (documentId && resolvedPhoto?.documentId === documentId
       ? resolvedPhoto.url
       : undefined) ??

@@ -246,7 +246,7 @@ export default function AttendanceManagementWorkspace() {
       title="Meeting Attendance"
       subtitle="Scan eligible attendee ID cards, verify identity, and manage the meeting attendance report."
     >
-      <div className="space-y-6 print:space-y-3">
+      <div className="min-w-0 space-y-6 print:space-y-3">
         {!manageableMeetings.length ? (
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-8 text-center">
             <ClipboardCheck className="mx-auto h-8 w-8 text-[#147D78]" />
@@ -537,7 +537,7 @@ export default function AttendanceManagementWorkspace() {
                 </form>
               )}
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto overscroll-x-contain">
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="bg-[#F4F2ED] text-xs uppercase text-[#687586]">
                     <tr>

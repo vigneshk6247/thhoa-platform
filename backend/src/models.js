@@ -324,6 +324,7 @@ const documentSchema = new Schema(
     },
     originalName: { type: String, required: true },
     storedName: { type: String, required: true, select: false },
+    storagePath: { type: String, select: false },
     mimeType: { type: String, required: true },
     size: { type: Number, required: true },
     sha256: { type: String, required: true },
@@ -483,6 +484,7 @@ const meetingSchema = new Schema(
     customLogoUrl: String,
     customLogoDocument: { type: Schema.Types.ObjectId, ref: "Document" },
     imageUrl: String,
+    imageDocument: { type: Schema.Types.ObjectId, ref: "Document" },
     targetAudience: {
       type: String,
       enum: ["ALL_MEMBERS_AND_EXECUTIVES", "ONLY_AREA_EXECUTIVES"],
@@ -608,6 +610,7 @@ const areaDocumentSchema = new Schema(
       {
         action: String,
         actor: { type: Schema.Types.ObjectId, ref: "User" },
+        document: { type: Schema.Types.ObjectId, ref: "Document" },
         at: { type: Date, default: Date.now },
         reason: String,
       },

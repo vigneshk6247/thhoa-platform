@@ -1,36 +1,20 @@
 const express = require("express");
-const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const multer = require("multer");
 const { z } = require("zod");
-const { config } = require("../config");
-const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
 const { Hostel, MembershipApplication, License, Document, User } = require("../models");
 const { HttpError, asyncHandler, parse, pagination, pageResult, audit } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
+const { canAccessPrivateDocument } = require("../documentAccess");
+const {
+  singleUpload,
+  createDocumentRecord,
+  relocateUploadedFile,
+  getDocumentFilePath,
+  removeDocumentRecord,
+} = require("../uploadStorage");
 
 const router = express.Router();
 router.use(protect);
-
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: async (req, file, callback) => {
-      try {
-        const directory = path.resolve(config.uploadDir);
-        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-        callback(null, directory);
-      } catch (error) { callback(error); }
-    },
-    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 },
-  fileFilter: (req, file, callback) => {
-    const accepted = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.mimetype);
-    callback(accepted ? null : new HttpError(415, "Only PDF, JPEG, PNG, or WebP files are accepted."), accepted);
-  },
-});
 
 const hostelInput = z.object({
   name: z.string().trim().min(2).max(160),
@@ -53,6 +37,26 @@ async function findHostelForMutation(req, hostelId) {
     throw new HttpError(403, "You cannot modify this hostel.");
   }
   return hostel;
+}
+
+const authorizeHostelUpload = asyncHandler(async (req, res, next) => {
+  const hostel = await findHostelForMutation(req, req.params.hostelId);
+  if (!hostel) throw new HttpError(404, "Hostel not found.");
+  req.authorizedHostel = hostel;
+  next();
+});
+
+async function removeUnreferencedHostelMedia(document) {
+  if (!document || document.application) return;
+  const [hostelUse, licenseUse] = await Promise.all([
+    Hostel.exists({
+      $or: [{ logoDocument: document._id }, { "photos.document": document._id }],
+    }),
+    License.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+  ]);
+  if (!hostelUse && !licenseUse) await removeDocumentRecord(document);
 }
 
 async function attachLegacyHostelMedia(hostels) {
@@ -219,7 +223,17 @@ router.post("/", asyncHandler(async (req, res) => {
       hostelId: String(hostel._id),
       ownerId: String(hostel.owner),
       applicationId: application?.id,
+      memberId: String(req.user._id),
+      memberName: req.user.ownerName,
+      memberIdNumber: req.user.memberIdNumber,
+      memberPhone: req.user.phone,
+      memberEmail: req.user.email,
+      hostelName: hostel.name,
+      hostelCategory: hostel.category,
+      district: hostel.district,
       area: hostel.area,
+      status: hostel.status,
+      registrationDate: hostel.createdAt?.toISOString?.(),
     },
   });
   res.status(201).json({ hostel });
@@ -247,10 +261,12 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
   hostel.reviewedAt = new Date();
   await hostel.save();
   const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
-    User.findById(hostel.owner).select("_id role"),
+    User.findById(hostel.owner).select("_id role ownerName email phone memberIdNumber"),
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
-    MembershipApplication.findOne({ user: hostel.owner }).select("_id"),
+    MembershipApplication.findOne({ user: hostel.owner })
+      .sort({ createdAt: -1 })
+      .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt"),
   ]);
   await dispatchNotifications({
     recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
@@ -264,7 +280,19 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
       hostelId: String(hostel._id),
       ownerId: String(hostel.owner),
       applicationId: application?.id,
+      memberId: String(hostel.owner),
+      memberName: owner?.ownerName ?? application?.ownerName,
+      memberIdNumber: owner?.memberIdNumber,
+      memberPhone: owner?.phone ?? application?.phone,
+      memberEmail: owner?.email ?? application?.email,
+      membershipId: application?.membershipNumber ?? application?.applicationRef,
+      membershipStatus: application?.membershipStatus,
+      hostelName: hostel.name,
+      hostelCategory: hostel.category,
+      district: hostel.district,
       area: hostel.area,
+      status: hostel.status,
+      registrationDate: hostel.createdAt?.toISOString?.(),
     },
   });
   await audit(req, `HOSTEL_BRANCH_${input.decision}`, "Hostel", hostel.id, {
@@ -283,78 +311,71 @@ router.patch("/:hostelId", asyncHandler(async (req, res) => {
   res.json({ hostel });
 }));
 
-router.post("/:hostelId/documents", upload.single("file"), asyncHandler(async (req, res) => {
+router.post("/:hostelId/documents", authorizeHostelUpload, singleUpload("hostels"), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A document file is required.");
-  let hostel;
-  try {
-    hostel = await findHostelForMutation(req, req.params.hostelId);
-  } catch (error) {
-    await fs.rm(req.file.path, { force: true });
-    throw error;
-  }
-  if (!hostel) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(404, "Hostel not found.");
-  }
+  const hostel = req.authorizedHostel;
   let kind;
   let media;
-  try {
-    kind = z.enum(["passportPhoto", "nameBoardPhoto", "aadhaarCard", "hostelLicence", "OTHER"]).parse(req.body.kind);
-    if (req.body.mediaType !== undefined) {
-      media = parse(z.object({
-        mediaType: z.enum(["LOGO", "PHOTO"]),
-        mediaId: z.string().trim().min(1).max(100),
-        label: z.string().trim().min(1).max(100),
-      }), req.body);
-    }
-  } catch (error) {
-    await fs.rm(req.file.path, { force: true });
-    throw error;
+  kind = z.enum(["passportPhoto", "nameBoardPhoto", "aadhaarCard", "hostelLicence", "OTHER"]).parse(req.body.kind);
+  if (req.body.mediaType !== undefined) {
+    media = parse(z.object({
+      mediaType: z.enum(["LOGO", "PHOTO"]),
+      mediaId: z.string().trim().min(1).max(100),
+      label: z.string().trim().min(1).max(100),
+    }), req.body);
   }
   if (media && !req.file.mimetype.startsWith("image/")) {
-    await fs.rm(req.file.path, { force: true });
     throw new HttpError(415, "Hostel logo and photo uploads must be images.");
   }
   const existingPhoto = media?.mediaType === "PHOTO"
     ? hostel.photos.find((photo) => photo.mediaId === media.mediaId)
     : undefined;
   if (media?.mediaType === "PHOTO" && !existingPhoto && hostel.photos.length >= 5) {
-    await fs.rm(req.file.path, { force: true });
     throw new HttpError(400, "A hostel may have at most five photographs.");
   }
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared type.");
-  }
-  const document = await Document.create({
+  if (kind === "hostelLicence") await relocateUploadedFile(req.file, "documents");
+  if (kind === "passportPhoto") await relocateUploadedFile(req.file, "profiles");
+  const document = await createDocumentRecord(req.file, {
     owner: req.user._id,
     hostel: hostel._id,
     kind,
-    originalName: path.basename(req.file.originalname),
-    storedName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
   });
-  if (media?.mediaType === "LOGO") {
-    hostel.logoDocument = document._id;
-    hostel.mediaMigrated = true;
-    await hostel.save();
-  } else if (media?.mediaType === "PHOTO") {
-    const photo = {
-      mediaId: media.mediaId,
-      label: media.label,
-      document: document._id,
-      uploadedAt: new Date(),
-    };
-    if (existingPhoto) {
-      existingPhoto.set(photo);
-    } else {
-      hostel.photos.push(photo);
+  let previousDocument;
+  try {
+    if (media?.mediaType === "LOGO") {
+      if (hostel.logoDocument) {
+        previousDocument = await Document.findById(hostel.logoDocument)
+          .select("+storedName +storagePath");
+      }
+      hostel.logoDocument = document._id;
+      hostel.mediaMigrated = true;
+      await hostel.save();
+    } else if (media?.mediaType === "PHOTO") {
+      if (existingPhoto?.document) {
+        previousDocument = await Document.findById(existingPhoto.document)
+          .select("+storedName +storagePath");
+      }
+      const photo = {
+        mediaId: media.mediaId,
+        label: media.label,
+        document: document._id,
+        uploadedAt: new Date(),
+      };
+      if (existingPhoto) {
+        existingPhoto.set(photo);
+      } else {
+        hostel.photos.push(photo);
+      }
+      hostel.mediaMigrated = true;
+      await hostel.save();
     }
-    hostel.mediaMigrated = true;
-    await hostel.save();
+  } catch (error) {
+    await removeDocumentRecord(document);
+    throw error;
+  }
+  req.markUploadPersisted();
+  if (previousDocument && String(previousDocument._id) !== String(document._id)) {
+    await removeUnreferencedHostelMedia(previousDocument);
   }
   res.status(201).json({
     document: {
@@ -373,15 +394,43 @@ router.post("/:hostelId/documents", upload.single("file"), asyncHandler(async (r
 router.delete("/:hostelId/media/:mediaId", asyncHandler(async (req, res) => {
   const hostel = await findHostelForMutation(req, req.params.hostelId);
   if (!hostel) throw new HttpError(404, "Hostel not found.");
+  let previousDocument;
   if (req.params.mediaId === "logo") {
     if (!hostel.logoDocument) throw new HttpError(404, "Hostel logo not found.");
+    previousDocument = await Document.findById(hostel.logoDocument)
+      .select("+storedName +storagePath");
     hostel.logoDocument = undefined;
   } else {
     const photoIndex = hostel.photos.findIndex((photo) => photo.mediaId === req.params.mediaId);
     if (photoIndex < 0) throw new HttpError(404, "Hostel photograph not found.");
+    previousDocument = await Document.findById(hostel.photos[photoIndex].document)
+      .select("+storedName +storagePath");
     hostel.photos.splice(photoIndex, 1);
   }
   await hostel.save();
+  await removeUnreferencedHostelMedia(previousDocument);
+  res.status(204).end();
+}));
+
+router.delete("/documents/:documentId", asyncHandler(async (req, res) => {
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    owner: req.user._id,
+    kind: "hostelLicence",
+  }).select("+storedName +storagePath");
+  if (!document) throw new HttpError(404, "Hostel document not found.");
+  const [licenseUse, mediaUse] = await Promise.all([
+    License.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+    Hostel.exists({
+      $or: [{ logoDocument: document._id }, { "photos.document": document._id }],
+    }),
+  ]);
+  if (licenseUse || mediaUse) {
+    throw new HttpError(409, "This document is attached to an active hostel record.");
+  }
+  await removeDocumentRecord(document);
   res.status(204).end();
 }));
 
@@ -421,6 +470,9 @@ router.post("/:hostelId/licenses", allowRoles("MEMBER", "AREA_ADMIN"), asyncHand
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
   ]);
+  const application = await MembershipApplication.findOne({ user: req.user._id })
+    .sort({ createdAt: -1 })
+    .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt");
   await dispatchNotifications({
     recipients: [req.user, ...areaAdmins, ...statewideAdmins],
     eventKey: `license-uploaded:${license.id}`,
@@ -431,7 +483,21 @@ router.post("/:hostelId/licenses", allowRoles("MEMBER", "AREA_ADMIN"), asyncHand
       licenseId: String(license._id),
       hostelId: String(hostel._id),
       licenseType: input.type,
+      licenseNumber: input.licenseNumber,
+      issueDate: input.issueDate.toISOString(),
       expiryDate: input.expiryDate.toISOString(),
+      memberId: String(req.user._id),
+      memberName: req.user.ownerName,
+      memberIdNumber: req.user.memberIdNumber,
+      memberPhone: req.user.phone,
+      memberEmail: req.user.email,
+      membershipId: application?.membershipNumber ?? application?.applicationRef,
+      membershipStatus: application?.membershipStatus,
+      hostelName: hostel.name,
+      hostelCategory: hostel.category,
+      district: hostel.district,
+      registrationDate: application?.createdAt?.toISOString?.(),
+      status: license.status,
       area: hostel.area,
     },
   });
@@ -466,6 +532,9 @@ router.post("/:hostelId/licenses/:licenseId/renew", allowRoles("MEMBER", "AREA_A
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
   ]);
+  const application = await MembershipApplication.findOne({ user: req.user._id })
+    .sort({ createdAt: -1 })
+    .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt");
   await dispatchNotifications({
     recipients: [req.user, ...areaAdmins, ...statewideAdmins],
     eventKey: `license-renewal:${license.id}:${license.updatedAt?.getTime() ?? Date.now()}`,
@@ -476,7 +545,21 @@ router.post("/:hostelId/licenses/:licenseId/renew", allowRoles("MEMBER", "AREA_A
       licenseId: String(license._id),
       hostelId: String(hostel._id),
       licenseType: license.type,
+      licenseNumber: license.licenseNumber,
+      issueDate: license.issueDate.toISOString(),
       expiryDate: license.expiryDate.toISOString(),
+      memberId: String(req.user._id),
+      memberName: req.user.ownerName,
+      memberIdNumber: req.user.memberIdNumber,
+      memberPhone: req.user.phone,
+      memberEmail: req.user.email,
+      membershipId: application?.membershipNumber ?? application?.applicationRef,
+      membershipStatus: application?.membershipStatus,
+      hostelName: hostel.name,
+      hostelCategory: hostel.category,
+      district: hostel.district,
+      registrationDate: application?.createdAt?.toISOString?.(),
+      status: license.status,
       area: hostel.area,
     },
   });
@@ -504,10 +587,12 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
   license.history.push({ action: input.decision, licenseNumber: license.licenseNumber, issueDate: license.issueDate, expiryDate: license.expiryDate, document: license.document, actor: req.user._id, reason: input.reason });
   await license.save();
   const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
-    User.findById(license.owner).select("_id role"),
+    User.findById(license.owner).select("_id role ownerName email phone memberIdNumber"),
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
-    MembershipApplication.findOne({ user: license.owner }).select("_id"),
+    MembershipApplication.findOne({ user: license.owner })
+      .sort({ createdAt: -1 })
+      .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt"),
   ]);
   await dispatchNotifications({
     recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
@@ -519,8 +604,22 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
       licenseId: String(license._id),
       hostelId: String(hostel._id),
       applicationId: application?.id,
+      memberId: String(license.owner),
+      memberName: owner?.ownerName ?? application?.ownerName,
+      memberIdNumber: owner?.memberIdNumber,
+      memberPhone: owner?.phone ?? application?.phone,
+      memberEmail: owner?.email ?? application?.email,
+      membershipId: application?.membershipNumber ?? application?.applicationRef,
+      membershipStatus: application?.membershipStatus,
+      hostelName: hostel.name,
+      hostelCategory: hostel.category,
+      district: hostel.district,
       licenseType: license.type,
+      licenseNumber: license.licenseNumber,
+      issueDate: license.issueDate.toISOString(),
       expiryDate: license.expiryDate.toISOString(),
+      registrationDate: application?.createdAt?.toISOString?.(),
+      status: license.status,
       area: hostel.area,
     },
   });
@@ -529,15 +628,15 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
 }));
 
 router.get("/documents/:documentId/download", asyncHandler(async (req, res) => {
-  const document = await Document.findById(req.params.documentId).select("+storedName");
+  const document = await Document.findById(req.params.documentId).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Document not found.");
-  const canReview = ["SUPER_ADMIN", "ADMIN"].includes(req.user.role);
-  const inArea = req.user.role === "AREA_ADMIN" && document.hostel &&
-    (await Hostel.exists({ _id: document.hostel, area: { $in: req.user.assignedAreas } }));
-  if (!canReview && !inArea && String(document.owner) !== String(req.user._id)) {
+  const hostel = document.hostel
+    ? await Hostel.findById(document.hostel).select("area")
+    : null;
+  if (!canAccessPrivateDocument(req.user, document, { hostel })) {
     throw new HttpError(403, "You cannot access this document.");
   }
-  res.download(path.resolve(config.uploadDir, document.storedName), document.originalName);
+  res.download(getDocumentFilePath(document), document.originalName);
 }));
 
 module.exports = router;

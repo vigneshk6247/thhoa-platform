@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   Calendar,
@@ -10,16 +11,19 @@ import {
   Clock,
   Info,
   MapPin,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getScopedMemberNotifications } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
+import { NotificationDetails } from "@/components/portal/NotificationDetails";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default function MemberNotificationsPage() {
+  const router = useRouter();
   const {
     activeMember,
     areaAdmins,
@@ -66,10 +70,10 @@ export default function MemberNotificationsPage() {
       subtitle="Stay updated on meetings scheduled in your assigned area and your membership status."
     >
       {activeMember && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Header Bar with Bell + Unread Count + Mark All */}
           <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
@@ -78,8 +82,8 @@ export default function MemberNotificationsPage() {
                   </span>
                 )}
               </span>
-              <div>
-                <h2 className="font-heading text-base font-extrabold text-[#101E32]">
+              <div className="min-w-0">
+                <h2 className="break-words font-heading text-base font-extrabold text-[#101E32]">
                   {unreadCount} Unread Notifications • {activeMember.area}
                 </h2>
                 <p className="text-xs text-[#687586]">
@@ -168,7 +172,7 @@ export default function MemberNotificationsPage() {
                         )}
                       </span>
 
-                      <div className="space-y-2">
+                      <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant={item.read ? "muted" : "goldSolid"}>
                             {item.read ? "Read" : "Unread"}
@@ -182,7 +186,7 @@ export default function MemberNotificationsPage() {
                           </span>
                         </div>
 
-                        <h3 className="font-heading text-base font-extrabold text-[#101E32]">
+                        <h3 className="break-words font-heading text-base font-extrabold text-[#101E32]">
                           {item.meetingTitle ?? item.title}
                         </h3>
 
@@ -212,21 +216,44 @@ export default function MemberNotificationsPage() {
                             )}
                           </div>
                         )}
+                        <NotificationDetails
+                          notification={item}
+                          excludeKeys={
+                            item.category === "MEETING"
+                              ? ["meetingDate", "meetingTime", "meetingVenue"]
+                              : []
+                          }
+                        />
                       </div>
                     </div>
 
-                    {!item.read && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => markNotificationRead(item.id)}
-                        className="shrink-0"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Mark as Read</span>
-                      </Button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+                      {item.actionHref && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (!item.read) void markNotificationRead(item.id);
+                            router.push(item.actionHref!);
+                          }}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Open</span>
+                        </Button>
+                      )}
+                      {!item.read && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void markNotificationRead(item.id)}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Mark as Read</span>
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}

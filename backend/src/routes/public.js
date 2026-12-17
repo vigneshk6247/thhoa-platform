@@ -1,11 +1,11 @@
 const express = require("express");
 const fs = require("node:fs/promises");
-const path = require("node:path");
 const { z } = require("zod");
 const { config } = require("../config");
 const { Area, ContactEnquiry, Content, District, Document, Hostel, Meeting } = require("../models");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getAmountForTier } = require("../payments");
+const { getDocumentFilePath } = require("../uploadStorage");
 
 const router = express.Router();
 
@@ -28,9 +28,9 @@ router.get("/meeting-logos/:documentId", asyncHandler(async (req, res) => {
     _id: req.params.documentId,
     kind: "OTHER",
     mimeType: /^image\/(jpeg|png|webp)$/,
-  }).select("+storedName mimeType");
+  }).select("+storedName +storagePath mimeType");
   if (!document) throw new HttpError(404, "Meeting logo not found.");
-  const filePath = path.resolve(config.uploadDir, document.storedName);
+  const filePath = getDocumentFilePath(document);
   try {
     await fs.access(filePath);
   } catch (error) {
@@ -55,9 +55,9 @@ router.get("/hostels/:hostelId/media/:mediaId", asyncHandler(async (req, res) =>
     _id: documentId,
     hostel: hostel._id,
     mimeType: /^image\//,
-  }).select("+storedName mimeType");
+  }).select("+storedName +storagePath mimeType");
   if (!document) throw new HttpError(404, "Hostel media not found.");
-  const filePath = path.resolve(config.uploadDir, document.storedName);
+  const filePath = getDocumentFilePath(document);
   try {
     await fs.access(filePath);
   } catch (error) {
@@ -67,6 +67,30 @@ router.get("/hostels/:hostelId/media/:mediaId", asyncHandler(async (req, res) =>
   res.set({
     "Cache-Control": "public, max-age=3600",
     "Cross-Origin-Resource-Policy": "cross-origin",
+  });
+  res.type(document.mimeType).sendFile(filePath);
+}));
+
+router.get("/meetings/:meetingId/poster", asyncHandler(async (req, res) => {
+  const meeting = await Meeting.findById(req.params.meetingId).select("imageDocument");
+  if (!meeting?.imageDocument) throw new HttpError(404, "Meeting poster not found.");
+  const document = await Document.findOne({
+    _id: meeting.imageDocument,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath mimeType");
+  if (!document) throw new HttpError(404, "Meeting poster not found.");
+  const filePath = getDocumentFilePath(document);
+  try {
+    await fs.access(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw new HttpError(404, "Meeting poster file not found.");
+    throw error;
+  }
+  res.set({
+    "Cache-Control": "public, max-age=3600",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "X-Content-Type-Options": "nosniff",
   });
   res.type(document.mimeType).sendFile(filePath);
 }));

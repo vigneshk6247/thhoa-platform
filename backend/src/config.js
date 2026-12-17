@@ -1,7 +1,15 @@
 require("dotenv").config();
 
+const path = require("node:path");
+
+const nodeEnv = process.env.NODE_ENV || "development";
+const legacyUploadDir = path.resolve(process.env.UPLOAD_DIR || "./storage/private");
+
 const config = {
-  nodeEnv: process.env.NODE_ENV || "development",
+  nodeEnv,
+  trustProxyHops: process.env.TRUST_PROXY_HOPS === undefined
+    ? nodeEnv === "production" ? 1 : 0
+    : Number(process.env.TRUST_PROXY_HOPS),
   port: Number(process.env.PORT || 4000),
   apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.10:4000",
   frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.10:3000",
@@ -27,11 +35,23 @@ const config = {
   ordinaryFeePaise: Number(process.env.ORDINARY_MEMBERSHIP_FEE_PAISE || 300000),
   eliteFeePaise: Number(process.env.ELITE_MEMBERSHIP_FEE_PAISE || 2000000),
   branchFeePaise: Number(process.env.BRANCH_REGISTRATION_FEE_PAISE || 300000),
-  uploadDir: process.env.UPLOAD_DIR || "./storage/private",
+  uploadRoot: path.resolve(
+    __dirname,
+    "..",
+    process.env.UPLOAD_ROOT || "uploads"
+  ),
+  legacyUploadDir,
+  uploadDir: legacyUploadDir,
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 10),
 };
 
 function validateConfig() {
+  if (!Number.isInteger(config.trustProxyHops) || config.trustProxyHops < 0) {
+    throw new Error("TRUST_PROXY_HOPS must be a non-negative whole number.");
+  }
+  if (!Number.isInteger(config.maxUploadMb) || config.maxUploadMb < 1) {
+    throw new Error("MAX_UPLOAD_MB must be a positive whole number.");
+  }
   if (!config.mongoUri) throw new Error("MONGODB_URI must be configured.");
   if (!config.jwtSecret || config.jwtSecret.length < 32) {
     throw new Error("JWT_SECRET must contain at least 32 characters.");

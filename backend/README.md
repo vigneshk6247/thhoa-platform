@@ -49,6 +49,7 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `MONGODB_URI` | MongoDB connection string. Never commit it or print it in logs. |
 | `JWT_SECRET`, `OTP_SECRET` | Independent, randomly generated signing/secrets (32+ characters). |
 | `FRONTEND_ORIGIN` | Allowed frontend origin(s), comma-separated when needed. |
+| `TRUST_PROXY_HOPS` | Number of trusted reverse-proxy hops used to derive the client IP for rate limits. Defaults to `0` in development and `1` in production; set it to match the deployment topology. |
 | `OTP_DELIVERY_MODE` | `console` for local development; `smtp` for actual email delivery. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | SMTP mailer configuration. |
 | `OTP_TTL_MINUTES`, `OTP_RESEND_SECONDS` | OTP expiry and resend cooldown. Incorrect codes are limited to five attempts. |
@@ -56,10 +57,15 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `ORDINARY_MEMBERSHIP_FEE_PAISE`, `ELITE_MEMBERSHIP_FEE_PAISE` | Server-authoritative prices in paise. Defaults are ₹3,000 and ₹20,000. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Required when `PAYMENT_MODE=razorpay`. |
 | `ALLOW_DUMMY_PAYMENTS` | Must explicitly be `true` to permit demo payment in production. Keep false. |
-| `UPLOAD_DIR`, `MAX_UPLOAD_MB` | Private local upload directory and per-file size limit (10 MB default). |
+| `UPLOAD_ROOT`, `MAX_UPLOAD_MB` | Persistent upload root (defaults to `backend/uploads`) and per-file size limit (10 MB default). |
+| `UPLOAD_DIR` | Legacy read-only location for existing records without a stored path; new uploads do not use it. |
 | `COOKIE_SECURE` | Set true behind HTTPS in production. |
 
-Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. The current uploaded-file adapter stores files on a private local filesystem path; production must mount an encrypted, access-restricted, backed-up persistent volume and must not serve this directory statically. Use a private object-storage adapter before scaling to multiple API instances.
+The API-wide rate limit is 300 requests per 15 minutes per signed-in user, falling back to client IP for requests without a valid signed session. Login, registration, and OTP endpoints retain their stricter IP-based limits. `/auth/me` and `/auth/refresh` also have endpoint-specific limits. Configure `TRUST_PROXY_HOPS` to the exact number of trusted proxies in front of Express; do not enable trust for arbitrary forwarded headers.
+
+Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. Files are stored on disk under `UPLOAD_ROOT` in the `profiles/`, `hostels/`, `meetings/`, and `documents/` folders; MongoDB stores only document references and metadata. The uploads root is never mounted as a static web directory.
+
+For MilesWeb, set `UPLOAD_ROOT` to an absolute path in the persistent backend application directory (the default is the repository's `backend/uploads` directory). Keep this directory and its contents across code deployments: exclude it from deployment cleanup, release replacement, and temporary-file cleanup commands. Restrict filesystem permissions to the API account. Back up the upload directory together with MongoDB metadata, encrypt and access-restrict backups, and periodically test a restore. Keep the existing `UPLOAD_DIR` location available until legacy records without `storagePath` have been migrated; those records continue to resolve there.
 
 ### Seed the initial administrators
 
@@ -115,7 +121,7 @@ Remove those bootstrap values afterwards. Assign Area Admin scope to an existing
 
 1. Authenticated member creates a registration at `POST /api/v1/applications`. The API assigns the application reference and starts the application in `PAYMENT_PENDING`.
 2. Upload each required file to `POST /api/v1/applications/{applicationId}/documents` as `multipart/form-data` with `kind` and `file`. Required registration documents match the current frontend: `passportPhoto`, `nameBoardPhoto`, and `aadhaarCard`.
-3. The server enforces allowed PDF/JPEG/PNG content, checks the file signature, enforces size limits, stores files outside MongoDB, and stores metadata/hash in `Document`. Download is authorized through `GET /api/v1/applications/documents/{documentId}/download` or `GET /api/v1/hostels/documents/{documentId}/download`.
+3. The server checks MIME type, matching extension, file signature, and size; stores files outside MongoDB; and stores metadata/hash and an ownership reference in `Document`. Passport photos use `profiles/`; other application files use `documents/`. Download is authorized through `GET /api/v1/applications/documents/{documentId}/download` or `GET /api/v1/hostels/documents/{documentId}/download`. Unsubmitted application documents can be removed with `DELETE /api/v1/applications/documents/{documentId}` when no active record references them.
 4. Payment order creation is blocked until the required application documents have been uploaded.
 
 ### 3. Pay using the dummy gateway (local/demo)
@@ -151,16 +157,16 @@ Existing Ordinary annual members can start renewal with `POST /api/v1/payments/m
 ### 6. Member and association operations
 
 - Member and administrator profile: `GET/PATCH /api/v1/me/profile`. The profile response includes effective scope; statewide administrators receive the active area list.
-- Super Admin profile image: `POST/DELETE /api/v1/me/profile-photo`; the private image is streamed from `GET /api/v1/me/profile-photo`. Email changes use `POST /api/v1/auth/email-change/request` and `/verify`, reusing the registration OTP delivery, expiry, attempt, and hashing rules.
+- Administrator profile image: `POST/DELETE /api/v1/me/profile-photo`; the private image is streamed from `GET /api/v1/me/profile-photo`. Email changes use `POST /api/v1/auth/email-change/request` and `/verify`, reusing the registration OTP delivery, expiry, attempt, and hashing rules.
 - Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members can add branches after an active membership.
 - Hostel documents and licenses: upload with `POST /api/v1/hostels/{hostelId}/documents`; submit first-time licenses with `POST /api/v1/hostels/{hostelId}/licenses`; submit renewals with `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew`.
 - License review: `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/review`; Super Admin handles first-time review, assigned Area Admin handles renewals.
-- Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance. State Admins can schedule for one or more selected areas or all Tamil Nadu; they cannot edit, cancel, or update attendance.
+- Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance. Meeting logo and poster images are uploaded as private documents, then public image routes expose only images referenced by a meeting. State Admins can schedule for one or more selected areas or all Tamil Nadu; they cannot edit, cancel, or update attendance.
 - A daily scheduled worker creates deduplicated member notifications as a license approaches expiry and when it expires.
 - Membership data: approval creates a separate `Membership` record; `GET /api/v1/me/membership` returns the member's memberships and applications.
 - Areas and roles: `/api/v1/admin/areas` and `/api/v1/admin/area-admins` endpoints maintain Area Admin scope; `SUPER_ADMIN` is the only role that can change assignments. `/api/v1/admin/state-admins` assigns existing verified accounts to State President, State Secretary, Vice President, or Joint Secretary designations. All use the existing `ADMIN` role; the President and Secretary seats are unique and replacement is explicit.
 - Hostel directory media: Super Admins can update hostel directory details and upload/remove images for any hostel. Members and Area Admins retain owner-scoped access; statewide `ADMIN` accounts remain read-only.
-- Area Admin documents: `/api/v1/area-documents` upload/list and `/api/v1/admin/area-documents/{documentId}/review`. Super Admins can list all submissions and receive notifications for new submissions.
+- Area Admin documents: `/api/v1/area-documents` upload/list/download and `/api/v1/admin/area-documents/{documentId}/review`. Super Admins can list all submissions and receive notifications for new submissions. Area Admins can retrieve only their own private files; renewal versions remain linked in the document history.
 - Content and contact: public content is read from `/api/v1/public/content/...`; admin content authoring is under `/api/v1/admin/content`. Public enquiries use `/api/v1/public/enquiries` and staff review them under `/api/v1/admin/enquiries`.
 - Dashboard, licenses, member lists, membership and area certificates, documents and audit records have read endpoints under `/api/v1/admin`.
 
@@ -183,7 +189,7 @@ Swagger UI at `/api-docs` and the machine-readable document at `/api-docs.json` 
 
 - The API stores currency in **paise** and calculates fees on the server. Defaults follow the public membership page (₹3,000 Ordinary annual, ₹20,000 Elite lifetime). Confirm fees and per-branch policy with TNHOA before production.
 - MongoDB connection is configured only with `MONGODB_URI`; this project does not connect to or seed the production database automatically. MongoDB indexes are created by Mongoose when models initialize.
-- Files are private and are never served through a static route. Restrict filesystem permissions and backups; use encryption and a private object store for real Aadhaar/identity documents in production.
+- Files are private by default and are never served through a static route. Public image routes require an active hostel/meeting reference; private file routes authenticate and enforce role, owner, and area scope. Do not store Base64 file content in MongoDB. Restrict filesystem permissions and encrypt/access-restrict backups of the persistent upload directory.
 - Public content collections start empty. Seed/publish records through the admin endpoints or retain current frontend static content until a content migration is approved.
 - Payment settlement and membership activation use MongoDB transactions. Use MongoDB Atlas or another replica-set deployment; a standalone MongoDB server cannot perform these transactions.
 

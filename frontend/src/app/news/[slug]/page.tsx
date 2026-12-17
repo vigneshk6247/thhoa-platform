@@ -158,8 +158,8 @@ export default async function NewsDetailPage({
                     Key Takeaways
                   </h2>
                   <ul className="mt-4 space-y-3 text-sm text-[#172B43]">
-                    {article.keyTakeaways.map((point) => (
-                      <li key={point} className="flex items-start gap-3">
+                    {article.keyTakeaways.map((point, index) => (
+                      <li key={`${index}-${point}`} className="flex items-start gap-3">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                         <span>{point}</span>
                       </li>

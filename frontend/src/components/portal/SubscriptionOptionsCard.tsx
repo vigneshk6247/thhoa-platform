@@ -360,12 +360,12 @@ export function SubscriptionOptionsCard({
 
       {/* Purchase Lifetime Pack Demo Payment Dialog */}
       {purchaseOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-md rounded-3xl border border-[#D6A94F]/45 bg-[#101E32] p-6 text-white shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-3 sm:p-4">
+          <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-[#D6A94F]/45 bg-[#101E32] p-4 text-white shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6">
             <div className="flex items-center justify-between border-b border-white/15 pb-3.5">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <Crown className="h-5 w-5 text-[#D6A94F]" />
-                <h3 className="font-heading text-base font-extrabold text-white">
+                <h3 className="break-words font-heading text-base font-extrabold text-white">
                   Purchase Lifetime Subscription Pack
                 </h3>
               </div>

@@ -334,7 +334,7 @@ export function MemberLicenseSection({
   return (
     <div
       id="licenses"
-      className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-6"
+      className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
         <div>
@@ -367,7 +367,7 @@ export function MemberLicenseSection({
                   setSelectedFile(null);
                   setSubmissionNotice(null);
                 }}
-                className="h-10 min-w-64 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold normal-case text-[#101E32]"
+                className="h-10 w-full max-w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold normal-case text-[#101E32] sm:min-w-64"
               >
                 {memberHostels.map((hostel) => (
                   <option key={hostel.id} value={hostel.id}>
@@ -398,7 +398,7 @@ export function MemberLicenseSection({
           onSubmit={handleSubmit}
           noValidate
           className={cn(
-            "rounded-2xl border bg-[#FAF8F4] p-5 sm:p-6 space-y-5 transition-all duration-500",
+            "rounded-2xl border bg-[#FAF8F4] p-4 sm:p-6 space-y-5 transition-all duration-500",
             highlightForm
               ? "border-[#D6A94F] ring-4 ring-[#D6A94F]/45 shadow-lg"
               : "border-[#147D78]/45"
@@ -600,11 +600,12 @@ export function MemberLicenseSection({
             <p className="text-xs font-semibold text-red-600">{formError}</p>
           )}
 
-          <div className="flex justify-end gap-3 border-t border-[#E5E7EB] pt-3">
+          <div className="flex flex-col-reverse gap-3 border-t border-[#E5E7EB] pt-3 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="w-full sm:w-auto"
               disabled={uploadProgress !== null}
               onClick={() => setEditingType(null)}
             >
@@ -614,6 +615,7 @@ export function MemberLicenseSection({
               type="submit"
               variant="gold"
               size="sm"
+              className="w-full sm:w-auto"
               disabled={uploadProgress !== null}
             >
               {uploadProgress !== null ? "Uploading..." : "Upload & Submit"}

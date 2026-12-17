@@ -151,8 +151,8 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                       Typical Session Agenda
                     </p>
                     <ul className="mt-2.5 space-y-2 text-xs text-[#172B43]">
-                      {event.agenda.map((point) => (
-                        <li key={point} className="flex items-start gap-2">
+                      {event.agenda.map((point, index) => (
+                        <li key={`${index}-${point}`} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#147D78]" />
                           <span>{point}</span>
                         </li>

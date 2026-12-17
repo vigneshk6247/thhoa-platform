@@ -1,0 +1,10 @@
+*
+!.gitignore
+!profiles/
+!profiles/.gitkeep
+!hostels/
+!hostels/.gitkeep
+!meetings/
+!meetings/.gitkeep
+!documents/
+!documents/.gitkeep

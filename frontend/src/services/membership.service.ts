@@ -1,5 +1,5 @@
 import { getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
-import { apiRequest } from "@/services/api-client";
+import { apiRequest, apiUrl } from "@/services/api-client";
 import type { AuthUser } from "@/services/auth.service";
 import type {
   DocumentKind,
@@ -92,6 +92,13 @@ export const membershipService = {
     );
   },
 
+  deleteApplicationDocument(documentId: string) {
+    return apiRequest<void>(
+      `/applications/documents/${encodeURIComponent(documentId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   async submitApplication(
     draft: OwnerRegistrationDraft,
     user: AuthUser,
@@ -156,6 +163,7 @@ export interface BackendApplication {
     id?: string;
     memberIdNumber?: string;
     role?: AuthUser["role"];
+    profilePhotoDocument?: string;
   } | null;
   applicationRef: string;
   ownerName: string;
@@ -254,6 +262,10 @@ export function mapBackendApplication(
   const passportPhoto = application.documents?.find(
     (document) => document.kind === "passportPhoto"
   );
+  const profilePhotoDocumentId =
+    typeof application.user === "object"
+      ? application.user?.profilePhotoDocument
+      : undefined;
   return {
     id: resolvedUserId,
     memberIdNumber:
@@ -271,6 +283,14 @@ export function mapBackendApplication(
     ownerPhoto:
       mappedDocuments.passportPhoto?.previewUrl ?? "/images/user-icon.webp",
     ownerPhotoDocumentId: passportPhoto?.id,
+    profilePhotoDocumentId,
+    profilePhotoUrl: user?.profilePhotoUrl
+      ? apiUrl(user.profilePhotoUrl)
+      : profilePhotoDocumentId && resolvedUserId
+        ? apiUrl(
+            `/admin/profile-photos/${encodeURIComponent(resolvedUserId)}?v=${encodeURIComponent(profilePhotoDocumentId)}`
+          )
+        : undefined,
     phone: application.phone,
     email: application.email,
     hostelName: application.hostelName,

@@ -29,7 +29,8 @@ async function resolveOriginalBlob(license: HostelLicenseRecord): Promise<{
 } | null> {
   if (license.backendDocumentId) {
     const blob = await apiDownload(
-      `/hostels/documents/${encodeURIComponent(license.backendDocumentId)}/download`
+      license.backendDownloadPath ??
+        `/hostels/documents/${encodeURIComponent(license.backendDocumentId)}/download`
     );
     return {
       blob,

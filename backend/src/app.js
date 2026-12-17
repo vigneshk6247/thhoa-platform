@@ -4,12 +4,12 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
 const swaggerUi = require("swagger-ui-express");
 const YAML = require("yaml");
 const mongoose = require("mongoose");
 const { config } = require("./config");
 const { HttpError } = require("./http");
+const { createApiRateLimiter, createIpRateLimiter } = require("./rateLimit");
 const authRoutes = require("./routes/auth");
 const applicationRoutes = require("./routes/applications");
 const { router: paymentRoutes, handleWebhook } = require("./routes/payments");
@@ -27,7 +27,7 @@ const allowedOrigins = [
   "http://localhost:4000",
 ];
 
-if (config.nodeEnv === "production") app.set("trust proxy", 1);
+app.set("trust proxy", config.trustProxyHops);
 app.disable("x-powered-by");
 app.use("/api-docs", helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openapiDocument, {
   explorer: true,
@@ -75,24 +75,22 @@ app.get("/health", (req, res) => {
 });
 app.get("/api-docs.json", (req, res) => res.json(openapiDocument));
 
-const generalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 300,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
+let authMeRequestCount = 0;
+app.use("/api/v1/auth/me", (req, res, next) => {
+  if (config.nodeEnv === "development" && req.method === "GET") {
+    authMeRequestCount += 1;
+    console.debug(`[auth] GET /api/v1/auth/me request #${authMeRequestCount}`);
+  }
+  next();
 });
-const createAuthLimiter = (limit) => rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-});
-const registrationLimiter = createAuthLimiter(10);
-const otpVerificationLimiter = createAuthLimiter(30);
-const otpResendLimiter = createAuthLimiter(10);
-const loginLimiter = createAuthLimiter(10);
-const emailChangeRequestLimiter = createAuthLimiter(10);
-const emailChangeVerificationLimiter = createAuthLimiter(30);
+
+const generalLimiter = createApiRateLimiter(300);
+const registrationLimiter = createIpRateLimiter(10);
+const otpVerificationLimiter = createIpRateLimiter(30);
+const otpResendLimiter = createIpRateLimiter(10);
+const loginLimiter = createIpRateLimiter(10);
+const emailChangeRequestLimiter = createIpRateLimiter(10);
+const emailChangeVerificationLimiter = createIpRateLimiter(30);
 app.use("/api/v1", generalLimiter);
 api.use("/auth/register", registrationLimiter);
 api.use("/auth/verify-otp", otpVerificationLimiter);

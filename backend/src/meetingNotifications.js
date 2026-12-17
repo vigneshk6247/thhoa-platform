@@ -28,4 +28,22 @@ function targetedMemberApplicationFilter(scope, membershipApplicationIds, now = 
   };
 }
 
-module.exports = { resolveMeetingNotificationScope, targetedMemberApplicationFilter };
+function memberNotificationRecipients(applications) {
+  const recipients = new Map();
+  for (const application of applications) {
+    const userId = application.user?._id ?? application.user?.id;
+    if (!userId) continue;
+    const recipientId = String(userId);
+    recipients.set(recipientId, {
+      _id: recipientId,
+      targetRole: "MEMBER",
+    });
+  }
+  return [...recipients.values()];
+}
+
+module.exports = {
+  resolveMeetingNotificationScope,
+  targetedMemberApplicationFilter,
+  memberNotificationRecipients,
+};

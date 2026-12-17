@@ -18,6 +18,57 @@ function recipientPriority(recipient) {
   return priority[roleForRecipient(recipient)] ?? 0;
 }
 
+function getNotificationActionHref(targetRole, category, data) {
+  const memberId = data.applicationId ?? data.memberId;
+  const memberQuery = memberId
+    ? `?memberId=${encodeURIComponent(String(memberId))}`
+    : "";
+  const meetingQuery = data.meetingId
+    ? `?meetingId=${encodeURIComponent(String(data.meetingId))}`
+    : "";
+  const licenseQuery = data.licenseId
+    ? `?licenseId=${encodeURIComponent(String(data.licenseId))}`
+    : "";
+  const areaDocumentQuery = data.areaDocumentId
+    ? `&documentId=${encodeURIComponent(String(data.areaDocumentId))}`
+    : "";
+
+  if (targetRole === "MEMBER") {
+    if (category === "MEETING" || category === "ATTENDANCE") {
+      return `/member/meetings${meetingQuery}`;
+    }
+    if (category === "LICENSE_EXPIRY" || category.startsWith("LICENSE_") || category === "HOSTEL") {
+      return `/member/hostels${data.hostelId ? `?hostelId=${encodeURIComponent(String(data.hostelId))}` : ""}`;
+    }
+    if (category === "AREA_ASSIGNMENT") return "/member/profile";
+    if (category === "MEMBERSHIP" || category === "REGISTRATION") return "/member/membership";
+    return "/member/notifications";
+  }
+
+  const isAreaAdmin = targetRole === "AREA_EXECUTIVE";
+  if (category === "MEETING" || category === "ATTENDANCE") {
+    return `${isAreaAdmin ? "/admin/area/meetings" : "/admin/meetings"}${meetingQuery}`;
+  }
+  if (category === "LICENSE_EXPIRY" || category.startsWith("LICENSE_")) {
+    return `${isAreaAdmin ? "/admin/area/licenses" : "/admin/licenses"}${licenseQuery}`;
+  }
+  if (category === "AREA_ADMIN_DOCUMENT") {
+    return isAreaAdmin
+      ? `/admin/area/documents${data.areaDocumentId ? `?documentId=${encodeURIComponent(String(data.areaDocumentId))}` : ""}`
+      : `/admin/licenses?tab=area-docs${areaDocumentQuery}`;
+  }
+  if (category === "AREA_ASSIGNMENT") {
+    return isAreaAdmin ? "/admin/area/profile" : `/admin/executives${memberQuery}`;
+  }
+  if (category === "REGISTRATION") {
+    return `${isAreaAdmin ? "/admin/area/members" : "/admin/approvals"}${memberQuery}`;
+  }
+  if (category === "MEMBERSHIP" || category === "HOSTEL") {
+    return `${isAreaAdmin ? "/admin/area/members" : "/admin/members"}${memberQuery}`;
+  }
+  return isAreaAdmin ? "/admin/area/notifications" : "/admin/notifications";
+}
+
 function buildNotificationEntries({
   recipients,
   eventKey,
@@ -50,7 +101,10 @@ function buildNotificationEntries({
       category,
       data: {
         ...data,
+        description: data.description ?? message,
         targetRole,
+        actionHref:
+          data.actionHref ?? getNotificationActionHref(targetRole, category, data),
         ...(targetRole === "MEMBER"
           ? { targetMemberId: recipientId }
           : { targetAdminId: recipientId }),
@@ -87,4 +141,8 @@ async function dispatchNotifications(options) {
   return entries.length;
 }
 
-module.exports = { buildNotificationEntries, dispatchNotifications };
+module.exports = {
+  buildNotificationEntries,
+  dispatchNotifications,
+  getNotificationActionHref,
+};

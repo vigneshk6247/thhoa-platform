@@ -340,7 +340,7 @@ export function HostelMediaGallery({
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[80] bg-[#0B1728]/85 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-[80] w-[95vw] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-white/15 bg-[#101E32] text-white shadow-2xl">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-[80] max-h-[92dvh] w-[95vw] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-3xl border border-white/15 bg-[#101E32] text-white shadow-2xl">
             {activeEntry && (
               <div>
                 <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
@@ -364,12 +364,12 @@ export function HostelMediaGallery({
                   </Dialog.Close>
                 </div>
 
-                <div className="relative flex min-h-[300px] max-h-[65vh] items-center justify-center bg-[#0B1728] p-4">
+                <div className="relative flex min-h-[200px] max-h-[65vh] items-center justify-center bg-[#0B1728] p-3 sm:min-h-[300px] sm:p-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={resolvedFullUrl ?? activeEntry.src}
                     alt={activeEntry.label}
-                    className="max-h-[58vh] w-auto rounded-2xl object-contain"
+                    className="max-h-[58vh] w-auto max-w-full rounded-2xl object-contain"
                   />
 
                   {lightboxEntries.length > 1 && (

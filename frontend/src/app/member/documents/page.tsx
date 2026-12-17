@@ -47,7 +47,7 @@ export default function MemberDocumentsPage() {
       subtitle="Manage your identity verification files and statutory hostel licenses (upload, preview, renew, and download)."
     >
       {activeMember && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="flex items-start gap-3 rounded-2xl border border-[#147D78]/30 bg-white p-5 text-xs text-[#172B43]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
             <p className="leading-relaxed">
@@ -105,7 +105,7 @@ export default function MemberDocumentsPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-4">
+            <div className="flex flex-col items-stretch justify-between gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:items-center">
               <div className="flex items-center gap-2 text-xs text-[#687586]">
                 <CheckCircle2 className="h-4 w-4 text-[#147D78]" />
                 <span>
@@ -118,6 +118,7 @@ export default function MemberDocumentsPage() {
                 variant="gold"
                 size="default"
                 onClick={handleSaveDocuments}
+                className="w-full sm:w-auto"
               >
                 <Save className="h-4 w-4" />
                 <span>Save Verification Documents</span>

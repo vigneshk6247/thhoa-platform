@@ -1,14 +1,9 @@
 const express = require("express");
-const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const multer = require("multer");
 const { z } = require("zod");
-const { config } = require("../config");
-const { matchesDeclaredFileType } = require("../fileValidation");
 const { protect, allowRoles } = require("../auth");
-const { Meeting, Attendance, User, MembershipApplication, Membership, Area, Document } = require("../models");
+const { Meeting, Attendance, User, MembershipApplication, Membership, Area, Document, Hostel, License, AreaDocument } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
+const { notifyMeeting } = require("../meetingNotificationService");
 const { dispatchNotifications } = require("../notificationDispatch");
 const { canEditMeeting, canManageMeetingAttendance } = require("../meetingPermissions");
 const {
@@ -17,32 +12,51 @@ const {
   matchingExecutiveAreas,
 } = require("../meetingEligibility");
 const {
-  resolveMeetingNotificationScope,
-  targetedMemberApplicationFilter,
-} = require("../meetingNotifications");
+  singleUpload,
+  createDocumentRecord,
+  getDocumentFilePath,
+  removeDocumentRecord,
+} = require("../uploadStorage");
 
 const router = express.Router();
 router.use(protect);
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: async (req, file, callback) => {
-      try {
-        const directory = path.resolve(config.uploadDir);
-        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-        callback(null, directory);
-      } catch (error) {
-        callback(error);
-      }
+async function notifyAttendance(req, meeting, member, attendance, status, action) {
+  const date = meeting.date.toISOString().slice(0, 10);
+  const statusLabel = status.toLowerCase();
+  return dispatchNotifications({
+    recipients: [{ _id: member.id, role: "MEMBER" }],
+    eventKey: `attendance:${attendance.id}:${status}:${attendance.updatedAt?.getTime() ?? Date.now()}`,
+    title: `Attendance ${action} — ${meeting.title}`,
+    message: `${member.ownerName} was marked ${statusLabel} for ${meeting.title} on ${date}.`,
+    category: "ATTENDANCE",
+    data: {
+      meetingId: String(meeting._id),
+      meetingTitle: meeting.title,
+      meetingDate: date,
+      meetingTime: `${meeting.startTime} – ${meeting.endTime}`,
+      meetingVenue: `${meeting.venue}, ${meeting.address}`,
+      area: meeting.areas?.length ? meeting.areas.join(", ") : meeting.area,
+      memberId: String(member.id),
+      memberName: member.ownerName,
+      memberIdNumber: member.memberIdNumber,
+      attendanceStatus: status,
+      status,
+      verificationMethod: attendance.verificationMethod,
+      checkedInAt: attendance.checkedInAt?.toISOString?.(),
+      recordedByName: req.user.ownerName,
+      manualReason: attendance.manualReason,
     },
-    filename: (req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 },
-  fileFilter: (req, file, callback) => {
-    const accepted = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
-    callback(accepted ? null : new HttpError(415, "Meeting logos must be JPEG, PNG, or WebP images."), accepted);
-  },
-});
+  });
+}
+
+const meetingImageUrl = z.string().url().max(2048).refine((value) => {
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}, "Meeting image URLs must use HTTP or HTTPS.");
 
 const meetingInput = z.object({
   title: z.string().trim().min(4).max(200),
@@ -58,9 +72,10 @@ const meetingInput = z.object({
   agenda: z.array(z.string().trim().min(1).max(300)).max(30).default([]),
   additionalDetails: z.string().trim().max(1000).optional(),
   posterTemplate: z.enum(["navy-gold", "teal-community", "white-institutional"]).default("navy-gold"),
-  customLogoUrl: z.string().url().max(2048).optional(),
+  customLogoUrl: meetingImageUrl.optional(),
   customLogoDocumentId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
-  imageUrl: z.string().url().max(2048).optional(),
+  imageUrl: meetingImageUrl.optional(),
+  imageDocumentId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
   targetAudience: z.enum(["ALL_MEMBERS_AND_EXECUTIVES", "ONLY_AREA_EXECUTIVES"]).default("ALL_MEMBERS_AND_EXECUTIVES"),
 });
 
@@ -346,95 +361,47 @@ async function validateMeetingAreas(areas) {
   }
 }
 
-async function notifyMeeting(meeting, verb, previousScope) {
-  const {
-    areas,
-    notificationAreas,
-    isStatewide,
-    notifyAllAreaExecutives,
-    notifyMembers,
-  } =
-    resolveMeetingNotificationScope(meeting, previousScope);
-  const recipients = [];
-  if (notifyMembers) {
-    const now = new Date();
-    const activeMemberships = await Membership.find({
-      status: "ACTIVE",
-      $or: [{ validityDate: null }, { validityDate: { $gt: now } }],
-    }).select("application").lean();
-    const applicationIds = activeMemberships.map((membership) => membership.application);
-    const apps = applicationIds.length
-      ? await MembershipApplication.find(
-          targetedMemberApplicationFilter(
-            { memberAreas: areas, isStatewide },
-            applicationIds,
-            now
-          )
-        ).select("user").populate({
-          path: "user",
-          match: { status: "ACTIVE", role: "MEMBER" },
-          select: "role status",
-        })
-      : [];
-    recipients.push(
-      ...apps
-        .filter((app) => app.user)
-        .map((app) => ({ _id: app.user, targetRole: "MEMBER" }))
-    );
-  }
-  const [areaAdmins, statewideAdmins, scheduler] = await Promise.all([
-    User.find(
-      areaExecutiveFilter(
-        notifyAllAreaExecutives ? ["All Tamil Nadu"] : notificationAreas
-      )
-    ).select("_id role"),
-    User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
-    User.findById(meeting.createdBy).select("_id role"),
+async function removeUnusedMeetingMedia(document) {
+  if (!document || document.application) return;
+  const [meetingUse, hostelUse, licenseUse, areaDocumentUse, userUse] = await Promise.all([
+    Meeting.exists({
+      $or: [{ customLogoDocument: document._id }, { imageDocument: document._id }],
+    }),
+    Hostel.exists({
+      $or: [{ logoDocument: document._id }, { "photos.document": document._id }],
+    }),
+    License.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+    AreaDocument.exists({
+      $or: [{ document: document._id }, { "history.document": document._id }],
+    }),
+    User.exists({ profilePhotoDocument: document._id }),
   ]);
-  recipients.push(...areaAdmins);
-  recipients.push(...statewideAdmins);
-  if (scheduler) recipients.push(scheduler);
-  const message = `${meeting.title} (${meeting.date.toISOString().slice(0, 10)}) has been ${verb}.`;
-  const eventKey = `meeting:${meeting.id}:${verb}:${meeting.updatedAt?.getTime() ?? meeting.createdAt?.getTime() ?? Date.now()}`;
-  await dispatchNotifications({
-    recipients,
-    eventKey,
-    title: scheduler && String(scheduler._id) === String(meeting.createdBy)
-      ? `Meeting ${verb} — ${meeting.title}`
-      : `Meeting ${verb}`,
-    message,
-    category: "MEETING",
-    data: {
-      meetingId: String(meeting._id),
-      meetingTitle: meeting.title,
-      meetingDate: meeting.date.toISOString().slice(0, 10),
-      meetingTime: `${meeting.startTime} – ${meeting.endTime}`,
-      meetingVenue: `${meeting.venue}, ${meeting.address}`,
-      area: isStatewide ? "All Tamil Nadu" : areas.join(", "),
-      areas,
-      targetAudience: meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES",
-      previousAreas: previousScope?.areas,
-      action: verb,
-    },
-  });
+  if (!meetingUse && !hostelUse && !licenseUse && !areaDocumentUse && !userUse) {
+    await removeDocumentRecord(document);
+  }
 }
 
-router.post("/logo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), upload.single("file"), asyncHandler(async (req, res) => {
+const meetingImageTypes = ["image/jpeg", "image/png", "image/webp"];
+
+router.post("/logo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), singleUpload("meetings", { allowedMimeTypes: meetingImageTypes }), asyncHandler(async (req, res) => {
   if (!req.file) throw new HttpError(400, "A meeting logo image is required.");
-  const buffer = await fs.readFile(req.file.path);
-  if (!matchesDeclaredFileType(req.file, buffer)) {
-    await fs.rm(req.file.path, { force: true });
-    throw new HttpError(415, "File content does not match its declared image type.");
-  }
-  const document = await Document.create({
+  const document = await createDocumentRecord(req.file, {
     owner: req.user._id,
     kind: "OTHER",
-    originalName: path.basename(req.file.originalname),
-    storedName: req.file.filename,
-    mimeType: req.file.mimetype,
-    size: req.file.size,
-    sha256: crypto.createHash("sha256").update(buffer).digest("hex"),
   });
+  req.markUploadPersisted();
+  res.status(201).json({ documentId: String(document._id) });
+}));
+
+router.post("/poster", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), singleUpload("meetings", { allowedMimeTypes: meetingImageTypes }), asyncHandler(async (req, res) => {
+  if (!req.file) throw new HttpError(400, "A meeting poster image is required.");
+  const document = await createDocumentRecord(req.file, {
+    owner: req.user._id,
+    kind: "OTHER",
+  });
+  req.markUploadPersisted();
   res.status(201).json({ documentId: String(document._id) });
 }));
 
@@ -443,13 +410,29 @@ router.delete("/logo/:documentId", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMI
     _id: req.params.documentId,
     owner: req.user._id,
     kind: "OTHER",
-  }).select("+storedName");
+  }).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Meeting logo not found.");
-  if (await Meeting.exists({ customLogoDocument: document._id })) {
-    throw new HttpError(409, "This logo is already attached to a meeting.");
+  if (await Meeting.exists({
+    $or: [{ customLogoDocument: document._id }, { imageDocument: document._id }],
+  })) {
+    throw new HttpError(409, "This image is already attached to a meeting.");
   }
-  await fs.rm(path.resolve(config.uploadDir, document.storedName), { force: true });
-  await document.deleteOne();
+  await removeDocumentRecord(document);
+  res.status(204).end();
+}));
+
+router.delete("/poster/:documentId", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    owner: req.user._id,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath");
+  if (!document) throw new HttpError(404, "Meeting poster image not found.");
+  if (await Meeting.exists({ imageDocument: document._id })) {
+    throw new HttpError(409, "This poster image is already attached to a meeting.");
+  }
+  await removeDocumentRecord(document);
   res.status(204).end();
 }));
 
@@ -474,7 +457,7 @@ router.get("/", asyncHandler(async (req, res) => {
     filter.targetAudience = { $ne: "ONLY_AREA_EXECUTIVES" };
   }
   const [meetings, total] = await Promise.all([
-    Meeting.find(filter).populate("createdBy", "ownerName role").populate("customLogoDocument", "originalName").sort({ date: 1 }).skip(skip).limit(limit),
+    Meeting.find(filter).populate("createdBy", "ownerName role").populate("customLogoDocument", "originalName").populate("imageDocument", "originalName").sort({ date: 1 }).skip(skip).limit(limit),
     Meeting.countDocuments(filter),
   ]);
   const items = meetings.map((meeting) => {
@@ -504,10 +487,21 @@ router.post("/", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(
     });
     if (!logo) throw new HttpError(400, "Upload a valid meeting logo first.");
   }
+  if (input.imageDocumentId) {
+    const poster = await Document.findOne({
+      _id: input.imageDocumentId,
+      owner: req.user._id,
+      kind: "OTHER",
+      mimeType: /^image\/(jpeg|png|webp)$/,
+    });
+    if (!poster) throw new HttpError(400, "Upload a valid meeting poster image first.");
+  }
   const primaryArea = areas[0];
   const meeting = await Meeting.create({
     ...input,
     customLogoDocument: input.customLogoDocumentId,
+    imageDocument: input.imageDocumentId ?? undefined,
+    imageUrl: input.imageDocumentId ? undefined : input.imageUrl,
     area: primaryArea,
     areas,
     createdBy: req.user._id,
@@ -555,8 +549,42 @@ router.patch("/:meetingId", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), as
     }
     delete input.customLogoDocumentId;
   }
+  const previousImageDocument = meeting.imageDocument
+    ? await Document.findById(meeting.imageDocument).select("+storedName +storagePath")
+    : null;
+  const previousLogoDocument = meeting.customLogoDocument
+    ? await Document.findById(meeting.customLogoDocument).select("+storedName +storagePath")
+    : null;
+  if (input.imageDocumentId !== undefined) {
+    if (input.imageDocumentId) {
+      const poster = await Document.findOne({
+        _id: input.imageDocumentId,
+        owner: req.user._id,
+        kind: "OTHER",
+        mimeType: /^image\/(jpeg|png|webp)$/,
+      });
+      if (!poster) throw new HttpError(400, "Upload a valid meeting poster image first.");
+      meeting.imageDocument = poster._id;
+      meeting.imageUrl = undefined;
+    } else {
+      meeting.imageDocument = undefined;
+      meeting.imageUrl = undefined;
+    }
+    delete input.imageDocumentId;
+  } else if (input.imageUrl !== undefined) {
+    meeting.imageDocument = undefined;
+  }
+  if (input.customLogoDocumentId === undefined && input.customLogoUrl !== undefined) {
+    meeting.customLogoDocument = undefined;
+  }
   Object.assign(meeting, input, { area: nextAreas[0], areas: nextAreas });
   await meeting.save();
+  if (previousImageDocument && String(previousImageDocument._id) !== String(meeting.imageDocument ?? "")) {
+    await removeUnusedMeetingMedia(previousImageDocument);
+  }
+  if (previousLogoDocument && String(previousLogoDocument._id) !== String(meeting.customLogoDocument ?? "")) {
+    await removeUnusedMeetingMedia(previousLogoDocument);
+  }
   await notifyMeeting(meeting, "updated", previousScope);
   await audit(req, "MEETING_UPDATED", "Meeting", meeting.id);
   res.json({ meeting });
@@ -675,6 +703,7 @@ router.post("/:meetingId/attendance/check-in", allowRoles("SUPER_ADMIN", "ADMIN"
     throw new HttpError(409, "No profile photo is available for identity comparison. Use manual attendance with a reason.");
   }
   const attendance = await recordAttendance(req, meeting, member, "QR");
+  await notifyAttendance(req, meeting, member, attendance, "PRESENT", "recorded");
   await audit(req, "MEETING_ATTENDANCE_QR_CHECK_IN", "Attendance", attendance.id, {
     meetingId: meeting.id,
     memberId: member.id,
@@ -695,6 +724,7 @@ router.post("/:meetingId/attendance/manual", allowRoles("SUPER_ADMIN", "ADMIN", 
   assertAttendanceOpen(meeting);
   const member = await findEligibleAttendanceMember(identifier, meeting);
   const attendance = await recordAttendance(req, meeting, member, "MANUAL", reason);
+  await notifyAttendance(req, meeting, member, attendance, "PRESENT", "recorded");
   await audit(req, "MEETING_ATTENDANCE_MANUAL_CHECK_IN", "Attendance", attendance.id, {
     meetingId: meeting.id,
     memberId: member.id,
@@ -811,6 +841,9 @@ router.put("/:meetingId/attendance/:memberId", allowRoles("SUPER_ADMIN", "ADMIN"
     verificationMethod: "MANUAL",
     reason,
   });
+  if (previous?.status !== status) {
+    await notifyAttendance(req, meeting, member, attendance, status, "updated");
+  }
   res.json({ attendance });
 }));
 

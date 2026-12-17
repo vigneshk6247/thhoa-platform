@@ -195,7 +195,7 @@ export function DocumentDropzone({
   const displayError = localError || error;
 
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
+    <div className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="font-heading text-sm font-bold text-[#101E32]">

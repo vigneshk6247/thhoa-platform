@@ -67,7 +67,7 @@ export function AdminShell({
   } = usePortal();
 
   const pendingCount = members.filter(
-    (m) => m.applicationStatus === "PENDING_APPROVAL"
+    (m) => m.applicationStatus === "PENDING_APPROVAL",
   ).length;
 
   const scopedNotifs = getScopedAdminNotifications(notifications, activeAdmin);
@@ -77,7 +77,7 @@ export function AdminShell({
   const assignedAreaLabel = formatAdminAssignedAreas(activeAdmin);
   const statewideLicenseStats = computeMemberLicenseStats(members);
   const pendingAreaDocsCount = areaAdminDocuments.filter(
-    (d) => computeAreaDocEffectiveStatus(d) === "PENDING"
+    (d) => computeAreaDocEffectiveStatus(d) === "PENDING",
   ).length;
   const myAreaDocsAttentionCount = activeAdmin
     ? areaAdminDocuments.filter((d) => {
@@ -93,7 +93,7 @@ export function AdminShell({
   const areaLicenseStats = computeMemberLicenseStats(
     assignedAreas.length > 0
       ? filterMembersByAreas(members, assignedAreas)
-      : []
+      : [],
   );
 
   type NavEntry = {
@@ -118,8 +118,10 @@ export function AdminShell({
       href: "/admin/licenses",
       icon: FileSpreadsheet,
       badge:
-        statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount > 0
-          ? statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount
+        statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount >
+        0
+          ? statewideLicenseStats.pendingFirstTimeApprovals +
+            pendingAreaDocsCount
           : undefined,
     },
     { label: "District & Area Management", href: "/admin/areas", icon: MapPin },
@@ -147,7 +149,11 @@ export function AdminShell({
   ];
 
   const areaAdminNav: NavEntry[] = [
-    { label: "Dashboard", href: "/admin/area/dashboard", icon: LayoutDashboard },
+    {
+      label: "Dashboard",
+      href: "/admin/area/dashboard",
+      icon: LayoutDashboard,
+    },
     { label: "Area Members", href: "/admin/area/members", icon: Users },
     { label: "My Hostels", href: "/admin/area/hostels", icon: Building2 },
     {
@@ -172,6 +178,11 @@ export function AdminShell({
       href: "/admin/area/notifications",
       icon: Bell,
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+    },
+    {
+      label: "Certificates & ID Cards",
+      href: "/admin/certificates",
+      icon: Award,
     },
     { label: "Subscription", href: "/admin/area/subscription", icon: Crown },
     { label: "Profile", href: "/admin/area/profile", icon: User },
@@ -257,7 +268,9 @@ export function AdminShell({
             {/* Admin Notification Bell */}
             <Link
               href={
-                isStatewide ? "/admin/notifications" : "/admin/area/notifications"
+                isStatewide
+                  ? "/admin/notifications"
+                  : "/admin/area/notifications"
               }
               aria-label="Admin notifications"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15"
@@ -331,7 +344,12 @@ export function AdminShell({
             <div className="min-w-0 break-words text-left text-xs text-slate-300 sm:text-right">
               <p className="font-semibold text-white">{activeAdmin.name}</p>
               <p>{activeAdmin.title}</p>
-              <p className="text-[#D6A94F]">Scope: {activeAdmin.assignedArea}</p>
+              <p className="text-[#D6A94F]">
+                Scope:{" "}
+                {activeAdmin?.role === "AREA_ADMIN"
+                  ? activeAdmin.assignedArea
+                  : "STATEWIDE"}
+              </p>
             </div>
           </div>
 
@@ -371,14 +389,14 @@ export function AdminShell({
                           "flex min-h-11 shrink-0 snap-start items-center justify-between gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
                           isActive
                             ? "bg-[#101E32] text-white"
-                            : "text-[#172B43] hover:bg-[#F4F2ED]"
+                            : "text-[#172B43] hover:bg-[#F4F2ED]",
                         )}
                       >
                         <span className="flex items-center gap-2.5">
                           <Icon
                             className={cn(
                               "h-4 w-4 shrink-0",
-                              isActive ? "text-[#D6A94F]" : "text-[#147D78]"
+                              isActive ? "text-[#D6A94F]" : "text-[#147D78]",
                             )}
                           />
                           <span>{item.label}</span>
@@ -425,8 +443,8 @@ export function AdminShell({
                             : "/admin/area/dashboard"
                         }
                       >
-                        Return to{" "}
-                        {isStatewide ? "Admin" : "Area Admin"} Dashboard
+                        Return to {isStatewide ? "Admin" : "Area Admin"}{" "}
+                        Dashboard
                       </Link>
                     </Button>
                   </div>
@@ -438,10 +456,15 @@ export function AdminShell({
                       <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                       <div>
                         <p className="font-bold text-[#101E32]">
-                          Admin Read-Only Access ({activeAdmin.designation || activeAdmin.title})
+                          Admin Read-Only Access (
+                          {activeAdmin.designation || activeAdmin.title})
                         </p>
                         <p className="mt-0.5 text-[#687586]">
-                          You have full view access across all TNHOA association records, receive all system notifications, and can schedule meetings. Editing, approving, rejecting, suspending, or deleting records is reserved for the Super Admin (Treasurer).
+                          You have full view access across all TNHOA association
+                          records, receive all system notifications, and can
+                          schedule meetings. Editing, approving, rejecting,
+                          suspending, or deleting records is reserved for the
+                          Super Admin (Treasurer).
                         </p>
                       </div>
                     </div>

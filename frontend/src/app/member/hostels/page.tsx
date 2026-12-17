@@ -9,7 +9,9 @@ export default function MemberHostelsPage() {
       title="Hostel & PG Branch Management"
       subtitle="Add and manage multiple hostel branches under your approved TNHOA membership."
     >
-      <HostelManagementWorkspace actor="MEMBER" />
+      <div className="min-w-0">
+        <HostelManagementWorkspace actor="MEMBER" />
+      </div>
     </MemberShell>
   );
 }

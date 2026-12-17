@@ -59,7 +59,7 @@ function CertificateSurface({
     <div className="relative overflow-hidden rounded-2xl border-4 border-[#101E32] bg-[#FAF8F4] p-2 shadow-xl">
       <div className="rounded-xl border-2 border-[#D6A94F] bg-[#FAF8F4] overflow-hidden">
         {/* Top Institutional Banner */}
-        <div className="flex flex-wrap items-center gap-4 bg-[#101E32] px-6 py-5 text-white">
+        <div className="flex flex-wrap items-center gap-3 bg-[#101E32] px-4 py-4 text-white sm:gap-4 sm:px-6 sm:py-5">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
             <SafeImage
               src={associationConfig.logo.src}
@@ -85,20 +85,20 @@ function CertificateSurface({
         </div>
 
         {/* Body */}
-        <div className="p-6 sm:p-8">
+        <div className="p-4 sm:p-8">
           <div className="grid gap-6 md:grid-cols-12 md:items-start">
             <div className="md:col-span-9">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#147D78]">
                 Certificate of Membership
               </p>
-              <h4 className="mt-2 font-heading text-2xl font-extrabold text-[#101E32] sm:text-3xl">
+              <h4 className="mt-2 break-words font-heading text-2xl font-extrabold text-[#101E32] sm:text-3xl">
                 {member.ownerName}
               </h4>
               <p className="mt-1.5 text-xs text-[#687586] sm:text-sm">
                 is hereby recognized as an approved &amp; active member
                 representing:
               </p>
-              <p className="mt-1.5 font-heading text-lg font-extrabold text-[#101E32] sm:text-xl">
+              <p className="mt-1.5 break-words font-heading text-lg font-extrabold text-[#101E32] sm:text-xl">
                 {hostelName}
               </p>
 
@@ -109,7 +109,7 @@ function CertificateSurface({
                       ? "Certificate / Membership No."
                       : "Membership Number"}
                   </dt>
-                  <dd className="mt-0.5 font-heading text-sm font-extrabold text-[#147D78]">
+                  <dd className="mt-0.5 break-all font-heading text-sm font-extrabold text-[#147D78]">
                     {certificateNo}
                     {certificateNo !== membershipNo && (
                       <span className="ml-1.5 text-[11px] font-semibold text-[#687586]">
@@ -146,7 +146,7 @@ function CertificateSurface({
             </div>
 
             {/* Right: Owner Photo + QR */}
-            <div className="flex flex-row items-center justify-between gap-4 md:col-span-3 md:flex-col md:items-end">
+            <div className="flex flex-row flex-wrap items-center justify-around gap-4 md:col-span-3 md:flex-col md:items-end">
               <div className="relative h-28 w-24 overflow-hidden rounded-xl border-2 border-[#D6A94F] bg-white shadow-sm">
                 <MemberProfilePhoto
                   member={member}

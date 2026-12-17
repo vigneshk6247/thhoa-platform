@@ -56,14 +56,35 @@ async function settlePayment(payment, status, providerPaymentId) {
           { $set: { membershipStatus: "ACTIVE", validityDate: renewalStart, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
           { session }
         );
-        const owner = await User.findById(current.owner).select("_id role").session(session);
+        const [owner, application] = await Promise.all([
+          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
+          MembershipApplication.findOne({ user: current.owner })
+            .sort({ createdAt: -1 })
+            .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
+            .session(session),
+        ]);
         await dispatchNotifications({
           recipients: owner ? [owner] : [],
           eventKey: `payment:${current.id}:membership-renewed`,
           title: "Membership renewed",
           message: "Your annual TNHOA membership renewal is active.",
           category: "MEMBERSHIP",
-          data: { membershipId: String(membership._id), validityDate: renewalStart },
+          data: {
+            membershipId: String(membership._id),
+            memberId: String(current.owner),
+            memberName: owner?.ownerName ?? application?.ownerName,
+            memberIdNumber: owner?.memberIdNumber,
+            memberPhone: owner?.phone ?? application?.phone,
+            memberEmail: owner?.email ?? application?.email,
+            applicationId: application ? String(application._id) : undefined,
+            hostelName: application?.hostelName,
+            hostelCategory: application?.hostelCategory,
+            district: application?.district,
+            area: application?.area,
+            membershipStatus: "ACTIVE",
+            status: "ACTIVE",
+            validityDate: renewalStart.toISOString(),
+          },
           session,
         });
       } else if (status === "SUCCESS" && current.purpose === "BRANCH") {
@@ -88,8 +109,8 @@ async function settlePayment(payment, status, providerPaymentId) {
         };
         current.markModified("metadata");
         await current.save({ session });
-        const [owner, areaAdmins, statewideAdmins] = await Promise.all([
-          User.findById(current.owner).select("_id role").session(session),
+        const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
+          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
           User.find({
             role: "AREA_ADMIN",
             status: "ACTIVE",
@@ -99,6 +120,9 @@ async function settlePayment(payment, status, providerPaymentId) {
             role: { $in: ["ADMIN", "SUPER_ADMIN"] },
             status: "ACTIVE",
           }).select("_id role").session(session),
+          MembershipApplication.findById(membership.application)
+            .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
+            .session(session),
         ]);
         await dispatchNotifications({
           recipients: [owner, ...areaAdmins, ...statewideAdmins].filter(Boolean),
@@ -110,8 +134,20 @@ async function settlePayment(payment, status, providerPaymentId) {
             hostelId: String(hostel._id),
             paymentId: String(current._id),
             ownerId: String(current.owner),
+            memberId: String(current.owner),
+            memberName: owner?.ownerName ?? application?.ownerName,
+            memberIdNumber: owner?.memberIdNumber,
+            memberPhone: owner?.phone ?? application?.phone,
+            memberEmail: owner?.email ?? application?.email,
             applicationId: String(membership.application),
+            membershipId: application?.membershipNumber ?? application?.applicationRef,
+            membershipStatus: application?.membershipStatus,
+            hostelName: hostel.name,
+            hostelCategory: hostel.category,
+            district: hostel.district,
             area: hostel.area,
+            status: hostel.status,
+            registrationDate: hostel.createdAt?.toISOString?.(),
           },
           session,
         });
@@ -128,14 +164,34 @@ async function settlePayment(payment, status, providerPaymentId) {
           { $set: { subscriptionTier: "ELITE_LIFETIME", membershipStatus: "ACTIVE", validityDate: undefined, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
           { session }
         );
-        const owner = await User.findById(current.owner).select("_id role").session(session);
+        const [owner, application] = await Promise.all([
+          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
+          MembershipApplication.findOne({ user: current.owner })
+            .sort({ createdAt: -1 })
+            .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
+            .session(session),
+        ]);
         await dispatchNotifications({
           recipients: owner ? [owner] : [],
           eventKey: `payment:${current.id}:elite-activated`,
           title: "Elite Lifetime subscription activated",
           message: "Your Elite Lifetime membership subscription is active.",
           category: "MEMBERSHIP",
-          data: { membershipId: String(membership._id) },
+          data: {
+            membershipId: String(membership._id),
+            memberId: String(current.owner),
+            memberName: owner?.ownerName ?? application?.ownerName,
+            memberIdNumber: owner?.memberIdNumber,
+            memberPhone: owner?.phone ?? application?.phone,
+            memberEmail: owner?.email ?? application?.email,
+            applicationId: application ? String(application._id) : undefined,
+            hostelName: application?.hostelName,
+            hostelCategory: application?.hostelCategory,
+            district: application?.district,
+            area: application?.area,
+            membershipStatus: "ACTIVE",
+            status: "ELITE_LIFETIME",
+          },
           session,
         });
       } else if (status === "SUCCESS") {
@@ -152,7 +208,9 @@ async function settlePayment(payment, status, providerPaymentId) {
           { session }
         );
         const [application, admins] = await Promise.all([
-          MembershipApplication.findById(current.application).select("user area applicationRef").session(session),
+          MembershipApplication.findById(current.application)
+            .select("user ownerName email phone memberIdNumber hostelName hostelCategory district area applicationRef membershipNumber membershipStatus createdAt")
+            .session(session),
           User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role").session(session),
         ]);
         const [owner, areaAdmins] = await Promise.all([
@@ -174,7 +232,18 @@ async function settlePayment(payment, status, providerPaymentId) {
           data: {
             applicationId: String(current.application),
             memberId: String(current.owner),
+            memberName: application?.ownerName,
+            memberIdNumber: application?.memberIdNumber,
+            memberPhone: application?.phone,
+            memberEmail: application?.email,
+            membershipId: application?.membershipNumber ?? application?.applicationRef,
+            hostelName: application?.hostelName,
+            hostelCategory: application?.hostelCategory,
+            district: application?.district,
             area: application?.area,
+            registrationDate: application?.createdAt?.toISOString?.(),
+            membershipStatus: application?.membershipStatus,
+            status: application?.paymentStatus,
           },
           session,
         });

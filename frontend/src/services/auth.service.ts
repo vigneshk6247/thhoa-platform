@@ -18,6 +18,8 @@ interface AuthResponse {
   user: AuthUser;
 }
 
+let currentUserRequest: Promise<AuthUser> | null = null;
+
 export const authService = {
   requestRegistrationOtp(data: {
     email: string;
@@ -69,9 +71,18 @@ export const authService = {
     return response.user;
   },
 
-  async currentUser() {
-    const response = await apiRequest<AuthResponse>("/auth/me");
-    return response.user;
+  async currentUser(): Promise<AuthUser> {
+    if (!currentUserRequest) {
+      currentUserRequest = apiRequest<AuthResponse>("/auth/me").then(
+        (response) => response.user
+      );
+    }
+    const request = currentUserRequest;
+    try {
+      return await request;
+    } finally {
+      if (currentUserRequest === request) currentUserRequest = null;
+    }
   },
 
   async currentProfile() {

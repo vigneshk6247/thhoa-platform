@@ -16,17 +16,24 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { MemberLicenseSection } from "@/components/licenses/MemberLicenseSection";
+import { ProfileImageEditor } from "@/components/portal/ProfileImageEditor";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { authService, type AuthUser } from "@/services/auth.service";
+import { adminProfileService } from "@/services/admin-profile.service";
+import { apiUrl } from "@/services/api-client";
 
 export default function MemberProfilePage() {
   const {
     activeMember,
     areas,
+    refreshCurrentSession,
     updateActiveMemberProfile,
     getDocumentMetaWithMemoryPreview,
   } = usePortal();
+  const [profile, setProfile] = useState<AuthUser | null>(null);
+  const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
 
   const [passportDoc, setPassportDoc] = useState<
     UploadedDocumentMeta | undefined
@@ -53,6 +60,20 @@ export default function MemberProfilePage() {
       pinCode: activeMember?.pinCode ?? "",
     },
   });
+
+  useEffect(() => {
+    let active = true;
+    authService.currentProfile()
+      .then((currentProfile) => {
+        if (active) setProfile(currentProfile);
+      })
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Could not load your profile image.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeMember) return;
@@ -86,18 +107,55 @@ export default function MemberProfilePage() {
     }
   };
 
+  const uploadProfilePhoto = async (file: File) => {
+    setProfilePhotoBusy(true);
+    try {
+      const updatedProfile = await adminProfileService.uploadProfilePhoto(file);
+      setProfile(updatedProfile);
+      await refreshCurrentSession();
+      toast.success("Profile image updated.");
+    } finally {
+      setProfilePhotoBusy(false);
+    }
+  };
+
+  const removeProfilePhoto = async () => {
+    setProfilePhotoBusy(true);
+    try {
+      const updatedProfile = await adminProfileService.removeProfilePhoto();
+      setProfile(updatedProfile);
+      await refreshCurrentSession();
+      toast.success("Profile image removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove profile image.");
+    } finally {
+      setProfilePhotoBusy(false);
+    }
+  };
+
   return (
     <MemberShell
       title="My Profile & Primary Hostel Details"
       subtitle="Edit owner details, hostel information, or update your passport photo."
     >
       {activeMember && (
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <form
             onSubmit={handleSubmit(onSubmit)}
             noValidate
-            className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-6"
+            className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6"
           >
+            <ProfileImageEditor
+              name={activeMember.ownerName}
+              photo={
+                profile?.profilePhotoUrl
+                  ? apiUrl(profile.profilePhotoUrl)
+                  : activeMember.profilePhotoUrl
+              }
+              disabled={profilePhotoBusy}
+              onUpload={uploadProfilePhoto}
+              onRemove={profile?.profilePhotoUrl ? removeProfilePhoto : undefined}
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
               <div>
                 <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
@@ -291,8 +349,8 @@ export default function MemberProfilePage() {
               onChange={setPassportDoc}
             />
 
-            <div className="flex justify-end border-t border-[#E5E7EB] pt-5">
-              <Button type="submit" variant="gold" size="lg">
+            <div className="flex justify-stretch border-t border-[#E5E7EB] pt-5 sm:justify-end">
+              <Button type="submit" variant="gold" size="lg" className="w-full sm:w-auto">
                 <Save className="h-4 w-4" />
                 <span>Save Profile Changes</span>
               </Button>

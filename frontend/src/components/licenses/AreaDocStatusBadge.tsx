@@ -59,6 +59,8 @@ export function toPreviewableLicenseRecord(
     fileSize: doc.fileSize,
     mimeType: doc.mimeType,
     fileKey: doc.fileKey,
+    backendDocumentId: doc.backendDocumentId,
+    backendDownloadPath: doc.backendDownloadPath,
     previewUrl: doc.previewUrl,
     uploadedAt: doc.submissionDate,
     approvalStatus:

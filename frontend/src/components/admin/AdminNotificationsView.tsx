@@ -25,6 +25,7 @@ import { AreaDocStatusBadge } from "@/components/licenses/AreaDocStatusBadge";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
+import { NotificationDetails } from "@/components/portal/NotificationDetails";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,10 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
   const handleOpenNotificationTarget = (n: MemberNotification) => {
     if (!n.read) {
       markNotificationRead(n.id);
+    }
+    if (n.actionHref) {
+      router.push(n.actionHref);
+      return;
     }
     if (n.category === "REGISTRATION" && n.memberId) {
       router.push(
@@ -195,6 +200,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             { id: "LICENSE_RENEWAL", label: "Renewals" },
             { id: "AREA_ADMIN_DOCUMENT", label: "Area Admin Docs" },
             { id: "MEETING", label: "Meetings" },
+            { id: "ATTENDANCE", label: "Attendance" },
           ].map((cat) => (
             <button
               key={cat.id}
@@ -256,6 +262,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
               n.membershipId;
             const isReg = n.category === "REGISTRATION";
             const isAreaDoc = n.category === "AREA_ADMIN_DOCUMENT";
+            const isMeeting = n.category === "MEETING" || n.category === "ATTENDANCE";
             const matchedAreaDoc = n.areaAdminDocId
               ? areaAdminDocuments.find((d) => d.id === n.areaAdminDocId)
               : undefined;
@@ -447,6 +454,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                     {n.meetingVenue && <span>Venue: {n.meetingVenue}</span>}
                   </div>
                 )}
+                <NotificationDetails
+                  notification={n}
+                  excludeKeys={
+                    isMeeting
+                      ? ["meetingDate", "meetingTime", "meetingVenue"]
+                      : []
+                  }
+                />
 
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] pt-3">
                   {isAreaDoc && (
@@ -473,6 +488,17 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open License Management</span>
+                    </Button>
+                  )}
+                  {isMeeting && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenNotificationTarget(n)}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>{n.category === "ATTENDANCE" ? "Open Attendance" : "Open Meeting"}</span>
                     </Button>
                   )}
                   {!isReg && !isLic && !isAreaDoc && n.memberId && (

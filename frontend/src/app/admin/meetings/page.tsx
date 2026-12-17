@@ -93,8 +93,9 @@ export default function AdminMeetingsPage() {
       toast.error("Select at least one meeting area.");
       return;
     }
+    let logoDocumentId: string | null | undefined;
     try {
-      const logoDocumentId = customLogoFile
+      logoDocumentId = customLogoFile
         ? await meetingService.uploadLogoFile(customLogoFile)
         : removeCustomLogo
           ? null
@@ -123,6 +124,13 @@ export default function AdminMeetingsPage() {
       toast.success(`Updated meeting: ${title}`);
       setEditingMeeting(null);
     } catch (error) {
+      if (logoDocumentId) {
+        try {
+          await meetingService.deleteLogo(logoDocumentId);
+        } catch (cleanupError) {
+          console.error("Could not clean up an unattached meeting logo.", cleanupError);
+        }
+      }
       toast.error(error instanceof Error ? error.message : "Could not update meeting.");
     }
   };

@@ -131,7 +131,7 @@ function PortraitCardBody({
       <div className="h-2.5 bg-gradient-to-r from-[#D6A94F] via-[#F2D184] to-[#147D78]" />
 
       {side === "front" ? (
-        <div className="relative flex flex-col items-center px-6 pt-5 pb-5 text-center">
+        <div className="relative flex flex-col items-center px-4 pt-5 pb-5 text-center sm:px-6">
           {/* Top Association Header */}
           <div className="flex w-full items-center gap-3 border-b border-white/12 pb-4 text-left">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-[#D6A94F]/50">
@@ -144,8 +144,8 @@ function PortraitCardBody({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#D6A94F]">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#D6A94F] sm:tracking-[0.2em]">
                   {associationConfig.shortName} Official ID
                 </p>
                 {subject.status ? (
@@ -196,7 +196,7 @@ function PortraitCardBody({
                 )}
               </div>
             </div>
-            <p className="mt-2 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#101E32]">
+            <p className="mt-2 break-all text-[9px] font-extrabold uppercase tracking-[0.16em] text-[#101E32] sm:tracking-[0.2em]">
               Scan to Verify • {subject.idNumber}
             </p>
           </div>
@@ -213,11 +213,11 @@ function PortraitCardBody({
             </div>
 
             <div className="space-y-2 rounded-2xl border border-white/12 bg-white/[0.05] p-3.5 text-left text-xs">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                   Member ID
                 </span>
-                <span className="font-heading text-sm font-extrabold tracking-wider text-[#D6A94F]">
+                <span className="break-all text-right font-heading text-sm font-extrabold tracking-wider text-[#D6A94F]">
                   {subject.idNumber}
                 </span>
               </div>
@@ -246,7 +246,7 @@ function PortraitCardBody({
                 <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                   Phone Number
                 </span>
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-100">
+                <span className="inline-flex min-w-0 items-center gap-1.5 break-all text-right font-semibold text-slate-100">
                   <Phone className="h-3 w-3 text-[#2FD1C8]" />
                   <span>{subject.phone}</span>
                 </span>
@@ -261,7 +261,7 @@ function PortraitCardBody({
           </div>
         </div>
       ) : (
-        <div className="flex min-h-[490px] flex-col justify-between p-6 text-left">
+        <div className="flex min-h-[490px] flex-col justify-between p-4 text-left sm:p-6">
           <div>
             <div className="border-b border-white/15 pb-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#D6A94F]">
@@ -360,7 +360,7 @@ export function DigitalIdCard({
   admin,
   actionMode = "full",
 }: DigitalIdCardProps) {
-  const { activeAdmin, areaAdmins } = usePortal();
+  const { activeAdmin, activeMember, areaAdmins } = usePortal();
   const qrCanvasRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -422,18 +422,36 @@ export function DigitalIdCard({
       );
       const idNumber =
         member.memberIdNumber ?? member.membershipNumber ?? member.applicationRef;
+      const hasProfilePhoto = Boolean(
+        member.profilePhotoDocumentId || member.profilePhotoUrl
+      );
+      const isCurrentMember =
+        memberUserId === (activeMember?.backendUserId ?? activeMember?.id);
       return {
         idNumber,
         name: member.ownerName,
         roleLabel,
         roleTone: currentRole === "AREA_ADMIN" ? "area-admin" : "member",
         phone: member.phone,
-        photo: adminPhoto || member.ownerPhoto || "/images/user-icon.webp",
-        photoDocumentId: adminPhoto ? undefined : member.ownerPhotoDocumentId,
-        photoUserId: adminPhoto ? assignedAreaAdmin?.id : undefined,
+        photo:
+          adminPhoto ||
+          (hasProfilePhoto ? member.profilePhotoUrl : undefined) ||
+          member.ownerPhoto ||
+          "/images/user-icon.webp",
+        photoDocumentId:
+          adminPhoto || hasProfilePhoto
+            ? undefined
+            : member.ownerPhotoDocumentId,
+        photoUserId: adminPhoto
+          ? assignedAreaAdmin?.id
+          : hasProfilePhoto
+            ? memberUserId
+            : undefined,
         photoIsCurrentUser: adminPhoto
           ? assignedAreaAdmin?.id === activeAdmin?.id
-          : undefined,
+          : hasProfilePhoto
+            ? isCurrentMember || memberUserId === activeAdmin?.id
+            : undefined,
         validityLabel: `Valid: ${member.validityDate ?? "2027-12-08"}`,
         status: member.membershipStatus,
         qrValue: generateCommonIdCardQrData(member, currentRole),

@@ -54,7 +54,7 @@ export function AreaCredentialsSection({
   return (
     <div className="space-y-6">
       {/* 1. Common Digital Membership ID Card (Single Card Across All Areas) */}
-      <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-6">
+      <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -86,7 +86,7 @@ export function AreaCredentialsSection({
       </div>
 
       {/* 2. Single-Area Membership Certificates (1 Certificate Per Distinct Registered Area) */}
-      <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8 space-y-5">
+      <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -111,8 +111,8 @@ export function AreaCredentialsSection({
         </div>
 
         {/* Registered Area Certificates Table */}
-        <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB]">
-          <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto overscroll-x-contain rounded-2xl border border-[#E5E7EB]">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
               <tr>
                 <th className="px-4 py-3">Registered Area</th>
@@ -204,7 +204,7 @@ export function AreaCredentialsSection({
                     key={cred.id}
                     type="button"
                     onClick={() => setSelectedCertId(cred.id)}
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                    className={`break-words rounded-full px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
                       activeCertificate.id === cred.id
                         ? "bg-[#101E32] text-[#D6A94F]"
                         : "bg-[#F4F2ED] text-[#172B43] hover:bg-[#E5E7EB]"

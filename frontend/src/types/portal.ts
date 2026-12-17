@@ -76,6 +76,7 @@ export interface LicenseHistoryEntry {
   mimeType: string;
   fileKey?: string;
   backendDocumentId?: string;
+  backendDownloadPath?: string;
   previewUrl?: string;
   uploadedAt: string;
   actorName: string;
@@ -97,6 +98,7 @@ export interface HostelLicenseRecord {
   mimeType?: string;
   fileKey?: string;
   backendDocumentId?: string;
+  backendDownloadPath?: string;
   previewUrl?: string;
   uploadedAt?: string;
   approvalStatus: LicenseApprovalStatus;
@@ -140,6 +142,8 @@ export interface MemberAccount {
   ownerName: string;
   ownerPhoto?: string;
   ownerPhotoDocumentId?: string;
+  profilePhotoUrl?: string;
+  profilePhotoDocumentId?: string;
   phone: string;
   email: string;
   hostelName: string;
@@ -382,9 +386,11 @@ export interface MemberNotification {
   targetMemberId?: string;
   targetAdminId?: string;
   targetAudience?: MeetingTargetAudience;
+  actionHref?: string;
   targetRole?: "MEMBER" | "AREA_EXECUTIVE" | "ADMIN" | "SUPER_ADMIN";
   category?:
     | "MEETING"
+    | "ATTENDANCE"
     | "MEMBERSHIP"
     | "REGISTRATION"
     | "HOSTEL"
@@ -407,6 +413,7 @@ export interface MemberNotification {
   documentApprovalStatus?: AreaAdminDocumentEffectiveStatus;
   isRenewalSubmission?: boolean;
   memberId?: string;
+  memberIdNumber?: string;
   memberName?: string;
   memberPhoto?: string;
   hostelName?: string;
@@ -438,6 +445,7 @@ export interface AreaAdminDocumentHistoryEntry {
   mimeType: string;
   fileKey?: string;
   backendDocumentId?: string;
+  backendDownloadPath?: string;
   previewUrl?: string;
   submittedAt: string;
   actorName: string;
@@ -463,6 +471,7 @@ export interface AreaAdminDocumentRecord {
   mimeType: string;
   fileKey?: string;
   backendDocumentId?: string;
+  backendDownloadPath?: string;
   previewUrl?: string;
   status: AreaAdminDocumentStatus;
   isRenewal?: boolean;

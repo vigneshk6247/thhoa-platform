@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const {
   resolveMeetingNotificationScope,
   targetedMemberApplicationFilter,
+  memberNotificationRecipients,
 } = require("../src/meetingNotifications");
+const { User } = require("../src/models");
 
 test("area meetings target eligible active members only in the current area scope", () => {
   const scope = resolveMeetingNotificationScope(
@@ -82,4 +84,16 @@ test("moving a statewide meeting to an area keeps member notifications area-scop
   assert.equal(scope.notifyAllAreaExecutives, true);
   assert.deepEqual(scope.memberAreas, ["North"]);
   assert.deepEqual(scope.notificationAreas, ["North", "All Tamil Nadu"]);
+});
+
+test("meeting recipients use unique populated member User IDs, not User documents", () => {
+  const userId = "507f1f77bcf86cd799439011";
+  const populatedUser = new User({ _id: userId, role: "MEMBER" });
+  const recipients = memberNotificationRecipients([
+    { user: populatedUser },
+    { user: populatedUser },
+    { user: null },
+  ]);
+
+  assert.deepEqual(recipients, [{ _id: userId, targetRole: "MEMBER" }]);
 });

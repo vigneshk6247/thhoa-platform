@@ -137,6 +137,14 @@ paths:
       responses:
         "200": { description: Signed in; sets HttpOnly session cookie }
         "401": { description: Invalid credentials }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh an access session using its scoped refresh cookie
+      security: [{ refreshCookieAuth: [] }]
+      responses:
+        "200": { description: Access and refresh cookies renewed }
+        "401": { description: Refresh session is invalid, expired, or revoked }
   /api/v1/auth/logout:
     post:
       tags: [Authentication]
@@ -216,7 +224,19 @@ paths:
                 file: { type: string, format: binary }
       responses:
         "201": { description: Uploaded document metadata }
+        "200": { description: Existing document reused when the same file was already uploaded }
         "415": { description: Unsupported or invalid file content }
+  /api/v1/applications/documents/{documentId}:
+    delete:
+      tags: [Applications]
+      summary: Delete an unsubmitted application document not referenced by another record
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Document metadata and file deleted }
+        "403": { description: Access denied }
+        "409": { description: Submitted or referenced document cannot be deleted }
   /api/v1/applications/documents/{documentId}/download:
     get:
       tags: [Applications]
@@ -578,6 +598,16 @@ paths:
       responses:
         "200": { description: Private file stream }
         "403": { description: Access denied }
+  /api/v1/hostels/documents/{documentId}:
+    delete:
+      tags: [Hostels and licenses]
+      summary: Delete an unreferenced hostel license document owned by the caller
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Document metadata and file deleted }
+        "409": { description: Document is referenced by a license or hostel media record }
   /api/v1/meetings:
     get:
       tags: [Meetings]
@@ -613,6 +643,7 @@ paths:
                 description: { type: string }
                 agenda: { type: array, items: { type: string } }
                 additionalDetails: { type: string }
+                imageDocumentId: { type: string, nullable: true, description: Uploaded meeting poster image document ID }
                 targetAudience: { type: string, enum: [ALL_MEMBERS_AND_EXECUTIVES, ONLY_AREA_EXECUTIVES] }
       responses:
         "201": { description: Meeting created; audience notified }
@@ -644,6 +675,42 @@ paths:
       responses:
         "204": { description: Unused meeting logo deleted }
         "409": { description: Logo is attached to a meeting }
+  /api/v1/meetings/poster:
+    post:
+      tags: [Meetings]
+      summary: Upload a meeting poster image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Stored poster image document ID }
+        "415": { description: Unsupported image type or invalid image content }
+  /api/v1/meetings/poster/{documentId}:
+    delete:
+      tags: [Meetings]
+      summary: Delete an unattached meeting poster image owned by the caller
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Unused poster image deleted }
+        "409": { description: Poster image is attached to a meeting }
+  /api/v1/public/meetings/{meetingId}/poster:
+    get:
+      tags: [Meetings]
+      summary: Retrieve a poster image referenced by a meeting
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Public meeting poster image }
+        "404": { description: Meeting poster not found }
   /api/v1/meetings/{meetingId}:
     patch:
       tags: [Meetings]
@@ -1253,6 +1320,27 @@ paths:
                 file: { type: string, format: binary }
       responses:
         "201": { description: Renewal submitted for Super Admin review }
+  /api/v1/area-documents/{documentId}/download:
+    get:
+      tags: [Area documents]
+      summary: Download the current private Area Admin document
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Authorized private file stream }
+        "403": { description: Access denied }
+  /api/v1/area-documents/{documentId}/files/{fileId}/download:
+    get:
+      tags: [Area documents]
+      summary: Download a private document version linked to an Area Admin submission
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+        - { in: path, name: fileId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Authorized private file stream }
+        "403": { description: Access denied }
   /api/v1/admin/area-documents/{documentId}/review:
     post:
       tags: [Area documents]
@@ -1396,6 +1484,10 @@ components:
       type: apiKey
       in: cookie
       name: tnhoa_access
+    refreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: tnhoa_refresh
     bearerAuth:
       type: http
       scheme: bearer

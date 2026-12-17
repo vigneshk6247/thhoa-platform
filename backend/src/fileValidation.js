@@ -1,4 +1,23 @@
+const path = require("node:path");
+
+const MIME_EXTENSIONS = {
+  "application/pdf": [".pdf"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/jpg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+};
+
+function hasMatchingFileExtension(file) {
+  const allowedExtensions = MIME_EXTENSIONS[file.mimetype];
+  if (!allowedExtensions) return false;
+  const originalName = String(file.originalname ?? "").replace(/\\/g, "/");
+  const extension = path.posix.extname(originalName).toLowerCase();
+  return allowedExtensions.includes(extension);
+}
+
 function matchesDeclaredFileType(file, buffer) {
+  if (!hasMatchingFileExtension(file)) return false;
   if (file.mimetype === "application/pdf") {
     return buffer.subarray(0, 5).toString() === "%PDF-";
   }
@@ -15,4 +34,4 @@ function matchesDeclaredFileType(file, buffer) {
   return false;
 }
 
-module.exports = { matchesDeclaredFileType };
+module.exports = { hasMatchingFileExtension, matchesDeclaredFileType };
