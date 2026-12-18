@@ -8,13 +8,14 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "node --test",
+    "build": "node scripts/build-deployment.js",
     "check": "node --check src/server.js && node --check src/app.js",
     "admin:create": "node src/scripts/create-admin.js",
     "admins:seed": "node src/scripts/seed-admins.js",
     "admin:password-reset": "node src/scripts/reset-admin-password.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -65,6 +65,22 @@ Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorp
 
 For MilesWeb, set `UPLOAD_ROOT` to an absolute path in the persistent backend application directory (the default is the repository's `backend/uploads` directory). Keep this directory and its contents across code deployments: exclude it from deployment cleanup, release replacement, and temporary-file cleanup commands. Restrict filesystem permissions to the API account. Back up the upload directory together with MongoDB metadata, encrypt and access-restrict backups, and periodically test a restore. Keep the existing `UPLOAD_DIR` location available until legacy records without `storagePath` have been migrated; those records continue to resolve there.
 
+### MilesWeb production deployment
+
+1. Run `npm ci && npm test && npm run build` locally.
+2. Upload the contents of `backend/dist/backend`, not the repository root.
+3. In the MilesWeb Node.js application panel, set:
+   - Startup file: `src/server.js`
+   - Node.js: 20 or newer
+   - Application URL: the production HTTPS API origin
+   - `NODE_ENV=production`
+   - `PORT` to the port assigned by MilesWeb
+4. Add `.env` on the server using `.env.example` as the template. Never upload the local `.env`.
+5. Set `MONGODB_URI`, `JWT_SECRET`, `OTP_SECRET`, SMTP, Razorpay, `FRONTEND_ORIGIN`, `API_BASE_URL`, `COOKIE_SECURE=true`, and `TRUST_PROXY_HOPS` for the actual proxy topology.
+6. Set `UPLOAD_ROOT` to an absolute persistent directory outside temporary release cleanup. Keep `UPLOAD_DIR` set only for legacy existing files.
+7. Run `npm ci --omit=dev` on the server, then restart the Node.js application.
+8. Verify `https://api-domain/health` and `/api-docs`.
+
 ### Seed the initial administrators
 
 The seed command clears **all existing user accounts** and creates the state administrators from a local JSON file. It does not remove other collections, so existing records may still refer to deleted users. Back up the database and verify the configured MongoDB database before running it. The operation uses a MongoDB transaction and requires a replica-set deployment.
