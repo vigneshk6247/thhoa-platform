@@ -19,6 +19,7 @@ const {
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
 const { canAccessPrivateDocument } = require("../documentAccess");
+const { hydrateApplicationsPlan, reconcileApplicationPlan } = require("../membershipPlan");
 const {
   singleUpload,
   createDocumentRecord,
@@ -144,9 +145,12 @@ router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, re
 }));
 
 router.get("/mine", asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const applications = await MembershipApplication.find({ user: req.user._id })
     .populate("user", "memberIdNumber")
     .sort({ createdAt: -1 });
+  await hydrateApplicationsPlan(applications);
+  await reconcileApplicationPlan(req.user._id);
   res.json({ items: await includeApplicationDocuments(applications) });
 }));
 
@@ -334,6 +338,7 @@ router.get("/documents/:documentId/preview", asyncHandler(async (req, res) => {
 }));
 
 router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const { page, limit, skip } = pagination(req.query);
   const filter = {};
   if (req.query.status) filter.applicationStatus = req.query.status;
@@ -348,6 +353,7 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
       .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(filter),
   ]);
+  await hydrateApplicationsPlan(applications);
   const items = await includeApplicationDocuments(applications);
   res.json(pageResult(items, total, page, limit));
 }));

@@ -11,8 +11,8 @@ const config = {
     ? nodeEnv === "production" ? 1 : 0
     : Number(process.env.TRUST_PROXY_HOPS),
   port: Number(process.env.PORT || 4000),
-  apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.10:4000",
-  frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.10:3000",
+  apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.14:4000",
+  frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.14:3000",
   mongoUri: process.env.MONGODB_URI,
   jwtSecret: process.env.JWT_SECRET,
   otpSecret: process.env.OTP_SECRET,
@@ -27,8 +27,7 @@ const config = {
   smtpUser: process.env.SMTP_USER,
   smtpPass: process.env.SMTP_PASS,
   mailFrom: process.env.MAIL_FROM || "TNHOA <no-reply@tnhoa.in>",
-  paymentMode: process.env.PAYMENT_MODE || "dummy",
-  allowDummyPayments: process.env.ALLOW_DUMMY_PAYMENTS === "true",
+  paymentMode: "razorpay",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID,
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET,
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
@@ -59,22 +58,12 @@ function validateConfig() {
   if (!config.otpSecret || config.otpSecret.length < 32) {
     throw new Error("OTP_SECRET must contain at least 32 characters.");
   }
-  if (!["dummy", "razorpay"].includes(config.paymentMode)) {
-    throw new Error("PAYMENT_MODE must be 'dummy' or 'razorpay'.");
-  }
-  if (config.paymentMode === "razorpay" &&
-      (!config.razorpayKeyId || !config.razorpayKeySecret || !config.razorpayWebhookSecret)) {
-    throw new Error("Razorpay key ID, key secret, and webhook secret are required.");
-  }
   if (config.nodeEnv === "production") {
     if (config.otpDeliveryMode !== "smtp") {
       throw new Error("Production requires OTP_DELIVERY_MODE=smtp.");
     }
     if (!config.smtpHost || !config.smtpUser || !config.smtpPass) {
       throw new Error("Production SMTP credentials are required.");
-    }
-    if (config.paymentMode !== "razorpay" && !config.allowDummyPayments) {
-      throw new Error("Production requires Razorpay unless dummy payments are explicitly enabled.");
     }
     if (!config.cookieSecure) {
       throw new Error("Production requires COOKIE_SECURE=true.");

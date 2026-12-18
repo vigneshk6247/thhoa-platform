@@ -21,6 +21,22 @@ export function computeOneYearValidityDate(fromDate = new Date()): string {
   return nextYear.toISOString().slice(0, 10);
 }
 
+export function getMembershipValidityLabel(
+  tier?: MemberAccount["subscriptionTier"],
+  validityDate?: string
+): string {
+  if (tier === "ELITE_LIFETIME") return "Lifetime • No expiry";
+  return validityDate ? `Valid until ${validityDate}` : "Annual membership";
+}
+
+export function getMembershipPlanLabel(
+  tier?: MemberAccount["subscriptionTier"]
+): string {
+  return tier === "ELITE_LIFETIME"
+    ? "Elite Lifetime Plan"
+    : "Ordinary Annual Year Plan";
+}
+
 export function normalizeAreaKey(areaName: string): string {
   return areaName
     .normalize("NFKC")
@@ -376,7 +392,10 @@ export function buildAreaCredentialRecords(
     member.registrationDate ??
     new Date().toISOString()
   ).slice(0, 10);
-  const validityDate = member.validityDate ?? "2027-12-08";
+  const validityDate =
+    member.subscriptionTier === "ELITE_LIFETIME"
+      ? "Lifetime"
+      : member.validityDate ?? "Annual";
 
   // Sort branches chronologically (oldest first) so sequence/certificate ordering stays stable
   const sortedBranches = [...memberHostels].sort((a, b) =>

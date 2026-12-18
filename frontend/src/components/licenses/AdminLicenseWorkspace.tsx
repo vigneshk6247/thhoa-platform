@@ -116,7 +116,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   );
   const reviewMembers = useMemo<LicenseWorkspaceMember[]>(
     () =>
-      scopedMembers.flatMap((member) => {
+      scopedMembers.flatMap<LicenseWorkspaceMember>((member) => {
         const ownerId = member.backendUserId ?? member.id;
         const ownedHostels = hostels.filter(
           (hostel) => hostel.ownerId === ownerId
@@ -125,6 +125,13 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
           return [
             {
               ...member,
+              hostelName: member.hostelName,
+              hostelCategory: member.hostelCategory,
+              bedCapacity: member.bedCapacity,
+              district: member.district,
+              area: member.area,
+              address: member.address,
+              pinCode: member.pinCode,
               licenses: {},
               licenseHostelId: "",
               workspaceKey: `${member.id}:unregistered`,

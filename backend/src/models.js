@@ -192,12 +192,12 @@ const applicationSchema = new Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ["UNPAID", "SUCCESS", "FAILED", "CANCELLED"],
+      enum: ["UNPAID", "PENDING", "SUCCESS", "FAILED", "CANCELLED"],
       default: "UNPAID",
     },
     membershipStatus: {
       type: String,
-      enum: ["INACTIVE", "PENDING", "ACTIVE", "REJECTED", "SUSPENDED"],
+      enum: ["INACTIVE", "PENDING", "WAITING_FOR_APPROVAL", "ACTIVE", "REJECTED", "SUSPENDED"],
       default: "INACTIVE",
     },
     submittedAt: Date,
@@ -285,7 +285,7 @@ const membershipSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["ACTIVE", "SUSPENDED", "EXPIRED"],
+      enum: ["ACTIVE", "WAITING_FOR_APPROVAL", "SUSPENDED", "EXPIRED"],
       default: "ACTIVE",
       index: true,
     },
@@ -361,10 +361,10 @@ const paymentSchema = new Schema(
       enum: ["APPLICATION", "RENEWAL", "BRANCH", "SUBSCRIPTION"],
       default: "APPLICATION",
     },
-    provider: { type: String, enum: ["DUMMY", "RAZORPAY"], required: true },
+    provider: { type: String, enum: ["RAZORPAY"], required: true },
     status: {
       type: String,
-      enum: ["CREATED", "SUCCESS", "FAILED", "CANCELLED"],
+      enum: ["CREATED", "PENDING", "SUCCESS", "FAILED", "CANCELLED"],
       default: "CREATED",
     },
     amountPaise: { type: Number, required: true, min: 1 },

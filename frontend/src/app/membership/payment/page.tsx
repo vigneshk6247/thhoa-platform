@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Container } from "@/components/shared/Container";
 import { PageHero } from "@/components/shared/PageHero";
-import { DemoPaymentPanel } from "@/components/membership/DemoPaymentPanel";
+import { RazorpayPaymentPanel } from "@/components/membership/RazorpayPaymentPanel";
 
 export const metadata: Metadata = {
   title: "Membership Payment",
@@ -27,7 +27,7 @@ export default function MembershipPaymentPage() {
 
       <section className="bg-[#F4F2ED] py-12 sm:py-16">
         <Container className="max-w-5xl">
-          <DemoPaymentPanel />
+          <RazorpayPaymentPanel />
         </Container>
       </section>
     </>

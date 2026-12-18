@@ -11,6 +11,7 @@ const {
 } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
+const { hydrateApplicationsPlan, reconcileApplicationPlan } = require("../membershipPlan");
 const { canAccessPrivateDocument } = require("../documentAccess");
 const {
   singleUpload,
@@ -122,10 +123,13 @@ router.get("/me/profile", asyncHandler(async (req, res) => {
 }));
 
 router.get("/me/membership", asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const [memberships, applications] = await Promise.all([
     Membership.find({ owner: req.user._id }).populate("branchIds", "name area district status").sort({ createdAt: -1 }),
     MembershipApplication.find({ user: req.user._id }).sort({ createdAt: -1 }),
   ]);
+  await hydrateApplicationsPlan(applications);
+  await reconcileApplicationPlan(req.user._id);
   res.json({ memberships, applications });
 }));
 
@@ -166,6 +170,7 @@ router.post("/me/notifications/read-all", asyncHandler(async (req, res) => {
 }));
 
 router.get("/admin/members", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const { page, limit, skip } = pagination(req.query);
   const appFilter = {};
   if (req.query.status) appFilter.membershipStatus = req.query.status;
@@ -177,6 +182,7 @@ router.get("/admin/members", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), a
     MembershipApplication.find(appFilter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(appFilter),
   ]);
+  await hydrateApplicationsPlan(items);
   res.json(pageResult(items, total, page, limit));
 }));
 
@@ -231,6 +237,7 @@ router.get("/admin/licenses", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), 
 }));
 
 router.get("/admin/certificates", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
   const [items, areaDocuments] = await Promise.all([
     MembershipApplication.find({ membershipStatus: "ACTIVE" }).select(
       "ownerName email phone hostelName district area membershipNumber subscriptionTier validityDate approvedAt"
@@ -241,6 +248,7 @@ router.get("/admin/certificates", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandl
       .populate("history.document", "originalName mimeType size")
       .sort({ createdAt: -1 }),
   ]);
+  await hydrateApplicationsPlan(items);
   res.json({ items, areaDocuments });
 }));
 

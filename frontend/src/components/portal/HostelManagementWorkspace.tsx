@@ -351,10 +351,6 @@ export function HostelManagementWorkspace({
         district: location.districtName,
         category: pendingSubmitData.category,
       });
-      if (order.provider === "DUMMY") {
-        setPaymentOrder(order);
-        return;
-      }
       await startRazorpayCheckout(
         order,
         async (verification) => {
@@ -363,37 +359,13 @@ export function HostelManagementWorkspace({
           }
           await finishBranchPayment(verification.hostelId);
         },
-        () => setPaying(false)
+        async () => {
+          await paymentService.cancelPayment(order.paymentId).catch(() => undefined);
+          setPaying(false);
+        }
       );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not start payment.");
-    } finally {
-      setPaying(false);
-    }
-  };
-
-  const handleSimulatedPayment = async (
-    outcome: "SUCCESS" | "FAILED" | "CANCELLED"
-  ) => {
-    if (!paymentOrder || paymentOrder.provider !== "DUMMY") return;
-    setPaying(true);
-    try {
-      const result = await paymentService.simulatePayment(
-        paymentOrder.paymentId,
-        outcome
-      );
-      if (result.paymentStatus === "SUCCESS" && result.hostelId) {
-        await finishBranchPayment(result.hostelId);
-      } else {
-        toast.error(
-          result.paymentStatus === "FAILED"
-            ? "Simulated payment failed. Please retry."
-            : "Payment was cancelled."
-        );
-        setPaymentOrder(null);
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Payment could not be completed.");
     } finally {
       setPaying(false);
     }
@@ -719,32 +691,6 @@ export function HostelManagementWorkspace({
                 >
                   {paying ? "Processing..." : "Continue to Payment"}
                 </Button>
-              )}
-              {paymentOrder?.provider === "DUMMY" && (
-                <>
-                  <p className="rounded-xl bg-[#D6A94F]/10 p-3 text-xs text-[#172B43]">
-                    Demo payment mode is active. No money will be charged.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="gold"
-                    disabled={paying}
-                    onClick={() => handleSimulatedPayment("SUCCESS")}
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>
-                      {paying ? "Processing..." : "Simulate Payment Success"}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={paying}
-                    onClick={() => handleSimulatedPayment("FAILED")}
-                  >
-                    Simulate Payment Failure
-                  </Button>
-                </>
               )}
               <Button
                 type="button"

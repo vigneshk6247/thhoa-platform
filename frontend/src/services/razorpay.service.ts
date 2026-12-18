@@ -7,6 +7,7 @@ interface RazorpayResult {
 }
 
 interface RazorpayCheckoutOrder {
+  paymentId?: string;
   keyId?: string;
   orderId?: string;
   amountPaise: number;
@@ -49,7 +50,7 @@ async function loadRazorpayCheckout(): Promise<void> {
 export async function startRazorpayCheckout(
   order: RazorpayCheckoutOrder,
   onVerified: (result: { hostelId?: string }) => Promise<void>,
-  onDismiss: () => void
+  onDismiss: () => void | Promise<void>
 ): Promise<void> {
   const key = order.keyId;
   const orderId = order.orderId;
@@ -83,7 +84,7 @@ export async function startRazorpayCheckout(
       },
       modal: {
         ondismiss: () => {
-          onDismiss();
+          void onDismiss();
           resolve();
         },
       },

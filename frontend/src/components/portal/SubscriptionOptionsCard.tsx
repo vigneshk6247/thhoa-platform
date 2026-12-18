@@ -42,7 +42,8 @@ export function SubscriptionOptionsCard({
   const [purchasing, setPurchasing] = useState(false);
   const [elitePlan, setElitePlan] = useState<{
     fee: number;
-    paymentMode: "dummy" | "razorpay";
+    paymentMode: "razorpay";
+    razorpayConfigured: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -91,28 +92,19 @@ export function SubscriptionOptionsCard({
     setPurchasing(true);
     try {
       const order = await paymentService.createSubscriptionOrder();
-      if (order.provider === "DUMMY") {
-        const result = await paymentService.simulatePayment(order.paymentId, "SUCCESS");
-        if (result.paymentStatus !== "SUCCESS") {
-          throw new Error("The demo payment did not complete successfully.");
+      await startRazorpayCheckout(
+        order,
+        async () => {
+          await refreshCurrentSession();
+          toast.success("Elite Lifetime Subscription activated.");
+          setPurchaseOpen(false);
+        },
+        async () => {
+          await paymentService.cancelPayment(order.paymentId).catch(() => undefined);
+          toast.info("Payment cancelled.");
+          setPurchaseOpen(false);
         }
-        await refreshCurrentSession();
-        toast.success(`Elite Lifetime Subscription activated. Ref: ${result.paymentRef}`);
-        setPurchaseOpen(false);
-      } else {
-        await startRazorpayCheckout(
-          order,
-          async () => {
-            await refreshCurrentSession();
-            toast.success("Elite Lifetime Subscription activated.");
-            setPurchaseOpen(false);
-          },
-          () => {
-            toast.info("Payment cancelled.");
-            setPurchaseOpen(false);
-          }
-        );
-      }
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not complete the subscription payment.");
     } finally {
@@ -282,9 +274,11 @@ export function SubscriptionOptionsCard({
                 </span>
               </div>
               <p className="mt-1 text-xs font-semibold text-[#147D78]">
-                {activeMember?.validityDate
-                  ? `Valid until ${activeMember.validityDate}`
-                  : ordinaryTier?.validity ?? "Annual (Renewable Dec–Jan)"}
+                {activeMember?.subscriptionTier === "ELITE_LIFETIME"
+                  ? "Lifetime • No expiry or annual renewal"
+                  : activeMember?.validityDate
+                    ? `Valid until ${activeMember.validityDate}`
+                    : ordinaryTier?.validity ?? "Annual (Renewable Dec–Jan)"}
               </p>
 
               <ul className="mt-4 space-y-2 text-xs text-[#596575]">
@@ -358,7 +352,7 @@ export function SubscriptionOptionsCard({
         </div>
       </div>
 
-      {/* Purchase Lifetime Pack Demo Payment Dialog */}
+      {/* Purchase Lifetime Pack Razorpay Dialog */}
       {purchaseOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-3 sm:p-4">
           <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-[#D6A94F]/45 bg-[#101E32] p-4 text-white shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6">
@@ -392,7 +386,7 @@ export function SubscriptionOptionsCard({
                 .
               </p>
               <div className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/5 px-4 py-3">
-                <span>Payable Demo Amount</span>
+                <span>Payable Amount</span>
                 <strong className="font-heading text-lg text-[#D6A94F]">
                   {elitePlan ? `₹${elitePlan.fee.toLocaleString("en-IN")}` : "Loading fee…"}
                 </strong>
@@ -403,7 +397,7 @@ export function SubscriptionOptionsCard({
               <Button
                 type="button"
                 variant="gold"
-                disabled={purchasing || !elitePlan}
+                disabled={purchasing || !elitePlan || !elitePlan.razorpayConfigured}
                 onClick={handleLifetimePurchase}
               >
                 {purchasing ? (
@@ -415,8 +409,8 @@ export function SubscriptionOptionsCard({
                   <>
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
-                      {elitePlan?.paymentMode === "dummy"
-                        ? "Simulate Demo Payment Success"
+                      {!elitePlan?.razorpayConfigured
+                        ? "Razorpay Not Configured"
                         : "Continue to Secure Payment"}
                     </span>
                   </>

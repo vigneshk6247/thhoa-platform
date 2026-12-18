@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, CircleAlert } from "lucide-react";
+import { BrowserQRCodeReader } from "@zxing/browser";
+import { Camera, CircleAlert, LoaderCircle } from "lucide-react";
 
 interface AttendanceQrScannerProps {
   enabled: boolean;
@@ -14,40 +16,90 @@ export function AttendanceQrScanner({
 }: AttendanceQrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(true);
 
   useEffect(() => {
     if (!enabled) return;
+
     let active = true;
     let delivered = false;
     let stopScanner: (() => void) | undefined;
 
-    void (async () => {
+    setCameraError(null);
+    setScanning(true);
+
+    const startScanner = async () => {
       try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        const reader = new BrowserQRCodeReader();
+
+        // Find the rear camera when available.
+        const devices = await BrowserQRCodeReader.listVideoInputDevices();
+
+        if (!active) return;
+
+        if (!devices.length) {
+          throw new Error("No camera was found on this device.");
+        }
+
+        const selectedCamera =
+          devices.find((device) =>
+            /back|rear|environment/i.test(device.label)
+          ) ?? devices[0];
+
         const video = videoRef.current;
+
         if (!video || !active) return;
-        const reader = new BrowserMultiFormatReader();
+
+        console.info("[Attendance QR] Camera:", selectedCamera.label);
+
         const controls = await reader.decodeFromVideoDevice(
-          undefined,
+          selectedCamera.deviceId,
           video,
-          (result, _error, scannerControls) => {
-            if (!active || delivered || !result) return;
-            delivered = true;
-            scannerControls.stop();
-            onScan(result.getText());
+          (result, error, scannerControls) => {
+            if (!active || delivered) return;
+
+            if (result) {
+              const qrValue = result.getText();
+
+              console.info("[Attendance QR] Detected:", qrValue);
+
+              if (!qrValue.trim()) return;
+
+              delivered = true;
+              setScanning(false);
+
+              scannerControls.stop();
+              onScan(qrValue);
+              return;
+            }
+
+            // ZXing reports NotFound errors normally while searching
+            // for a QR code. Do not treat every frame as a failure.
+            if (error && error.name !== "NotFoundException") {
+              console.debug("[Attendance QR] Scan:", error.message);
+            }
           }
         );
+
         stopScanner = () => controls.stop();
-        if (!active) stopScanner();
+
+        if (!active) {
+          stopScanner();
+        }
       } catch (error) {
         if (!active) return;
+
+        console.error("[Attendance QR] Camera initialization failed:", error);
+
         setCameraError(
           error instanceof Error
-            ? `Camera unavailable: ${error.message}`
-            : "Camera unavailable. Check browser camera permissions."
+            ? error.message
+            : "Unable to initialize the QR scanner."
         );
       }
-    })();
+    };
+
+    void startScanner();
 
     return () => {
       active = false;
@@ -66,18 +118,31 @@ export function AttendanceQrScanner({
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Camera className="h-4 w-4 text-[#D6A94F]" />
-            <span>Point the camera at the member ID QR code</span>
+          <div className="flex items-center justify-between gap-2 text-sm font-semibold text-white">
+            <div className="flex items-center gap-2">
+              <Camera className="h-4 w-4 text-[#D6A94F]" />
+              <span>Point the camera at the member ID QR code</span>
+            </div>
+
+            {scanning && (
+              <span className="flex items-center gap-1.5 text-xs text-[#D6A94F]">
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                Scanning...
+              </span>
+            )}
           </div>
+
           <video
             ref={videoRef}
-            className="max-h-[55vh] w-full rounded-xl bg-black object-cover"
+            autoPlay
             muted
             playsInline
+            className="aspect-video max-h-[55vh] w-full rounded-xl bg-black object-contain"
           />
+
           <p className="text-xs text-slate-300">
-            Camera access requires HTTPS or localhost. The scanned code is checked against the member record by the API.
+            Keep the entire QR code visible, in focus, and well-lit.
+            Camera access requires HTTPS or localhost.
           </p>
         </>
       )}

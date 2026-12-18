@@ -99,6 +99,7 @@ router.get("/membership/plans", (req, res) => {
   res.json({
     currency: "INR",
     paymentMode: config.paymentMode,
+    razorpayConfigured: Boolean(config.razorpayKeyId && config.razorpayKeySecret),
     plans: [
       { tier: "ORDINARY_ANNUAL", amountPaise: getAmountForTier("ORDINARY_ANNUAL"), validity: "ANNUAL" },
       { tier: "ELITE_LIFETIME", amountPaise: getAmountForTier("ELITE_LIFETIME"), validity: "LIFETIME" },

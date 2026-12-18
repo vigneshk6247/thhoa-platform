@@ -10,6 +10,7 @@ export type PaymentStatus = "UNPAID" | "SUCCESS" | "FAILED" | "CANCELLED";
 export type MembershipStatus =
   | "INACTIVE"
   | "PENDING"
+  | "WAITING_FOR_APPROVAL"
   | "APPROVED"
   | "ACTIVE"
   | "REJECTED"

@@ -33,28 +33,11 @@ async function createOrderResponse(req, res, {
 }) {
   const amountPaise = requestedAmountPaise ?? getAmountForTier(tier);
   const receipt = `TNHOA-${crypto.randomUUID()}`;
-  if (config.paymentMode === "dummy") {
-    const payment = await Payment.create({
-      owner: req.user._id,
-      application: application._id,
-      membership: membership?._id,
-      purpose,
-      provider: "DUMMY",
-      status: "CREATED",
-      amountPaise,
-      receipt,
-      providerOrderId: `dummy_${crypto.randomUUID()}`,
-      metadata,
-    });
-    return res.status(201).json({
-      paymentId: payment.id,
-      provider: "DUMMY",
-      status: payment.status,
-      amountPaise,
-      currency: payment.currency,
-      simulateEndpoint: `/api/v1/payments/${payment.id}/simulate`,
-      notice: "Demo payment only; no money will be charged.",
-    });
+  if (!config.razorpayKeyId || !config.razorpayKeySecret) {
+    throw new HttpError(
+      503,
+      "Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to the backend environment."
+    );
   }
 
   const payment = await Payment.create({
@@ -215,29 +198,27 @@ router.post("/branches/order", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(
   });
 }));
 
-router.post("/:paymentId/simulate", asyncHandler(async (req, res) => {
-  if (config.paymentMode !== "dummy") throw new HttpError(404, "Demo payment is disabled.");
-  if (config.nodeEnv === "production" && !config.allowDummyPayments) {
-    throw new HttpError(403, "Demo payments are disabled in production.");
+router.post("/:paymentId/cancel", asyncHandler(async (req, res) => {
+  const payment = await Payment.findOne({
+    _id: req.params.paymentId,
+    owner: req.user._id,
+    provider: "RAZORPAY",
+  });
+  if (!payment) throw new HttpError(404, "Payment order not found.");
+  if (payment.status === "SUCCESS") throw new HttpError(409, "A successful payment cannot be cancelled.");
+  if (payment.status === "CREATED") {
+    await settlePayment(payment, "CANCELLED");
   }
-  const { outcome } = parse(z.object({ outcome: z.enum(["SUCCESS", "FAILED", "CANCELLED"]) }), req.body);
-  const payment = await Payment.findOne({ _id: req.params.paymentId, owner: req.user._id, provider: "DUMMY" });
-  if (!payment) throw new HttpError(404, "Demo payment not found.");
-  if (payment.status !== "CREATED") throw new HttpError(409, "This payment has already been processed.");
-  const settled = await settlePayment(payment, outcome);
   res.json({
-    paymentId: settled.id,
-    status: settled.status,
-    amountPaise: settled.amountPaise,
-    currency: settled.currency,
-    processedAt: settled.processedAt,
-    hostelId: settled.metadata?.hostelId,
-    simulated: true,
+    paymentId: payment.id,
+    status: "CANCELLED",
   });
 }));
 
 router.post("/razorpay/verify", asyncHandler(async (req, res) => {
-  if (config.paymentMode !== "razorpay") throw new HttpError(404, "Razorpay is not enabled.");
+  if (!config.razorpayKeyId || !config.razorpayKeySecret) {
+    throw new HttpError(503, "Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.");
+  }
   const input = parse(z.object({
     razorpay_order_id: z.string().min(1),
     razorpay_payment_id: z.string().min(1),
@@ -255,8 +236,26 @@ router.post("/razorpay/verify", asyncHandler(async (req, res) => {
       providerPayment.currency !== payment.currency) {
     throw new HttpError(400, "Payment details do not match the stored order.");
   }
+  if (providerPayment.status === "authorized") {
+    const pending = await settlePayment(payment, "PENDING", providerPayment.id);
+    return res.status(202).json({
+      paymentId: pending.id,
+      status: "PENDING",
+      applicationStatus: "PENDING_APPROVAL",
+      hostelId: pending.metadata?.hostelId,
+    });
+  }
+  if (providerPayment.status === "failed") {
+    const failed = await settlePayment(payment, "FAILED", providerPayment.id);
+    return res.status(402).json({
+      paymentId: failed.id,
+      status: "FAILED",
+      applicationStatus: "PAYMENT_PENDING",
+      hostelId: failed.metadata?.hostelId,
+    });
+  }
   if (providerPayment.status !== "captured") {
-    throw new HttpError(409, "Payment is not captured yet. Await the verified webhook.");
+    throw new HttpError(409, "Payment is pending. Await the verified Razorpay webhook.");
   }
   const settled = await settlePayment(payment, "SUCCESS", providerPayment.id);
   res.json({
@@ -274,7 +273,9 @@ router.post("/razorpay/verify", asyncHandler(async (req, res) => {
 
 async function handleWebhook(req, res, next) {
   try {
-    if (config.paymentMode !== "razorpay") throw new HttpError(404, "Razorpay is not enabled.");
+    if (!config.razorpayWebhookSecret) {
+      throw new HttpError(503, "Razorpay webhook secret is not configured.");
+    }
     const result = await processRazorpayWebhook(req.body, req.get("x-razorpay-signature"));
     res.json(result);
   } catch (error) {

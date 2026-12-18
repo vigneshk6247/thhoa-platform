@@ -26,7 +26,7 @@ Generate two different secrets and set them as `JWT_SECRET` and `OTP_SECRET`:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-The default local configuration uses `PAYMENT_MODE=dummy` and `OTP_DELIVERY_MODE=console`. Development OTPs are printed to the backend terminal and never returned by the API. Start the server:
+For local development, `OTP_DELIVERY_MODE=console` prints OTPs to the backend terminal. Payments use Razorpay and require credentials. Start the server:
 
 ```powershell
 npm run dev
@@ -53,10 +53,8 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `OTP_DELIVERY_MODE` | `console` for local development; `smtp` for actual email delivery. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | SMTP mailer configuration. |
 | `OTP_TTL_MINUTES`, `OTP_RESEND_SECONDS` | OTP expiry and resend cooldown. Incorrect codes are limited to five attempts. |
-| `PAYMENT_MODE` | `dummy` or `razorpay`; default is `dummy`. |
 | `ORDINARY_MEMBERSHIP_FEE_PAISE`, `ELITE_MEMBERSHIP_FEE_PAISE` | Server-authoritative prices in paise. Defaults are ₹3,000 and ₹20,000. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Required when `PAYMENT_MODE=razorpay`. |
-| `ALLOW_DUMMY_PAYMENTS` | Must explicitly be `true` to permit demo payment in production. Keep false. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay test/live credentials. The two key fields are required for Checkout; the webhook secret is required for webhook verification. |
 | `UPLOAD_ROOT`, `MAX_UPLOAD_MB` | Persistent upload root (defaults to `backend/uploads`) and per-file size limit (10 MB default). |
 | `UPLOAD_DIR` | Legacy read-only location for existing records without a stored path; new uploads do not use it. |
 | `COOKIE_SECURE` | Set true behind HTTPS in production. |
@@ -124,21 +122,9 @@ Remove those bootstrap values afterwards. Assign Area Admin scope to an existing
 3. The server checks MIME type, matching extension, file signature, and size; stores files outside MongoDB; and stores metadata/hash and an ownership reference in `Document`. Passport photos use `profiles/`; other application files use `documents/`. Download is authorized through `GET /api/v1/applications/documents/{documentId}/download` or `GET /api/v1/hostels/documents/{documentId}/download`. Unsubmitted application documents can be removed with `DELETE /api/v1/applications/documents/{documentId}` when no active record references them.
 4. Payment order creation is blocked until the required application documents have been uploaded.
 
-### 3. Pay using the dummy gateway (local/demo)
+### 3. Configure and test Razorpay
 
-With `PAYMENT_MODE=dummy`:
-
-1. `POST /api/v1/payments/applications/{applicationId}/order` creates a server-priced dummy payment and returns its `paymentId`.
-2. `POST /api/v1/payments/{paymentId}/simulate` with `{ "outcome": "SUCCESS" }`, `"FAILED"`, or `"CANCELLED"` exercises each result.
-3. A simulated success records payment status and moves the application to `PENDING_APPROVAL`. It does not activate membership automatically.
-4. Failed/cancelled simulation leaves the application unpaid so the owner can retry.
-5. Demo simulation returns 404 when Razorpay is selected and is denied in production unless explicitly enabled.
-
-This mode never charges money. Do not use its result as proof of a real payment.
-
-### 4. Use Razorpay when credentials are available
-
-1. Set `PAYMENT_MODE=razorpay` and configure the three Razorpay keys/secrets.
+1. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in `backend/.env`. Use `rzp_test_...` keys for Test Mode and `rzp_live_...` keys for Live Mode.
 2. Create an order with the same `POST /api/v1/payments/applications/{applicationId}/order`. The API gets the amount from server configuration, creates the Razorpay order, and returns `keyId`, `orderId`, amount, currency, and checkout prefill values.
 3. The frontend opens Razorpay Checkout. It must not decide or submit the authoritative amount.
 4. On checkout completion, POST `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` to `POST /api/v1/payments/razorpay/verify`. The backend verifies the HMAC and fetches the payment from Razorpay to check order, currency, amount, and captured status.

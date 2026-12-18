@@ -1,13 +1,11 @@
 import { apiRequest } from "@/services/api-client";
-import type { PaymentStatus } from "@/types/portal";
 
 interface PaymentOrder {
   paymentId: string;
-  provider: "DUMMY" | "RAZORPAY";
+  provider: "RAZORPAY";
   status: string;
   amountPaise: number;
   currency: string;
-  simulateEndpoint?: string;
   keyId?: string;
   orderId?: string;
   name?: string;
@@ -20,7 +18,8 @@ export interface MembershipPlanPricing {
   ordinaryAnnualFee: number;
   eliteLifetimeFee: number;
   branchFee: number;
-  paymentMode: "dummy" | "razorpay";
+  paymentMode: "razorpay";
+  razorpayConfigured: boolean;
 }
 
 let membershipPricingRequest: Promise<MembershipPlanPricing> | undefined;
@@ -37,22 +36,15 @@ export interface BranchPaymentInput {
   additionalInfo?: string;
 }
 
-export interface DemoPaymentResult {
-  paymentRef?: string;
-  hostelId?: string;
-  paymentStatus: PaymentStatus;
-  amount: number;
-  processedAt: string;
-}
-
 export const paymentService = {
   getMembershipPlanPricing(): Promise<MembershipPlanPricing> {
     if (!membershipPricingRequest) {
       membershipPricingRequest = apiRequest<{
         plans: Array<{ tier: string; amountPaise: number }>;
         branchFeePaise: number;
-        paymentMode: "dummy" | "razorpay";
-      }>("/public/membership/plans").then(({ plans, branchFeePaise, paymentMode }) => {
+        paymentMode: "razorpay";
+        razorpayConfigured: boolean;
+      }>("/public/membership/plans").then(({ plans, branchFeePaise, paymentMode, razorpayConfigured }) => {
         const annual = plans.find((item) => item.tier === "ORDINARY_ANNUAL");
         const elite = plans.find((item) => item.tier === "ELITE_LIFETIME");
         if (!annual || !elite) {
@@ -63,6 +55,7 @@ export const paymentService = {
           eliteLifetimeFee: elite.amountPaise / 100,
           branchFee: branchFeePaise / 100,
           paymentMode,
+          razorpayConfigured,
         };
       }).catch((error) => {
         membershipPricingRequest = undefined;
@@ -72,9 +65,13 @@ export const paymentService = {
     return membershipPricingRequest;
   },
 
-  async getEliteMembershipPlan(): Promise<{ fee: number; paymentMode: "dummy" | "razorpay" }> {
+  async getEliteMembershipPlan(): Promise<{ fee: number; paymentMode: "razorpay"; razorpayConfigured: boolean }> {
     const pricing = await this.getMembershipPlanPricing();
-    return { fee: pricing.eliteLifetimeFee, paymentMode: pricing.paymentMode };
+    return {
+      fee: pricing.eliteLifetimeFee,
+      paymentMode: pricing.paymentMode,
+      razorpayConfigured: pricing.razorpayConfigured,
+    };
   },
 
   createApplicationOrder(applicationId: string) {
@@ -98,28 +95,11 @@ export const paymentService = {
     });
   },
 
-  async simulatePayment(
-    paymentId: string,
-    outcome: "SUCCESS" | "FAILED" | "CANCELLED"
-  ): Promise<DemoPaymentResult> {
-    const result = await apiRequest<{
-      paymentId: string;
-      status: "SUCCESS" | "FAILED" | "CANCELLED";
-      amountPaise: number;
-      processedAt: string;
-      hostelId?: string;
-      simulated: true;
-    }>(`/payments/${encodeURIComponent(paymentId)}/simulate`, {
-      method: "POST",
-      body: JSON.stringify({ outcome }),
-    });
-    return {
-      paymentRef: result.paymentId,
-      hostelId: result.hostelId,
-      paymentStatus: result.status,
-      amount: result.amountPaise / 100,
-      processedAt: result.processedAt,
-    };
+  cancelPayment(paymentId: string) {
+    return apiRequest<{ paymentId: string; status: "CANCELLED" }>(
+      `/payments/${encodeURIComponent(paymentId)}/cancel`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
   },
 
   verifyRazorpayPayment(data: {

@@ -30,7 +30,7 @@ import {
   portalService,
   type ApiMeeting,
 } from "@/services/portal.service";
-import { paymentService, type DemoPaymentResult } from "@/services/payment.service";
+import { paymentService } from "@/services/payment.service";
 import type {
   HostelFormInput,
   MeetingFormInput,
@@ -83,10 +83,6 @@ interface PortalContextValue {
     documents: Partial<Record<DocumentKind, UploadedDocumentMeta>>,
     initialLicenses?: Partial<Record<LicenseType, HostelLicenseRecord>>
   ) => Promise<MemberAccount>;
-  processDemoPayment: (
-    outcome: "SUCCESS" | "FAILED" | "CANCELLED",
-    paymentId?: string
-  ) => Promise<DemoPaymentResult>;
   signInMember: (
     email: string,
     password: string
@@ -588,33 +584,6 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       return created;
     },
     []
-  );
-
-  const processDemoPayment = useCallback(
-    async (
-      outcome: "SUCCESS" | "FAILED" | "CANCELLED",
-      paymentId?: string
-    ) => {
-      if (!activeApplicationId) {
-        throw new Error("No active application is available for payment.");
-      }
-      const targetMember = members.find((m) => m.id === activeApplicationId);
-      if (!targetMember?.backendApplicationId) {
-        throw new Error("The application record is unavailable.");
-      }
-      const order = paymentId
-        ? { paymentId, provider: "DUMMY" as const }
-        : await paymentService.createApplicationOrder(
-            targetMember.backendApplicationId
-          );
-      if (order.provider !== "DUMMY") {
-        throw new Error("This application uses Razorpay. Continue with the secure checkout instead.");
-      }
-      const result = await paymentService.simulatePayment(order.paymentId, outcome);
-      await refreshCurrentSession();
-      return result;
-    },
-    [activeApplicationId, members, refreshCurrentSession]
   );
 
   const signInMember = useCallback(
@@ -1706,7 +1675,6 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaAdminDocuments,
       getDocumentMetaWithMemoryPreview,
       submitRegistrationApplication,
-      processDemoPayment,
       signInMember,
       signOutMember,
       updateActiveMemberProfile,
@@ -1765,7 +1733,6 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areaAdminDocuments,
       getDocumentMetaWithMemoryPreview,
       submitRegistrationApplication,
-      processDemoPayment,
       signInMember,
       signOutMember,
       updateActiveMemberProfile,

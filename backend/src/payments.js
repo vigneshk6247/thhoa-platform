@@ -201,6 +201,7 @@ async function settlePayment(payment, status, providerPaymentId) {
             $set: {
               paymentStatus: "SUCCESS",
               applicationStatus: "PENDING_APPROVAL",
+              membershipStatus: "WAITING_FOR_APPROVAL",
               paidAt: now,
               amountPaidPaise: current.amountPaise,
             },
@@ -253,6 +254,12 @@ async function settlePayment(payment, status, providerPaymentId) {
           { $set: { paymentStatus: status } },
           { session }
         );
+      } else if (current.purpose === "SUBSCRIPTION" || current.purpose === "RENEWAL") {
+        await MembershipApplication.updateOne(
+          { _id: current.application, paymentStatus: { $ne: "SUCCESS" } },
+          { $set: { paymentStatus: status } },
+          { session }
+        );
       }
 
       await Payment.updateOne(
@@ -279,7 +286,7 @@ async function processRazorpayWebhook(rawBody, signature) {
   }
 
   const event = JSON.parse(rawBody.toString("utf8"));
-  if (!["payment.captured", "payment.failed"].includes(event.event)) {
+  if (!["payment.authorized", "payment.captured", "payment.failed"].includes(event.event)) {
     return { ignored: true, event: event.event };
   }
   const entity = event.payload?.payment?.entity;
@@ -294,11 +301,12 @@ async function processRazorpayWebhook(rawBody, signature) {
     error.status = 400;
     throw error;
   }
-  await settlePayment(
-    payment,
-    event.event === "payment.captured" ? "SUCCESS" : "FAILED",
-    entity.id
-  );
+  const status = event.event === "payment.captured"
+    ? "SUCCESS"
+    : event.event === "payment.authorized"
+      ? "PENDING"
+      : "FAILED";
+  await settlePayment(payment, status, entity.id);
   return { processed: true };
 }
 

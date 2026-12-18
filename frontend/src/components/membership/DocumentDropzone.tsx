@@ -264,7 +264,7 @@ export function DocumentDropzone({
               <img
                 src={
                   value.previewUrl ??
-                  (remotePreview?.documentId === value.backendDocumentId
+                  (remotePreview && remotePreview.documentId === value.backendDocumentId
                     ? remotePreview.url
                     : undefined)
                 }

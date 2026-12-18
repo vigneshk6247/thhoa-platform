@@ -24,7 +24,7 @@ const openapiPath = path.resolve(__dirname, "..", "openapi.yaml");
 const openapiDocument = YAML.parse(fs.readFileSync(openapiPath, "utf8"));
 const allowedOrigins = [
   ...config.frontendOrigin.split(",").map((item) => item.trim()),
-  "http://localhost:4000",
+  "http://localhost:4000", 
 ];
 
 app.set("trust proxy", config.trustProxyHops);

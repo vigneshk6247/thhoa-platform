@@ -36,6 +36,7 @@ export default function AdminAllMembersPage() {
   const [districtFilter, setDistrictFilter] = useState("All");
   const [areaFilter, setAreaFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [planFilter, setPlanFilter] = useState("All");
   const [viewTarget, setViewTarget] = useState<MemberAccount | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<MemberAccount | null>(
     null
@@ -65,15 +66,17 @@ export default function AdminAllMembersPage() {
         );
       const matchStatus =
         statusFilter === "All" || m.membershipStatus === statusFilter;
+      const matchPlan =
+        planFilter === "All" || m.subscriptionTier === planFilter;
       const matchQ =
         !q ||
         m.ownerName.toLowerCase().includes(q) ||
         allMemberHostels.some((h) => h.name.toLowerCase().includes(q)) ||
         (m.membershipNumber ?? m.applicationRef).toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q);
-      return matchDist && matchArea && matchStatus && matchQ;
+      return matchDist && matchArea && matchStatus && matchPlan && matchQ;
     });
-  }, [members, hostels, districtFilter, areaFilter, statusFilter, search]);
+  }, [members, hostels, districtFilter, areaFilter, statusFilter, planFilter, search]);
 
   return (
     <AdminShell
@@ -133,6 +136,17 @@ export default function AdminAllMembersPage() {
             <option value="REJECTED">Rejected</option>
             <option value="SUSPENDED">Suspended</option>
           </select>
+
+          <select
+            value={planFilter}
+            onChange={(e) => setPlanFilter(e.target.value)}
+            aria-label="Filter by membership plan"
+            className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+          >
+            <option value="All">All Plans</option>
+            <option value="ORDINARY_ANNUAL">Ordinary Annual Year Plan</option>
+            <option value="ELITE_LIFETIME">Elite Lifetime Plan</option>
+          </select>
         </div>
 
         {filtered.length === 0 ? (
@@ -145,6 +159,7 @@ export default function AdminAllMembersPage() {
               setDistrictFilter("All");
               setAreaFilter("All");
               setStatusFilter("All");
+              setPlanFilter("All");
             }}
           />
         ) : (
@@ -270,9 +285,19 @@ export default function AdminAllMembersPage() {
                     <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.registrationDate}</dd>
                   </div>
                   <div>
+                    <dt className="text-[#687586]">Membership Plan</dt>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">
+                      {viewTarget.subscriptionTier === "ELITE_LIFETIME"
+                        ? "Elite Lifetime Plan"
+                        : "Ordinary Annual Year Plan"}
+                    </dd>
+                  </div>
+                  <div>
                     <dt className="text-[#687586]">Validity Date</dt>
                     <dd className="mt-0.5 font-bold text-[#101E32]">
-                      {viewTarget.validityDate ?? "Pending Approval"}
+                      {viewTarget.subscriptionTier === "ELITE_LIFETIME"
+                        ? "Lifetime • No expiry"
+                        : viewTarget.validityDate ?? "Pending Approval"}
                     </dd>
                   </div>
                   <div className="sm:col-span-3">

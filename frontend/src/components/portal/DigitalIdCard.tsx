@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
 import {
   formatMemberAssociationRole,
+  getMembershipValidityLabel,
   generateCommonIdCardQrData,
   resolveMemberAssociationRole,
 } from "@/lib/portalHelpers";
@@ -452,7 +453,10 @@ export function DigitalIdCard({
           : hasProfilePhoto
             ? isCurrentMember || memberUserId === activeAdmin?.id
             : undefined,
-        validityLabel: `Valid: ${member.validityDate ?? "2027-12-08"}`,
+        validityLabel: getMembershipValidityLabel(
+          member.subscriptionTier,
+          member.validityDate
+        ),
         status: member.membershipStatus,
         qrValue: generateCommonIdCardQrData(member, currentRole),
       };

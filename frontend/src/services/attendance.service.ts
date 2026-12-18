@@ -42,26 +42,39 @@ export interface AttendanceReport {
   items: AttendanceReportItem[];
 }
 
+
 export function parseMemberIdFromQr(value: string): string {
   const raw = value.trim();
+
+  if (!raw) {
+    throw new Error("Empty QR code. Please scan a valid TNHOA ID card.");
+  }
+
   let identifier = raw;
+
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(raw)) {
     try {
       const url = new URL(raw);
+
       identifier =
         url.searchParams.get("memberId") ??
         url.searchParams.get("id") ??
+        url.pathname.split("/").filter(Boolean).pop() ??
         "";
     } catch {
       throw new Error("Invalid QR code. Scan a TNHOA member ID card.");
     }
   }
+
   const normalized = identifier.trim().toUpperCase();
+
   if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(normalized)) {
     throw new Error("Invalid QR code. Scan a TNHOA member ID card.");
   }
+
   return normalized;
 }
+
 
 const meetingPath = (meetingId: string) =>
   `/meetings/${encodeURIComponent(meetingId)}/attendance`;

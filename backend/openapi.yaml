@@ -5,7 +5,6 @@ info:
   description: |
     REST API for TNHOA member registration, email OTP verification, membership,
     payments, documents, hostels, licensing, meetings, administration and public content.
-    Demo payment is available only when PAYMENT_MODE=dummy and is disabled in production by default.
 servers:
   - url: http://localhost:4000
     description: Local development
@@ -313,12 +312,13 @@ paths:
   /api/v1/payments/applications/{applicationId}/order:
     post:
       tags: [Payments]
-      summary: Create server-priced Razorpay order or dummy payment
+      summary: Create a server-priced Razorpay order
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: applicationId, required: true, schema: { type: string } }
       responses:
-        "201": { description: Provider order or dummy payment ID and amount in paise }
+        "201": { description: Razorpay provider order ID and amount in paise }
+        "503": { description: Razorpay credentials are not configured }
         "409": { description: Application cannot accept payment }
   /api/v1/payments/membership/renewal-order:
     post:
@@ -352,7 +352,7 @@ paths:
                 contactNumber: { type: string }
                 additionalInfo: { type: string }
       responses:
-        "201": { description: Server-priced branch payment order or dummy payment ID }
+        "201": { description: Server-priced branch Razorpay payment order }
         "403": { description: Active membership is required }
         "409": { description: An active branch order already exists }
   /api/v1/payments/membership/subscription-order:
@@ -361,28 +361,18 @@ paths:
       summary: Create payment order for upgrading an active membership to Elite Lifetime
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       responses:
-        "201": { description: Server-priced subscription order or dummy payment ID }
+        "201": { description: Server-priced Elite Lifetime Razorpay payment order }
         "404": { description: No active membership }
         "409": { description: Lifetime plan or active order already exists }
-  /api/v1/payments/{paymentId}/simulate:
+  /api/v1/payments/{paymentId}/cancel:
     post:
       tags: [Payments]
-      summary: Simulate payment success, failure, or cancellation in dummy mode only
+      summary: Mark an unpaid Razorpay checkout as cancelled
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: paymentId, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [outcome]
-              properties:
-                outcome: { type: string, enum: [SUCCESS, FAILED, CANCELLED] }
       responses:
-        "200": { description: Simulated outcome; success moves application to pending approval }
-        "403": { description: Dummy payments disabled }
+        "200": { description: Payment marked cancelled }
   /api/v1/payments/razorpay/verify:
     post:
       tags: [Payments]

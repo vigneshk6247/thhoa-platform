@@ -42,6 +42,13 @@ export function MemberProfileCard({ member, actions }: MemberProfileCardProps) {
           </div>
           <MembershipStatusBadge status={member.membershipStatus} />
         </div>
+        <div className="mt-3">
+          <Badge variant={member.subscriptionTier === "ELITE_LIFETIME" ? "goldSolid" : "teal"}>
+            {member.subscriptionTier === "ELITE_LIFETIME"
+              ? "Elite Lifetime Plan"
+              : "Ordinary Annual Year Plan"}
+          </Badge>
+        </div>
 
         <div className="mt-4 space-y-2 border-t border-[#E5E7EB] pt-4 text-xs text-[#687586]">
           <div className="flex items-center justify-between gap-2 font-semibold text-[#101E32]">

@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import { getMembershipPlanLabel, getMembershipValidityLabel, isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { paymentService, type MembershipPlanPricing } from "@/services/payment.service";
 import { MemberShell } from "@/components/member/MemberShell";
@@ -52,7 +52,7 @@ export default function MemberMembershipPage() {
       step: "02",
       title: "Payment Successful",
       description: pricing
-        ? `Annual membership payment of ₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")} is processed by the configured payment gateway.`
+        ? `${getMembershipPlanLabel(activeMember?.subscriptionTier)} payment of ₹${(activeMember?.subscriptionTier === "ELITE_LIFETIME" ? pricing.eliteLifetimeFee : pricing.ordinaryAnnualFee).toLocaleString("en-IN")} is processed by the configured payment gateway.`
         : "Membership payment is processed by the configured payment gateway.",
       status: isPaid ? "Completed" : "Pending",
       done: isPaid,
@@ -120,7 +120,9 @@ export default function MemberMembershipPage() {
               <div className="mt-2 flex flex-wrap gap-2">
                 <MembershipStatusBadge status={activeMember.membershipStatus} />
                 <Badge variant="muted">
-                  Fee: {pricing ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}` : "Loading"}/yr
+                  {activeMember?.subscriptionTier === "ELITE_LIFETIME"
+                    ? `Plan: Elite Lifetime${pricing ? ` • ₹${pricing.eliteLifetimeFee.toLocaleString("en-IN")}` : ""}`
+                    : `Plan: Ordinary Annual${pricing ? ` • ₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}/yr` : ""}`}
                 </Badge>
               </div>
             </div>
@@ -181,7 +183,7 @@ export default function MemberMembershipPage() {
             <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-[#E5E7EB] pt-5 text-xs text-[#687586]">
               <span className="inline-flex items-center gap-1.5">
                 <CreditCard className="h-4 w-4 text-[#147D78]" />
-                Payment Mode: Frontend Demo Simulation
+                Payment Mode: Secure Razorpay Checkout
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <FileCheck2 className="h-4 w-4 text-[#147D78]" />
@@ -189,7 +191,7 @@ export default function MemberMembershipPage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-[#147D78]" />
-                Validity: {activeMember.validityDate ?? "Pending Approval"}
+                Validity: {getMembershipValidityLabel(activeMember.subscriptionTier, activeMember.validityDate)}
               </span>
             </div>
           </div>

@@ -6,7 +6,7 @@ import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { Award, Download, Eye, Printer, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
-import { generateMockQrData } from "@/lib/portalHelpers";
+import { generateMockQrData, getMembershipValidityLabel } from "@/lib/portalHelpers";
 import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -246,7 +246,8 @@ export function DigitalCertificate({
       ? member.approvedAt.slice(0, 10)
       : new Date().toISOString().slice(0, 10));
   const validityDate =
-    areaCredential?.validityDate ?? member.validityDate ?? "2027-12-08";
+    areaCredential?.validityDate ??
+    getMembershipValidityLabel(member.subscriptionTier, member.validityDate);
   const qrValue = generateMockQrData(member, areaCredential);
   const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
 
@@ -363,7 +364,12 @@ export function DigitalCertificate({
     );
     drawMeta("District & Area", `${displayDistrict} — ${displayArea}`, 480, 558);
     drawMeta("Approval Date", approvalDate, 118, 650);
-    drawMeta("Valid Until", validityDate, 480, 650);
+    drawMeta(
+      member.subscriptionTier === "ELITE_LIFETIME" ? "Validity" : "Valid Until",
+      validityDate,
+      480,
+      650
+    );
 
     // QR Code on bottom-right
     const qrCanvas = qrCanvasWrapRef.current?.querySelector("canvas");

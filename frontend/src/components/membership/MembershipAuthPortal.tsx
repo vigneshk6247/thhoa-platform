@@ -394,7 +394,7 @@ export function MembershipAuthPortal() {
                 <p className="text-center text-xs text-slate-400">
                   Applications enter{" "}
                   <strong className="text-slate-200">Pending Approval</strong>{" "}
-                  review after simulated payment.
+                  review after verified Razorpay payment.
                 </p>
               </div>
             </div>
