@@ -180,10 +180,10 @@ export const associationServices: ServiceItem[] = [
     number: "02",
     title: "Owner Support & Welfare",
     description:
-      "Direct assistance in addressing local body issues, operational disputes, and practical guidance on rent structures, EB tariffs, and holidays.",
+      "Direct assistance in addressing local body issues, operational disputes, and practical guidance on rent structures, Electricity tariffs, and holidays.",
     highlights: [
       "Local body & inspection support",
-      "Uniform rent & EB tariff guidance",
+      "Uniform rent & Electricity tariff guidance",
       "Peer community & zonal coordination",
     ],
     iconName: "HandHeart",

@@ -23,16 +23,13 @@ const contactSchema = z.object({
     .string()
     .trim()
     .min(2, "Please enter your full name (at least 2 characters)."),
-  email: z
-    .string()
-    .trim()
-    .email("Please enter a valid email address."),
+  email: z.string().trim().email("Please enter a valid email address."),
   phone: z
     .string()
     .trim()
     .regex(
       /^[+\d\s()-]{10,16}$/,
-      "Please enter a valid 10+ digit phone or mobile number."
+      "Please enter a valid 10+ digit phone or mobile number.",
     ),
   subject: z
     .string()
@@ -69,7 +66,7 @@ export function ContactForm() {
   const onSubmit = (data: ContactFormValues) => {
     setValidatedPreview(data);
     toast.info(
-      "Demo Mode: Form validated locally. Online submission is not active yet — please contact TNHOA via phone, email, or WhatsApp."
+      "Demo Mode: Form validated locally. Online submission is not active yet — please contact TNHOA via phone, email, or WhatsApp.",
     );
   };
 
@@ -79,12 +76,12 @@ export function ContactForm() {
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#936c1f]" />
         <div className="space-y-1">
           <p className="font-bold text-[#101E32]">
-            Frontend Demo Mode — Online Submission Coming Soon
+            Online Submission Coming Soon
           </p>
           <p className="leading-relaxed text-[#687586]">
             This enquiry form validates your details locally and does not
-            transmit data to a server yet. For immediate assistance, please reach
-            TNHOA directly via phone, email, or WhatsApp.
+            transmit data to a server yet. For immediate assistance, please
+            reach TNHOA directly via phone, email, or WhatsApp.
           </p>
         </div>
       </div>
@@ -99,6 +96,7 @@ export function ContactForm() {
               Full Name <span className="text-red-600">*</span>
             </label>
             <Input
+              disabled
               id="contact-name"
               placeholder="e.g., R. Suresh"
               aria-invalid={Boolean(errors.name)}
@@ -119,6 +117,7 @@ export function ContactForm() {
               Phone Number <span className="text-red-600">*</span>
             </label>
             <Input
+              disabled
               id="contact-phone"
               type="tel"
               placeholder="+91 98XXX XXXXX"
@@ -142,6 +141,7 @@ export function ContactForm() {
               Email Address <span className="text-red-600">*</span>
             </label>
             <Input
+              disabled
               id="contact-email"
               type="email"
               placeholder="owner@example.com"
@@ -163,6 +163,7 @@ export function ContactForm() {
               Subject <span className="text-red-600">*</span>
             </label>
             <Input
+              disabled
               id="contact-subject"
               placeholder="Membership / Licensing Query"
               aria-invalid={Boolean(errors.subject)}
@@ -184,6 +185,7 @@ export function ContactForm() {
             Message <span className="text-red-600">*</span>
           </label>
           <Textarea
+            disabled
             id="contact-message"
             placeholder="Share details about your hostel/PG location, branch count, or query..."
             aria-invalid={Boolean(errors.message)}
@@ -197,13 +199,14 @@ export function ContactForm() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Button type="submit" variant="default" size="lg">
+          <Button type="button" variant="default" size="lg">
             <Send className="h-4 w-4" />
             <span>Validate Enquiry (Demo Preview)</span>
           </Button>
           {validatedPreview && (
             <Button
               type="button"
+              disabled
               variant="ghost"
               size="sm"
               onClick={() => {

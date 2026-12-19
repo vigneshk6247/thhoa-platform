@@ -24,10 +24,7 @@ export function AttendanceQrScanner({
     let active = true;
     let delivered = false;
     let stopScanner: (() => void) | undefined;
-
-    setCameraError(null);
-    setScanning(true);
-
+    
     const startScanner = async () => {
       try {
         const reader = new BrowserQRCodeReader();

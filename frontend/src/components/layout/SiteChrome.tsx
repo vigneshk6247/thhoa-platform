@@ -1,3 +1,4 @@
+
 "use client";
 
 import { usePathname } from "next/navigation";
@@ -9,18 +10,26 @@ interface SiteChromeProps {
   children: React.ReactNode;
 }
 
-/**
- * Separates standalone portal panels (/admin/* and /member/*) from the
- * public TNHOA website chrome so dashboards render with their own dedicated UI.
- */
-export function SiteChrome({ header, footer, children }: SiteChromeProps) {
+export function SiteChrome({
+  header,
+  footer,
+  children,
+}: SiteChromeProps) {
   const pathname = usePathname();
+
+  // Match complete route segments instead of partial route names.
   const isStandalonePanel =
-    pathname.startsWith("/admin") || pathname.startsWith("/member");
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/member" ||
+    pathname.startsWith("/member/");
 
   if (isStandalonePanel) {
     return (
-      <main id="main-content" className="flex-1 min-h-screen bg-[#F4F2ED]">
+      <main
+        id="main-content"
+        className="min-h-screen flex-1 bg-[#F4F2ED]"
+      >
         {children}
       </main>
     );
@@ -29,10 +38,13 @@ export function SiteChrome({ header, footer, children }: SiteChromeProps) {
   return (
     <>
       <BrandPageLoader />
+
       {header}
+
       <main id="main-content" className="flex-1">
         {children}
       </main>
+
       {footer}
     </>
   );

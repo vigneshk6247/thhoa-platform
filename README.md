@@ -30,7 +30,7 @@ tnhoa-platform/
 - `/about` — History, Founding Members, Vision, Mission, Objectives, Achievements & Statewide Reach
 - `/membership` — Ordinary (`₹3,000/branch/year`) & Elite (`₹20,000/branch lifetime`) comparison & FAQs
 - `/membership-coming-soon` — Dedicated Coming Soon portal experience
-- `/events` — Upcoming (sample) & archival events with category/status/search filters
+- `/events` — Dates to Be Announced & archival events with category/status/search filters
 - `/news` & `/news/[slug]` — Featured policy bulletins & sample circular previews with reading progress & sharing
 - `/gallery` — Category-filtered masonry gallery with keyboard-accessible lightbox
 - `/committee` — Executive Committee leadership profiles
@@ -56,5 +56,6 @@ cd frontend
 npx tsc --noEmit
 npm run lint
 npm run build
+# npx serve@latest out -- Run frontend locally for testing
 npm run start
 ```

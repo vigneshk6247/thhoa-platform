@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import Image from "next/image";
 import { motion, useInView, useReducedMotion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
 import { associationConfig } from "@/data/association";
 import { Container } from "@/components/shared/Container";
 import { HOME_EASE } from "@/components/home/HomeMotion";
@@ -106,6 +105,7 @@ export function StatisticsSection() {
         <div className="flex flex-col items-center justify-between gap-7 md:flex-row md:gap-4 lg:min-h-[148px] lg:gap-8">
           {/* Left Side — TNHOA Official Logo & Animated Identity */}
           <motion.div
+          
             initial={
               reducedMotion
                 ? { opacity: 1, x: 0, scale: 1 }
@@ -114,7 +114,7 @@ export function StatisticsSection() {
             whileInView={{ opacity: 1, x: 0, scale: 1 }}
             viewport={VIEWPORT_CONFIG}
             transition={{ duration: 0.65, ease: HOME_EASE }}
-            className="flex shrink-0 items-center gap-4"
+            className="flex shrink-0 items-center gap-4 lg:translate-x-16"
           >
             <motion.div
               animate={reducedMotion ? undefined : { y: [0, -3.5, 0] }}
@@ -123,49 +123,50 @@ export function StatisticsSection() {
                   ? undefined
                   : { duration: 4.2, repeat: Infinity, ease: "easeInOut" }
               }
-              className="relative h-16 w-16 shrink-0 drop-shadow-sm sm:h-20 sm:w-20 lg:h-24 lg:w-24"
+              className="relative h-16 w-16 shrink-0 sm:h-20 sm:w-20 lg:h-44 lg:w-44"
             >
+              {!reducedMotion && (
+                <>
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{
+                      opacity: [0.35, 0.75, 0.35],
+                      scale: [0.94, 1.06, 0.94],
+                    }}
+                    transition={{
+                      duration: 3.8,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                    className="absolute -inset-2.5 rounded-full border border-[#D6A94F]/45 bg-[#D6A94F]/5 shadow-[0_0_28px_rgba(214,169,79,0.28)]"
+                  />
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ rotate: 360 }}
+                    transition={{
+                      duration: 18,
+                      repeat: Infinity,
+                      ease: "linear",
+                    }}
+                    className="absolute -inset-1 rounded-full border border-transparent border-t-[#D6A94F]/80 border-r-[#2FD1C8]/35"
+                  />
+                </>
+              )}
               <Image
                 src={associationConfig.logo.src}
                 alt={associationConfig.logo.alt}
                 fill
-                sizes="(max-width: 640px) 64px, (max-width: 1024px) 80px, 96px"
-                className="object-contain"
+                sizes="(max-width: 640px) 64px, (max-width: 1024px) 80px, 176px"
+                className="relative z-10 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.28)]"
                 priority
               />
             </motion.div>
-
-            <div className="overflow-hidden text-left">
-              <motion.span
-                initial={
-                  reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }
-                }
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.5, delay: 0.14, ease: HOME_EASE }}
-                className="block font-heading text-xl font-extrabold tracking-tight text-white sm:text-2xl"
-              >
-                {associationConfig.shortName}
-              </motion.span>
-              <motion.span
-                initial={
-                  reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }
-                }
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.5, delay: 0.24, ease: HOME_EASE }}
-                className="mt-0.5 block text-[11px] font-bold uppercase tracking-[0.18em] text-[#D6A94F]"
-              >
-                Est. {associationConfig.establishedYear} • Reg.{" "}
-                {associationConfig.registrationNumber}
-              </motion.span>
-            </div>
           </motion.div>
 
           {/* Center — Luminous Partnership Connecting Beam Over Live Video */}
           <div
             aria-hidden="true"
-            className="relative flex w-full max-w-[220px] shrink-0 items-center justify-center py-1 md:max-w-[160px] lg:max-w-[240px]"
+            className="relative flex w-full max-w-[220px] shrink-0 items-center justify-center py-1 md:max-w-[260px] lg:max-w-[340px]"
           >
             <motion.div
               className="h-px w-full bg-gradient-to-r from-white/15 via-[#D6A94F] to-[#2FD1C8]/45"
@@ -192,11 +193,11 @@ export function StatisticsSection() {
                 )}
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-[#D6A94F]" />
               </span>
-              <span>Partnership</span>
+              <span>Our Official Digital Partner</span>
             </motion.div>
           </div>
 
-          {/* Right Side — Official Viduthii Logo + Animated Messaging + Clickable CTA */}
+          {/* Right Side — Official Viduthii Logo */}
           <motion.a
             href={VIDUTHII_URL}
             target="_blank"
@@ -208,105 +209,53 @@ export function StatisticsSection() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={VIEWPORT_CONFIG}
             transition={{ duration: 0.65, ease: HOME_EASE }}
-            className="group flex flex-col items-center text-center md:items-end md:text-right lg:flex-row lg:items-center lg:gap-6 lg:text-left"
+            className="group flex shrink-0 items-center justify-center lg:-translate-x-16"
           >
-            {/* Official Viduthii Brand Logo (cropped & zoomed to remove square PNG padding) */}
+            {/* Matching TNHOA Logo Animation */}
             <motion.div
-              whileHover={reducedMotion ? undefined : { scale: 1.04 }}
-              transition={{ duration: 0.25, ease: HOME_EASE }}
-              className="flex h-16 w-44 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-[#D6A94F]/35 sm:h-20 sm:w-52 lg:h-20 lg:w-56"
+              animate={reducedMotion ? undefined : { y: [0, -3.5, 0] }}
+              transition={
+                reducedMotion
+                  ? undefined
+                  : { duration: 4.2, repeat: Infinity, ease: "easeInOut" }
+              }
+              whileHover={reducedMotion ? undefined : { scale: 1.045 }}
+              className="relative flex h-16 w-16 shrink-0 items-center justify-center sm:h-20 sm:w-20 lg:h-34 lg:w-44"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/viduthii-logo1.png"
-                alt="Viduthii Official Logo"
-                width={240}
-                height={240}
-                className="h-full w-full scale-[1.32] object-cover object-[50%_46%] transition-transform duration-300 group-hover:scale-[1.38]"
-              />
+              {/* White Circular Background */}
+              <div className="absolute inset-0 rounded-none bg-white shadow-[0_0_28px_rgba(255,255,255,0.22)]" />
+
+              {!reducedMotion && (
+                <>
+                  {/* Pulsating Gold Circle */}
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{
+                      opacity: [0.35, 0.75, 0.35],
+                      scale: [0.94, 1.06, 0.94],
+                    }}
+                    transition={{
+                      duration: 3.8,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
+                    className="absolute -inset-2.5 rounded-2xl border border-[#D6A94F]/60 bg-[#D6A94F]/5 shadow-[0_0_28px_rgba(214,169,79,0.28)]"
+                  />
+                </>
+              )}
+
+              {/* Viduthii Logo */}
+              <div className="relative z-10 h-20 w-[280px] sm:h-24 sm:w-[340px] lg:h-128 lg:w-[420px]">
+                <Image
+                  src="/images/viduthii-logo1.png"
+                  alt="Viduthii Official Logo"
+                  fill
+                  priority
+                  sizes="(max-width: 640px) 280px, (max-width: 1024px) 340px, 420px"
+                  className="object-contain"
+                />
+              </div>
             </motion.div>
-
-            {/* Staggered Kinetic Typography & CTA */}
-            <div className="mt-2.5 max-w-sm lg:mt-0">
-              <motion.p
-                initial={
-                  reducedMotion
-                    ? { opacity: 1, y: 0 }
-                    : { opacity: 0, y: 10, letterSpacing: "0.28em" }
-                }
-                whileInView={{ opacity: 1, y: 0, letterSpacing: "0.2em" }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.55, delay: 0.14, ease: HOME_EASE }}
-                className="text-[10px] font-bold uppercase text-[#2FD1C8] sm:text-[11px]"
-              >
-                Our Official Digital Partner
-              </motion.p>
-
-              <motion.div
-                initial={
-                  reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }
-                }
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.55, delay: 0.22, ease: HOME_EASE }}
-                className="mt-1 flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1 md:justify-end lg:justify-start"
-              >
-                <span className="font-heading text-base font-extrabold tracking-tight text-white sm:text-lg">
-                  VIDUTHII
-                </span>
-                <span className="inline-flex items-center rounded-full border border-[#D6A94F]/55 bg-[#D6A94F]/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#F6D588]">
-                  10,000+ Hostels
-                </span>
-              </motion.div>
-
-              <motion.p
-                initial={
-                  reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }
-                }
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.55, delay: 0.3, ease: HOME_EASE }}
-                className="mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-[13px]"
-              >
-                Supporting digital transformation and connectivity for hostels
-                across Tamil Nadu.
-              </motion.p>
-
-              <motion.div
-                initial={
-                  reducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }
-                }
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_CONFIG}
-                transition={{ duration: 0.55, delay: 0.38, ease: HOME_EASE }}
-                className="mt-2.5 inline-flex"
-              >
-                <span className="relative inline-flex items-center gap-1.5 overflow-hidden rounded-full border border-[#D6A94F]/60 bg-[#D6A94F] px-4 py-1.5 text-xs font-bold text-[#101E32] shadow-md transition-all duration-300 group-hover:border-white group-hover:bg-white sm:text-sm">
-                  {!reducedMotion && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 -left-full w-1/2 skew-x-[-24deg] bg-gradient-to-r from-transparent via-[#D6A94F]/35 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-[360%]"
-                    />
-                  )}
-                  <span className="relative z-10">Explore</span>
-                  <motion.span
-                    className="relative z-10 inline-flex"
-                    animate={reducedMotion ? undefined : { x: [0, 3, 0] }}
-                    transition={
-                      reducedMotion
-                        ? undefined
-                        : {
-                            duration: 2.2,
-                            repeat: Infinity,
-                            ease: "easeInOut",
-                          }
-                    }
-                  >
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </motion.span>
-                </span>
-              </motion.div>
-            </div>
           </motion.a>
         </div>
       </Container>

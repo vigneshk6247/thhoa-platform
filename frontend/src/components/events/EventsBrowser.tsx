@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, CheckCircle2, Clock, MapPin, Search } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, Info, MapPin, Search } from "lucide-react";
 import type { EventItem } from "@/types";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 
-const statusTabs = ["All", "Upcoming", "Past"] as const;
+const statusTabs = ["All", "Dates to Be Announced", "Past (Archive)"] as const;
 
 export function EventsBrowser({ events }: { events: EventItem[] }) {
   const [statusFilter, setStatusFilter] = useState<string>("All");
@@ -39,6 +39,22 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
 
   return (
     <div>
+      {/* Demo Notice Banner */}
+      <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 px-5 py-4 text-sm text-[#172B43]">
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#936c1f]" />
+        <div>
+          <p className="font-semibold text-[#101E32]">
+            Illustrative / Sample Event Listings
+          </p>
+          <p className="mt-0.5 text-xs leading-relaxed text-[#687586]">
+            The entries below showcase the association&apos;s recurring meeting
+            and workshop formats using local sample data. Confirmed official
+            event dates and venues are communicated directly to members via
+            official WhatsApp notices and circulars.
+          </p>
+        </div>
+      </div>
+
       {/* Filters & Search Bar */}
       <div className="flex flex-col gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 shadow-2xs">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -129,7 +145,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                   <Badge variant="default">{event.category}</Badge>
                   <Badge
                     variant={
-                      event.status === "Upcoming" ? "goldSolid" : "lightOutline"
+                      event.status.includes("Upcoming") ? "goldSolid" : "lightOutline"
                     }
                   >
                     {event.status}
@@ -151,8 +167,8 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                       Typical Session Agenda
                     </p>
                     <ul className="mt-2.5 space-y-2 text-xs text-[#172B43]">
-                      {event.agenda.map((point, index) => (
-                        <li key={`${index}-${point}`} className="flex items-start gap-2">
+                      {event.agenda.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#147D78]" />
                           <span>{point}</span>
                         </li>

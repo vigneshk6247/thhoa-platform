@@ -30,7 +30,6 @@ import {
   portalService,
   type ApiMeeting,
 } from "@/services/portal.service";
-import { paymentService } from "@/services/payment.service";
 import type {
   HostelFormInput,
   MeetingFormInput,

@@ -2,8 +2,7 @@ import type { MetadataRoute } from "next";
 import { associationConfig } from "@/data/association";
 import { tnhoaService } from "@/services/api";
 
-export const dynamic = "force-dynamic";
-
+export const dynamic = "force-static";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = associationConfig.siteUrl;
   const newsArticles = await tnhoaService.getNews();

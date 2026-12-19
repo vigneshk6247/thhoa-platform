@@ -7,7 +7,6 @@ import { useForm, useWatch } from "react-hook-form";
 import {
   Award,
   Building2,
-  CheckCircle2,
   CreditCard,
   Edit3,
   Eye,

@@ -12,8 +12,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/news" },
 };
 
-export const dynamic = "force-dynamic";
-
 export default async function NewsPage() {
   const articles = await tnhoaService.getNews();
 

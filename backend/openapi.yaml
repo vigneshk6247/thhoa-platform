@@ -8,7 +8,7 @@ info:
 servers:
   - url: http://localhost:4000
     description: Local development
-  - url: https://api.example.com
+  - url: https://tnthoa.viduthii.com
     description: Replace with the deployed API origin
 tags:
   - name: System

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { tnhoaService } from "@/services/api";
+import { galleryPhotos } from "@/data/gallery";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { HomeGalleryShowcase } from "@/components/home/HomeGalleryShowcase";
@@ -11,9 +11,7 @@ import {
   Reveal,
 } from "@/components/home/HomeMotion";
 
-export async function GallerySection() {
-  const { photos } = await tnhoaService.getGallery();
-  if (photos.length === 0) return null;
+export function GallerySection() {
   return (
     <section className="bg-white py-14 sm:py-16">
       <Container>
@@ -43,7 +41,7 @@ export async function GallerySection() {
         </div>
 
         <Reveal variant="fade-up" delay={0.08}>
-          <HomeGalleryShowcase photos={photos} />
+          <HomeGalleryShowcase photos={galleryPhotos} />
         </Reveal>
       </Container>
     </section>

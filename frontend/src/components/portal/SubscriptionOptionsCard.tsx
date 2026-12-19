@@ -278,7 +278,7 @@ export function SubscriptionOptionsCard({
                   ? "Lifetime • No expiry or annual renewal"
                   : activeMember?.validityDate
                     ? `Valid until ${activeMember.validityDate}`
-                    : ordinaryTier?.validity ?? "Annual (Renewable Dec–Jan)"}
+                    : ordinaryTier?.validity ?? "(Renewable Every December–January)"}
               </p>
 
               <ul className="mt-4 space-y-2 text-xs text-[#596575]">

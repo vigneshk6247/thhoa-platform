@@ -42,19 +42,27 @@ function allowRoles(...roles) {
   };
 }
 
+
+function getSessionCookieOptions(path, maxAge) {
+  return {
+    httpOnly: true,
+    secure: config.cookieSecure,
+    sameSite: config.cookieSecure ? "none" : "lax",
+    maxAge,
+    path,
+  };
+}
+
 function clearSessionCookies(res) {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "lax",
-    path: "/",
-  });
-  res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "lax",
-    path: REFRESH_COOKIE_PATH,
-  });
+  res.clearCookie(
+    COOKIE_NAME,
+    getSessionCookieOptions("/", undefined)
+  );
+
+  res.clearCookie(
+    REFRESH_COOKIE_NAME,
+    getSessionCookieOptions(REFRESH_COOKIE_PATH, undefined)
+  );
 }
 
 function issueSession(user, res, authAt = Math.floor(Date.now() / 1000)) {
@@ -68,6 +76,7 @@ function issueSession(user, res, authAt = Math.floor(Date.now() / 1000)) {
     config.jwtSecret,
     { expiresIn: config.accessTokenTtl }
   );
+
   const refreshToken = jwt.sign(
     {
       sub: String(user._id),
@@ -78,22 +87,25 @@ function issueSession(user, res, authAt = Math.floor(Date.now() / 1000)) {
     config.jwtSecret,
     { expiresIn: REFRESH_TOKEN_TTL_SECONDS }
   );
+
   const maxAge = 15 * 60 * 1000;
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "lax",
-    maxAge,
-    path: "/",
-  });
-  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-    httpOnly: true,
-    secure: config.cookieSecure,
-    sameSite: "lax",
-    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
-    path: REFRESH_COOKIE_PATH,
-  });
+
+  res.cookie(
+    COOKIE_NAME,
+    token,
+    getSessionCookieOptions("/", maxAge)
+  );
+
+  res.cookie(
+    REFRESH_COOKIE_NAME,
+    refreshToken,
+    getSessionCookieOptions(
+      REFRESH_COOKIE_PATH,
+      REFRESH_COOKIE_MAX_AGE_MS
+    )
+  );
 }
+
 
 module.exports = {
   protect,

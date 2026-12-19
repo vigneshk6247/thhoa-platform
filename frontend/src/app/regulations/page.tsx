@@ -12,7 +12,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/regulations" },
 };
 
-export const dynamic = "force-dynamic";
 
 export default async function RegulationsPage() {
   const { metadata: regMeta, items } = await tnhoaService.getRegulations();

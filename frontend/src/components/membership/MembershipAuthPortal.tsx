@@ -18,13 +18,19 @@ import {
   LogIn,
   UserPlus,
 } from "lucide-react";
-import { memberSignInSchema, type MemberSignInInput } from "@/schemas/membership";
+import {
+  memberSignInSchema,
+  type MemberSignInInput,
+} from "@/schemas/membership";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { paymentService, type MembershipPlanPricing } from "@/services/payment.service";
+import {
+  paymentService,
+  type MembershipPlanPricing,
+} from "@/services/payment.service";
 
 export function MembershipAuthPortal() {
   const router = useRouter();
@@ -32,18 +38,25 @@ export function MembershipAuthPortal() {
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState<"annual" | "lifetime" | null>(
-    null
-  );
+  const [selectedPlan, setSelectedPlan] = useState<
+    "annual" | "lifetime" | null
+  >(null);
   const [pricing, setPricing] = useState<MembershipPlanPricing | null>(null);
 
   useEffect(() => {
     let active = true;
-    void paymentService.getMembershipPlanPricing().then((result) => {
-      if (active) setPricing(result);
-    }).catch((error) => {
-      toast.error(error instanceof Error ? error.message : "Could not load membership pricing.");
-    });
+    void paymentService
+      .getMembershipPlanPricing()
+      .then((result) => {
+        if (active) setPricing(result);
+      })
+      .catch((error) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Could not load membership pricing.",
+        );
+      });
     return () => {
       active = false;
     };
@@ -110,12 +123,10 @@ export function MembershipAuthPortal() {
         <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 px-5 py-4 text-xs text-[#172B43]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#936c1f]" />
           <p className="leading-relaxed">
-            <strong className="text-[#101E32]">
-              Secure Member Portal:
-            </strong>{" "}
-            Sign-in, registration, and application data are handled by the
-            TNHOA backend. Passwords and identity documents are not saved to
-            browser storage.
+            <strong className="text-[#101E32]">Secure Member Portal:</strong>{" "}
+            Sign-in, registration, and application data are handled by the TNHOA
+            backend. Passwords and identity documents are not saved to browser
+            storage.
           </p>
         </div>
 
@@ -138,13 +149,13 @@ export function MembershipAuthPortal() {
                       </h2>
                     </div>
                   </div>
-                  <Badge variant="teal">Owner Portal</Badge>
+                  <Badge variant="teal">Hostel Owner Portal</Badge>
                 </div>
 
                 <p className="mt-3 text-sm leading-relaxed text-[#687586]">
                   Access your hostel owner dashboard to track application
-                  approval, edit profile details, manage hostels, and view
-                  zonal meeting schedules.
+                  approval, edit profile details, manage hostels, and view zonal
+                  meeting schedules.
                 </p>
 
                 {authError && (
@@ -248,7 +259,10 @@ export function MembershipAuthPortal() {
               <div className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/70 p-4 text-xs text-[#687586]">
                 <p className="font-bold text-[#101E32]">First-time visitor?</p>
                 <p className="mt-1 leading-relaxed">
-                  Use <strong className="text-[#101E32]">New Member – Sign Up</strong>{" "}
+                  Use{" "}
+                  <strong className="text-[#101E32]">
+                    New Member – Sign Up
+                  </strong>{" "}
                   to create an account, verify your email, and submit your
                   membership application.
                 </p>
@@ -297,7 +311,7 @@ export function MembershipAuthPortal() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#2FD1C8]">
-                          Ordinary Annual Plan
+                          Annual Plan
                         </p>
                         {selectedPlan === "annual" && (
                           <span className="rounded-full bg-[#2FD1C8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#101E32]">
@@ -306,7 +320,9 @@ export function MembershipAuthPortal() {
                         )}
                       </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-white">
-                        {pricing ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}` : "Loading fee…"}
+                        {pricing
+                          ? `₹${pricing.ordinaryAnnualFee.toLocaleString("en-IN")}`
+                          : "Loading fee…"}
                         <span className="ml-1 text-xs font-medium text-slate-300">
                           / year
                         </span>
@@ -334,7 +350,9 @@ export function MembershipAuthPortal() {
                         )}
                       </div>
                       <p className="mt-1 font-heading text-2xl font-extrabold text-[#D6A94F]">
-                        {pricing ? `₹${pricing.eliteLifetimeFee.toLocaleString("en-IN")}` : "Loading fee…"}
+                        {pricing
+                          ? `₹${pricing.eliteLifetimeFee.toLocaleString("en-IN")}`
+                          : "Loading fee…"}
                         <span className="ml-1 text-xs font-medium text-slate-200">
                           / lifetime
                         </span>
@@ -362,7 +380,9 @@ export function MembershipAuthPortal() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Button
                     asChild
-                    variant={selectedPlan === "annual" ? "teal" : "outlineLight"}
+                    variant={
+                      selectedPlan === "annual" ? "teal" : "outlineLight"
+                    }
                     size="lg"
                     className={`w-full ${
                       selectedPlan === "annual"
@@ -377,7 +397,9 @@ export function MembershipAuthPortal() {
                   </Button>
                   <Button
                     asChild
-                    variant={selectedPlan === "annual" ? "outlineLight" : "gold"}
+                    variant={
+                      selectedPlan === "annual" ? "outlineLight" : "gold"
+                    }
                     size="lg"
                     className={`w-full ${
                       selectedPlan === "lifetime"

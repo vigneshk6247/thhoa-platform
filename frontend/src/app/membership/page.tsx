@@ -24,7 +24,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/membership" },
 };
 
-export const dynamic = "force-dynamic";
 
 export default async function MembershipPage() {
   const {
@@ -60,7 +59,7 @@ export default async function MembershipPage() {
                 {[
                   "Support in local body issues, inspections, and civic approvals",
                   "Assistance with Single Window System hostel licensing & documentation",
-                  "Uniform industry discussions on rent benchmarks, EB charges, and holidays",
+                  "Uniform industry discussions on rent benchmarks, Electricity Charges, and holidays",
                   "Mandatory compliance guidance on CCTV, biometrics, name boards & registers",
                   "Protection and representation for legally compliant hostel operators",
                 ].map((point, index) => (

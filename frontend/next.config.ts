@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["192.168.1.10"],
+  output: "export",
+  trailingSlash: true,
+
   turbopack: {
     rules: {
       "*.css": {
@@ -10,20 +12,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+
   images: {
     formats: ["image/avif", "image/webp"],
-  },
-  async redirects() {
-    return [
-      { source: "/index.html", destination: "/", permanent: true },
-      { source: "/about.html", destination: "/about", permanent: true },
-      { source: "/membership.html", destination: "/membership", permanent: true },
-      { source: "/programmes.html", destination: "/events", permanent: true },
-      { source: "/news.html", destination: "/news", permanent: true },
-      { source: "/gallery.html", destination: "/gallery", permanent: true },
-      { source: "/contact.html", destination: "/contact", permanent: true },
-      { source: "/terms.html", destination: "/regulations", permanent: true },
-    ];
+    unoptimized: true,
   },
 };
 

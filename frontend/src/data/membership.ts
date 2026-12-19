@@ -7,22 +7,22 @@ import {
 export const membershipTiers: MembershipTier[] = [
   {
     id: "ordinary",
-    name: "Ordinary Membership",
+    name: "Annual Membership",
     subtitle: "Annual Association Membership",
     fee: "₹3,000",
     feePeriod: "per branch / year",
-    validity: "Annual (Renewable Dec–Jan)",
+    validity: "(Renewable Every December–January)",
     eligibility:
-      "Men's and Ladies' hostel & PG owners complying with association rules and mandatory statutory standards.",
+      "Men's and Women's hostel & PG owners complying with association rules and mandatory statutory standards.",
     featured: false,
-    badge: "Annual Plan",
+    badge: "Annual Membership Benefits",
     description:
       "Essential annual membership providing access to association support, regulatory guidance, and collective representation.",
     features: [
       "Official TNHOA membership recognition",
       "Support in local body issues & inspections",
       "Assistance with hostel license & approval documentation",
-      "Guidance on rent benchmarks, EB charges & holidays",
+      "Guidance on rent benchmarks, Electricity Charges & holidays",
       "Official circulars, meeting notices & AGM participation",
       "Collective protection for legally compliant operations",
     ],
@@ -40,9 +40,9 @@ export const membershipTiers: MembershipTier[] = [
     feePeriod: "per branch / lifetime",
     validity: "Lifetime Validity",
     eligibility:
-      "Established Men's and Ladies' hostel & PG owners committed to long-term industry compliance and association leadership.",
+      "Established Men's and Women's hostel & PG owners committed to long-term industry compliance and association leadership.",
     featured: true,
-    badge: "Lifetime Priority",
+    badge: "Lifetime Membership Benefits",
     description:
       "Comprehensive lifetime membership offering uninterrupted institutional support, long-term benefits, and priority association assistance.",
     features: [
@@ -103,7 +103,7 @@ export const membershipFaqs: MembershipFAQ[] = [
     id: "eligibility",
     question: "Who is eligible to apply for TNHOA membership?",
     answer:
-      "Owners of Men's and Ladies' IT hostels and PG accommodations in Tamil Nadu who operate legally and agree to comply with all association bylaws, licensing norms, CCTV/biometric standards where applicable, and resident register maintenance are eligible.",
+      "Owners of Men's and Women's IT hostels and PG accommodations in Tamil Nadu who operate legally and agree to comply with all association bylaws, licensing norms, CCTV/biometric standards where applicable, and resident register maintenance are eligible.",
   },
   {
     id: "multi-branch",

@@ -3,19 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useReducedMotion,
   type PanInfo,
 } from "framer-motion";
 import {
-  ArrowLeft,
   ArrowRight,
-  Award,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
 } from "lucide-react";
 import { committeeMembers } from "@/data/committee";
 import { Container } from "@/components/shared/Container";

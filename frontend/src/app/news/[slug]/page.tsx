@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Info,
   UserCheck,
 } from "lucide-react";
 import { associationConfig } from "@/data/association";
@@ -18,7 +19,10 @@ import { ReadingProgressBar } from "@/components/news/ReadingProgressBar";
 import { ShareArticleButton } from "@/components/news/ShareArticleButton";
 import { CTASection } from "@/components/home/CTASection";
 
-export const dynamic = "force-dynamic";
+export async function generateStaticParams() {
+  const articles = await tnhoaService.getNews();
+  return articles.map((article) => ({ slug: article.slug }));
+}
 
 export async function generateMetadata({
   params,
@@ -103,6 +107,9 @@ export default async function NewsDetailPage({
 
             <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <Badge variant="goldSolid">{article.category}</Badge>
+              {article.isSampleContent && (
+                <Badge variant="lightOutline">Sample Bulletin Preview</Badge>
+              )}
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
                 <Clock className="h-3.5 w-3.5 text-[#D6A94F]" />
                 {article.readingTime}
@@ -142,6 +149,17 @@ export default async function NewsDetailPage({
             </div>
 
             <div className="p-7 sm:p-12">
+              {article.isSampleContent && (
+                <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/40 bg-[#D6A94F]/10 p-4 text-xs text-[#172B43]">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#936c1f]" />
+                  <p>
+                    This article is a sample bulletin compiled from published
+                    TNHOA bylaws and documentation. Verify official notices with
+                    association Office Bearers.
+                  </p>
+                </div>
+              )}
+
               <p className="font-heading text-lg font-semibold leading-relaxed text-[#101E32] sm:text-xl">
                 {article.excerpt}
               </p>
@@ -158,8 +176,8 @@ export default async function NewsDetailPage({
                     Key Takeaways
                   </h2>
                   <ul className="mt-4 space-y-3 text-sm text-[#172B43]">
-                    {article.keyTakeaways.map((point, index) => (
-                      <li key={`${index}-${point}`} className="flex items-start gap-3">
+                    {article.keyTakeaways.map((point) => (
+                      <li key={point} className="flex items-start gap-3">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                         <span>{point}</span>
                       </li>

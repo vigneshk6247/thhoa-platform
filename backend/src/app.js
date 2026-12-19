@@ -23,8 +23,18 @@ const api = express.Router();
 const openapiPath = path.resolve(__dirname, "..", "openapi.yaml");
 const openapiDocument = YAML.parse(fs.readFileSync(openapiPath, "utf8"));
 const allowedOrigins = [
-  ...config.frontendOrigin.split(",").map((item) => item.trim()),
-  "http://localhost:4000", 
+  ...config.frontendOrigin
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean),
+
+  // Local frontend
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+
+  // Production frontend - replace with your actual domain
+  "https://tnhoa.in",
+  "https://tnthoa.viduthii.com",
 ];
 
 app.set("trust proxy", config.trustProxyHops);

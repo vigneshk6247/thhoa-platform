@@ -418,7 +418,7 @@ export function RegistrationWizard() {
               >
                 <div>
                   <p className="font-heading text-sm font-extrabold text-[#101E32]">
-                    Ordinary Annual Plan
+                    Annual Plan
                   </p>
                   <p className="text-xs font-semibold text-[#147D78]">
                     ₹3,000 / year • Upgradeable anytime
