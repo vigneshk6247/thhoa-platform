@@ -36,7 +36,7 @@ The API listens on `http://localhost:4000`; Swagger UI is at `http://localhost:4
 
 ### Connect the frontend
 
-In `frontend`, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=http://localhost:4000` (or the deployed API origin). In `backend/.env`, set `FRONTEND_ORIGIN=http://localhost:3000`; use the exact deployed frontend origin in production. Restart both development servers after changing these values.
+In `frontend`, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL=http://localhost:4000` (or the deployed API origin). In `admin`, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL` to the same API origin plus `NEXT_PUBLIC_PUBLIC_SITE_URL`. In `backend/.env`, set `FRONTEND_ORIGIN=http://localhost:3000` and `ADMIN_ORIGIN=http://localhost:3001`; use the exact deployed frontend and admin origins in production. Restart all applications after changing these values.
 
 The current frontend sends cookie-authenticated requests with `credentials: "include"`. Keep the API and frontend on HTTPS in production and configure the backend cookie/CORS settings for the deployed origins. Registration, email verification, sign-in/session restoration, application document upload, application payments, Super Admin profile updates, and administrative review use the API. Public content remains static, and some member/association workflows still use local/demo data.
 
@@ -49,6 +49,7 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `MONGODB_URI` | MongoDB connection string. Never commit it or print it in logs. |
 | `JWT_SECRET`, `OTP_SECRET` | Independent, randomly generated signing/secrets (32+ characters). |
 | `FRONTEND_ORIGIN` | Allowed frontend origin(s), comma-separated when needed. |
+| `ADMIN_ORIGIN` | Allowed independent admin origin(s), comma-separated when needed. |
 | `TRUST_PROXY_HOPS` | Number of trusted reverse-proxy hops used to derive the client IP for rate limits. Defaults to `0` in development and `1` in production; set it to match the deployment topology. |
 | `OTP_DELIVERY_MODE` | `console` for local development; `smtp` for actual email delivery. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | SMTP mailer configuration. |

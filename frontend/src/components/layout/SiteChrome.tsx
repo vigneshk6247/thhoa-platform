@@ -19,8 +19,6 @@ export function SiteChrome({
 
   // Match complete route segments instead of partial route names.
   const isStandalonePanel =
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
     pathname === "/member" ||
     pathname.startsWith("/member/");
 

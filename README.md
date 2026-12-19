@@ -8,7 +8,7 @@ This repository separates frontend, backend, and database responsibilities clean
 
 ```text
 tnhoa-platform/
-├── frontend/          # Next.js (App Router) + TypeScript + Tailwind CSS UI
+├── frontend/          # Public website + Hostel Owner Portal (Next.js)
 │   ├── src/
 │   │   ├── app/       # App Router pages, metadata, sitemap, robots
 │   │   ├── components/# Layout, homepage sections, page browsers, shadcn/ui
@@ -17,7 +17,8 @@ tnhoa-platform/
 │   │   ├── lib/       # Shared utilities
 │   │   └── types/     # Strict TypeScript interfaces
 │   └── public/images/ # Official TNHOA logo & association photography
-├── backend/           # Node.js / Express.js API, Swagger, auth, payments, and workflows
+├── admin/             # Independent Next.js TNHOA Admin application
+├── backend/           # Shared Node.js / Express.js API, Swagger, auth, payments, and workflows
 ├── database/          # MongoDB backend notes; Mongoose models live in backend/src/
 └── README.md
 ```

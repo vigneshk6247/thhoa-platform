@@ -27,13 +27,20 @@ const allowedOrigins = [
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean),
+  ...config.adminOrigin
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean),
 
   // Local frontend
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
 
   // Production frontend - replace with your actual domain
   "https://tnhoa.in",
+  "https://admin.tnhoa.in",
   "https://tnthoa.viduthii.com",
 ];
 

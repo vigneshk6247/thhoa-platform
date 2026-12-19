@@ -13,6 +13,7 @@ const config = {
   port: Number(process.env.PORT || 4000),
   apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.14:4000",
   frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.14:3000",
+  adminOrigin: process.env.ADMIN_ORIGIN || "http://localhost:3001",
   mongoUri: process.env.MONGODB_URI,
   jwtSecret: process.env.JWT_SECRET,
   otpSecret: process.env.OTP_SECRET,
