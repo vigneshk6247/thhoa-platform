@@ -65,7 +65,7 @@ export function PageHero({
             </span>
             {badge && <Badge variant="lightOutline">{badge}</Badge>}
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
+          <h1 className="break-words text-2xl font-extrabold tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
             {title}
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">

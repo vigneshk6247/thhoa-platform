@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { associationConfig } from "@/data/association";
 import { HOME_EASE } from "@/components/home/HomeMotion";
 
@@ -158,7 +158,7 @@ export function BrandPageLoader() {
   }, [isVisible]);
 
   return (
-    <AnimatePresence>
+    <>
       {isVisible && (
         <motion.div
           key="tnhoa-circular-brand-loader"
@@ -167,14 +167,6 @@ export function BrandPageLoader() {
           aria-label="Loading TNHOA page"
           initial={animateEnter ? { opacity: 0 } : { opacity: 1 }}
           animate={{ opacity: 1 }}
-          exit={{
-            opacity: 0,
-            scale: reducedMotion ? 1 : 1.025,
-            transition: {
-              duration: reducedMotion ? 0.16 : 0.38,
-              ease: HOME_EASE,
-            },
-          }}
           transition={{ duration: reducedMotion ? 0.12 : 0.22, ease: HOME_EASE }}
           className="pointer-events-auto fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#101F35] px-4 select-none"
         >
@@ -408,6 +400,6 @@ export function BrandPageLoader() {
           </p>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 }

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AnimatePresence,
   motion,
   useInView,
   useReducedMotion,
@@ -328,7 +327,7 @@ export function TestimonialsSection() {
                 className="relative overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white p-8 shadow-xl shadow-[#101E32]/6 transition-shadow duration-300 hover:shadow-2xl sm:p-10"
               >
                 {/* Sliding Quote & Attribution Viewport */}
-                <AnimatePresence mode="wait" custom={direction}>
+                <>
                   <motion.div
                     key={active.id}
                     custom={direction}
@@ -454,7 +453,7 @@ export function TestimonialsSection() {
                       </div>
                     </motion.div>
                   </motion.div>
-                </AnimatePresence>
+                </>
 
                 {/* Stable Carousel Navigation & Animated Progress Pagination */}
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-4">

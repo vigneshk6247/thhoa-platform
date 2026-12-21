@@ -174,7 +174,7 @@ export function MembershipSection() {
                   onMouseMove={handleCardPointerMove}
                   onMouseEnter={() => setHoveredTierId(tier.id)}
                   onMouseLeave={() => setHoveredTierId(null)}
-                  className={`group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl border p-7 transition-all duration-500 ease-out hover:-translate-y-2 sm:p-8 ${
+                  className={`group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-4 transition-all duration-500 ease-out hover:-translate-y-2 sm:rounded-3xl sm:p-8 ${
                     isElite
                       ? "border-[#D6A94F]/75 bg-[#101E32] text-white shadow-2xl shadow-[#101E32]/20 hover:border-[#FFD97D] hover:shadow-[0_0_38px_rgba(214,169,79,0.42),0_20px_50px_rgba(16,30,50,0.35)]"
                       : "border-[#E5E7EB] bg-[#F4F2ED]/65 text-[#172B43] hover:border-[#14D8CE] hover:bg-white hover:shadow-[0_0_32px_rgba(20,216,206,0.26),0_20px_45px_rgba(16,30,50,0.12)]"
@@ -230,8 +230,8 @@ export function MembershipSection() {
 
                   <div className="relative z-10">
                     {/* Tier Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="inline-flex items-center gap-3">
+                    <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                      <div className="flex min-w-0 items-center gap-3">
                         <div className="relative">
                           {isElite && !reducedMotion && (
                             <motion.span
@@ -262,9 +262,9 @@ export function MembershipSection() {
                             )}
                           </span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <h3
-                            className={`font-heading text-2xl font-extrabold ${
+                            className={`break-words font-heading text-xl font-extrabold sm:text-2xl ${
                               isElite ? "text-white" : "text-[#101E32]"
                             }`}
                           >
@@ -281,8 +281,11 @@ export function MembershipSection() {
                       </div>
 
                       {tier.badge && (
-                        <div className="relative overflow-hidden rounded-full">
-                          <Badge variant={isElite ? "goldSolid" : "teal"}>
+                        <div className="relative w-fit max-w-full justify-self-start overflow-hidden rounded-full sm:justify-self-end">
+                          <Badge
+                            variant={isElite ? "goldSolid" : "teal"}
+                            className="max-w-full whitespace-normal text-center text-[10px] leading-4 sm:text-xs"
+                          >
                             {tier.badge}
                           </Badge>
                           {isElite && !reducedMotion && (
@@ -304,7 +307,7 @@ export function MembershipSection() {
 
                     {/* Animated Pricing Band */}
                     <div
-                      className={`relative mt-7 flex flex-wrap items-baseline gap-2 border-y py-5 ${
+                      className={`relative mt-7 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1 border-y py-5 ${
                         isElite ? "border-white/10" : "border-[#E5E7EB]"
                       }`}
                     >
@@ -326,16 +329,18 @@ export function MembershipSection() {
                           }`}
                         />
                       )}
-                      <AnimatedFeeValue rawFee={tier.fee} isElite={isElite} />
+                      <span className="col-start-1 row-start-1 min-w-0">
+                        <AnimatedFeeValue rawFee={tier.fee} isElite={isElite} />
+                      </span>
                       <span
-                        className={`text-sm font-semibold ${
+                        className={`col-start-1 row-start-2 text-xs font-semibold sm:text-sm ${
                           isElite ? "text-slate-300" : "text-[#687586]"
                         }`}
                       >
                         {tier.feePeriod}
                       </span>
                       <span
-                        className={`ml-auto text-xs font-semibold transition-transform duration-300 group-hover:translate-x-[-2px] ${
+                        className={`col-start-2 row-start-2 whitespace-nowrap text-right text-[10px] font-semibold transition-transform duration-300 group-hover:translate-x-[-2px] sm:text-xs ${
                           isElite ? "text-[#D6A94F]" : "text-[#147D78]"
                         }`}
                       >

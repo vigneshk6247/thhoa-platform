@@ -63,14 +63,14 @@ export function AchievementsSection() {
                     }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-heading text-xs font-extrabold uppercase tracking-[0.16em] text-[#D6A94F]">
+                      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                        <span className="break-words font-heading text-xs font-extrabold uppercase leading-5 tracking-[0.12em] text-[#D6A94F] sm:tracking-[0.16em]">
                           {item.period}
                         </span>
                         {item.highlight && (
                           <Badge
                             variant={isLandmark ? "goldSolid" : "lightOutline"}
-                            className="text-[11px]"
+                            className="shrink-0 whitespace-nowrap text-[10px] sm:text-[11px]"
                           >
                             {item.highlight}
                           </Badge>

@@ -132,11 +132,11 @@ export function MembershipAuthPortal() {
 
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Option 1: Existing Member – Sign In */}
-          <div className="lg:col-span-6">
-            <div className="flex h-full flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-7 shadow-sm sm:p-10">
+          <div className="min-w-0 lg:col-span-6">
+            <div className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:rounded-3xl sm:p-10">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
                       <LogIn className="h-5 w-5" />
                     </span>
@@ -144,7 +144,7 @@ export function MembershipAuthPortal() {
                       {/* <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
                         Option 01
                       </span> */}
-                      <h2 className="font-heading text-2xl font-extrabold text-[#101E32]">
+                      <h2 className="break-words font-heading text-xl font-extrabold text-[#101E32] sm:text-2xl">
                         Existing Member – Sign In
                       </h2>
                     </div>
@@ -271,11 +271,11 @@ export function MembershipAuthPortal() {
           </div>
 
           {/* Option 2: New Member – Sign Up */}
-          <div className="lg:col-span-6">
-            <div className="flex h-full flex-col justify-between rounded-3xl border border-[#D6A94F]/60 bg-[#101E32] p-7 text-white shadow-xl sm:p-10">
+          <div className="min-w-0 lg:col-span-6">
+            <div className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-[#D6A94F]/60 bg-[#101E32] p-4 text-white shadow-xl sm:rounded-3xl sm:p-10">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D6A94F] text-[#101E32]">
                       <UserPlus className="h-5 w-5" />
                     </span>
@@ -283,7 +283,7 @@ export function MembershipAuthPortal() {
                       {/* <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                         Option 02
                       </span> */}
-                      <h2 className="font-heading text-2xl font-extrabold text-white">
+                      <h2 className="break-words font-heading text-xl font-extrabold text-white sm:text-2xl">
                         New Member – Sign Up
                       </h2>
                     </div>

@@ -46,8 +46,16 @@ export function CommitteeSection() {
   const reducedMotion = useReducedMotion();
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isCompact, setIsCompact] = useState(false);
   const wheelLockUntilRef = useRef(0);
   const dragOffsetX = useMotionValue(0);
+
+  useEffect(() => {
+    const updateCompact = () => setIsCompact(window.innerWidth < 640);
+    updateCompact();
+    window.addEventListener("resize", updateCompact);
+    return () => window.removeEventListener("resize", updateCompact);
+  }, []);
 
   const goNext = useCallback(() => {
     setActiveIndex((prev) => (prev + 1) % total);
@@ -172,7 +180,7 @@ export function CommitteeSection() {
             style={{ x: dragOffsetX }}
             onPan={handlePan}
             onPanEnd={handlePanEnd}
-            className="relative mx-auto flex h-[410px] items-center justify-center select-none touch-pan-y cursor-grab active:cursor-grabbing sm:h-[490px] lg:h-[560px]"
+            className="relative mx-auto flex h-[280px] min-w-0 items-center justify-center select-none touch-pan-y cursor-grab active:cursor-grabbing sm:h-[490px] lg:h-[560px]"
           >
             {ordered.map((member, idx) => {
               const offset = getCircularOffset(idx, activeIndex, total);
@@ -184,7 +192,17 @@ export function CommitteeSection() {
                 offset === 0
                   ? 0
                   : Math.sign(offset) *
-                    (absOffset === 1 ? 72 : absOffset === 2 ? 132 : 180);
+                    (isCompact
+                      ? absOffset === 1
+                        ? 46
+                        : absOffset === 2
+                          ? 82
+                          : 116
+                      : absOffset === 1
+                        ? 72
+                        : absOffset === 2
+                          ? 132
+                          : 180);
 
               const scale =
                 absOffset === 0
@@ -241,7 +259,7 @@ export function CommitteeSection() {
                         }
                   }
                   style={{ zIndex }}
-                  className={`group absolute aspect-[3/4] h-[380px] origin-center overflow-hidden rounded-3xl border bg-[#FAF8F4] transition-shadow duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] sm:h-[465px] lg:h-[530px] ${
+                  className={`group absolute aspect-[3/4] h-[240px] origin-center overflow-hidden rounded-2xl border bg-[#FAF8F4] transition-shadow duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] sm:h-[465px] sm:rounded-3xl lg:h-[530px] ${
                     isCenter
                       ? "border-[#D6A94F]/85 shadow-2xl shadow-[#101E32]/22 cursor-default"
                       : "border-[#E5E7EB] shadow-md cursor-pointer hover:border-[#147D78]/50"

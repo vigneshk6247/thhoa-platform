@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, FileCheck } from "lucide-react";
+import { CheckCircle2, FileCheck } from "lucide-react";
 import { associationConfig } from "@/data/association";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -26,9 +26,9 @@ export function AboutSection() {
         <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
           {/* Asymmetric Image Composition with Clip-Path & Multi-Speed Parallax */}
           <div className="lg:col-span-6">
-            <div className="relative mx-auto max-w-[560px]">
-              <div className="grid grid-cols-12 gap-4">
-                <ParallaxLayer distance={20} className="col-span-8">
+            <div className="relative mx-auto w-full max-w-[560px]">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1.85fr)_minmax(92px,1fr)] gap-2.5 sm:grid-cols-12 sm:gap-4">
+                <ParallaxLayer distance={20} className="min-w-0 sm:col-span-8">
                   <ClipReveal direction="bottom" duration={0.85}>
                     <div className="group relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-xl">
                       <InteractiveMediaFrame className="!absolute inset-0">
@@ -58,18 +58,18 @@ export function AboutSection() {
 
                 <ParallaxLayer
                   distance={-18}
-                  className="col-span-4 flex flex-col justify-between gap-4 pt-3"
+                  className="flex min-w-0 flex-col justify-between gap-2.5 pt-2 sm:col-span-4 sm:gap-4 sm:pt-3"
                 >
                   <Reveal variant="scale-in" delay={0.12}>
-                    <div className="rounded-2xl border border-[#101E32]/10 bg-[#101E32] p-4 text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
-                      <FileCheck className="h-6 w-6 text-[#D6A94F]" />
-                      <p className="mt-3 text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
+                    <div className="min-w-0 rounded-xl border border-[#101E32]/10 bg-[#101E32] p-2.5 text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl sm:rounded-2xl sm:p-4">
+                      <FileCheck className="h-5 w-5 text-[#D6A94F] sm:h-6 sm:w-6" />
+                      <p className="mt-2 break-words text-[9px] font-bold uppercase tracking-wide text-[#D6A94F] sm:mt-3 sm:text-xs sm:tracking-wider">
                         Registered Body
                       </p>
-                      <p className="mt-1 text-sm font-bold leading-snug">
+                      <p className="mt-1 break-words text-xs font-bold leading-snug sm:text-sm">
                         Act of 1975
                       </p>
-                      <p className="mt-1 text-xs text-slate-300">
+                      <p className="mt-1 break-words text-[10px] leading-tight text-slate-300 sm:text-xs">
                         Reg No: {associationConfig.registrationNumber}
                       </p>
                     </div>
@@ -103,7 +103,7 @@ export function AboutSection() {
             </MaskedTextLine>
 
             <Reveal delay={0.1}>
-              <div className="mt-6 space-y-4 text-base leading-relaxed text-[#687586]">
+              <div className="mt-5 space-y-3 text-sm leading-relaxed text-[#687586] sm:mt-6 sm:space-y-4 sm:text-base">
                 {associationConfig.overviewParagraphs.map((paragraph, idx) => (
                   <p key={idx}>{paragraph}</p>
                 ))}
@@ -117,7 +117,7 @@ export function AboutSection() {
                 </p>
                 <StaggerGroup
                   staggerDelay={0.04}
-                  className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3"
+                  className="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 min-[360px]:grid-cols-2 sm:grid-cols-3"
                 >
                   {associationConfig.foundingMembers.map((member) => (
                     <StaggerItem key={member}>
@@ -132,27 +132,25 @@ export function AboutSection() {
             </Reveal>
 
             <Reveal delay={0.2}>
-              <div className="mt-8 flex flex-wrap items-center gap-4">
+              <div className="mt-6 grid grid-cols-1 gap-3 sm:mt-8 sm:flex sm:flex-wrap sm:items-center">
                 <MagneticWrap>
                   <CTAButton
                     href="/about"
                     variant="default"
                     size="lg"
-                    className="hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+                    className="w-full justify-center hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] sm:w-auto"
                   >
                     Read Full Story
                   </CTAButton>
                 </MagneticWrap>
-                <MagneticWrap>
+                <MagneticWrap className="w-full sm:w-auto">
                   <CTAButton
                     href="/committee"
                     variant="outline"
                     size="lg"
-                    showArrow={false}
-                    className="hover:-translate-y-0.5 active:scale-[0.98]"
+                    className="h-12 w-full whitespace-nowrap px-4 hover:-translate-y-0.5 active:scale-[0.98] sm:w-auto sm:px-7"
                   >
-                    <span>Meet Leadership</span>
-                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                    Meet Leadership
                   </CTAButton>
                 </MagneticWrap>
               </div>

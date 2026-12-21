@@ -74,10 +74,10 @@ export async function NewsSection() {
                         className="object-cover"
                       />
                     </InteractiveMediaFrame>
-                    <div className="pointer-events-none absolute top-4 left-4 flex flex-wrap gap-2">
+                    {/* <div className="pointer-events-none absolute top-4 left-4 flex flex-wrap gap-2">
                       <Badge variant="goldSolid">Featured</Badge>
                       <Badge variant="default">{featured.category}</Badge>
-                    </div>
+                    </div> */}
                   </Link>
                 </ClipReveal>
 

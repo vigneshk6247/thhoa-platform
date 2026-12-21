@@ -2,6 +2,28 @@ import { EventItem } from "@/types";
 
 export const eventsData: EventItem[] = [
   {
+    id: "evt-executive-meeting-2027-calendar-launch",
+    slug: "executive-meeting-2027-calendar-diary-launch",
+    title: "Executive Meeting & 2027 Calendar & Diary Launch",
+    category: "Workshop & Compliance",
+    status: "Past (Archive)",
+    displayDate: "December 15, 2026",
+    displayTime: "10:00 AM – 01:30 PM",
+    location: "Chennai, Tamil Nadu",
+    coverImage: "/images/meetings/meet-1.JPG",
+    description:
+      "The Tamil Nadu IT Hostel and PG Owners Welfare Association successfully conducted its Executive Meeting on December 15, presided over by State President Lion A. Seetharaman. Around 300 hostel owners participated in the gathering, celebrating the association's achievements, launching the 2027 calendar and diary, recognizing outstanding executives, and discussing future development initiatives.",
+    agenda: [
+      "Executive Meeting led by State President Lion A. Seetharaman with around 300 hostel owners participating",
+      "Official launch of the association's 2027 calendar and diary",
+      "Distribution of association-branded wall clocks to all members, sponsored by Treasurer Mr. Karthik",
+      "Best Executive Awards presented to Mr. P. Gandhi, Mrs. Vijayalakshmi, Mrs. Jayashree, and Mrs. Kanchana",
+      "Strategic discussions on association achievements, upcoming development initiatives, and future plans",
+      "Inspirational presidential address highlighting the association's journey and future goals",
+    ],
+    isSampleData: false,
+  },
+  {
     id: "evt-single-window-workshop",
     slug: "single-window-licensing-compliance-workshop",
     title: "Single Window Licensing & Statutory Compliance Workshop",

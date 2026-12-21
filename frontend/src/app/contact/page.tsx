@@ -71,7 +71,7 @@ export default function ContactPage() {
               return (
                 <div
                   key={card.title}
-                  className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs"
+                  className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:rounded-3xl sm:p-6"
                 >
                   <div>
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
@@ -106,7 +106,7 @@ export default function ContactPage() {
 
           {/* Form + Map Split */}
           <div className="mt-12 grid gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <SectionHeading
                 eyebrow="Enquiry Form"
                 title="Send an Enquiry"
@@ -116,8 +116,8 @@ export default function ContactPage() {
               <ContactForm />
             </div>
 
-            <div className="lg:col-span-5 flex flex-col gap-6">
-              <div className="rounded-3xl bg-[#101E32] p-7 text-white shadow-lg">
+            <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+              <div className="min-w-0 rounded-2xl bg-[#101E32] p-4 text-white shadow-lg sm:rounded-3xl sm:p-7">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#147D78] text-white">
                     <MessageCircle className="h-5 w-5" />
@@ -140,15 +140,15 @@ export default function ContactPage() {
                   href={associationConfig.contact.whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D6A94F] px-5 py-3 text-sm font-bold text-[#101E32] transition-colors hover:bg-[#c89a3e]"
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D6A94F] px-3 py-3 text-center text-sm font-bold text-[#101E32] transition-colors hover:bg-[#c89a3e] sm:px-5"
                 >
                   <MessageCircle className="h-4 w-4" />
                   <span>Chat on WhatsApp ({associationConfig.contact.phone})</span>
                 </a>
               </div>
 
-              <div className="overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-sm flex-1 min-h-[340px] flex flex-col">
-                <div className="border-b border-[#E5E7EB] px-6 py-4 flex items-center justify-between">
+              <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm flex-1 min-h-[340px] flex flex-col sm:rounded-3xl">
+                <div className="border-b border-[#E5E7EB] px-3 py-3 flex items-center justify-between gap-2 sm:px-6 sm:py-4">
                   <div>
                     <h2 className="font-heading text-sm font-bold text-[#101E32]">
                       Registered Office Location

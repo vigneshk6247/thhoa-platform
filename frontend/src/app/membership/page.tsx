@@ -48,7 +48,7 @@ export default async function MembershipPage() {
       <section className="bg-[#F4F2ED] py-16 sm:py-20">
         <Container>
           <div className="grid items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <SectionHeading
                 eyebrow="Why Join TNHOA"
                 title="Collective Strength, Statutory Guidance & Industry Fairness"
@@ -87,7 +87,7 @@ export default async function MembershipPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <div className="grid grid-cols-2 gap-4">
                 <div className="relative aspect-[3/4] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-md">
                   <SafeImage
@@ -129,15 +129,15 @@ export default async function MembershipPage() {
               return (
                 <div
                   key={tier.id}
-                  className={`flex flex-col justify-between rounded-3xl border p-8 sm:p-10 ${
+                  className={`flex min-w-0 flex-col justify-between rounded-2xl border p-4 sm:rounded-3xl sm:p-10 ${
                     isElite
                       ? "border-[#D6A94F]/70 bg-[#101E32] text-white shadow-2xl"
                       : "border-[#E5E7EB] bg-[#F4F2ED]/60 text-[#172B43]"
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
+                    <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                      <div className="flex min-w-0 items-center gap-3">
                         <span
                           className={`flex h-11 w-11 items-center justify-center rounded-xl ${
                             isElite
@@ -151,9 +151,9 @@ export default async function MembershipPage() {
                             <ShieldCheck className="h-5 w-5" />
                           )}
                         </span>
-                        <div>
+                        <div className="min-w-0">
                           <h3
-                            className={`font-heading text-2xl font-extrabold ${
+                            className={`break-words font-heading text-xl font-extrabold sm:text-2xl ${
                               isElite ? "text-white" : "text-[#101E32]"
                             }`}
                           >
@@ -169,26 +169,29 @@ export default async function MembershipPage() {
                         </div>
                       </div>
                       {tier.badge && (
-                        <Badge variant={isElite ? "goldSolid" : "teal"}>
+                        <span className="w-fit max-w-full justify-self-start sm:justify-self-end"><Badge
+                          variant={isElite ? "goldSolid" : "teal"}
+                          className="max-w-full whitespace-normal text-center text-[10px] leading-4 sm:text-xs"
+                        >
                           {tier.badge}
-                        </Badge>
+                        </Badge></span>
                       )}
                     </div>
 
                     <div
-                      className={`mt-6 flex flex-wrap items-baseline gap-2 border-y py-5 ${
+                      className={`mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1 border-y py-5 ${
                         isElite ? "border-white/10" : "border-[#E5E7EB]"
                       }`}
                     >
                       <span
-                        className={`font-heading text-4xl font-extrabold sm:text-5xl ${
+                        className={`col-start-1 row-start-1 font-heading text-4xl font-extrabold sm:text-5xl ${
                           isElite ? "text-[#D6A94F]" : "text-[#101E32]"
                         }`}
                       >
                         {tier.fee}
                       </span>
                       <span
-                        className={`text-sm font-semibold ${
+                        className={`col-start-1 row-start-2 text-xs font-semibold sm:text-sm ${
                           isElite ? "text-slate-300" : "text-[#687586]"
                         }`}
                       >

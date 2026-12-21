@@ -73,10 +73,10 @@ export default function AdminIdCardsPage() {
           : "Official ID Cards for Executive Office Bearers, plus Single-Area Membership Certificates and Common Digital ID Cards for Approved Members."
       }
     >
-      <div className="space-y-8">
+      <div className="min-w-0 space-y-5 sm:space-y-8">
         {/* Official Administrator ID Cards */}
         {activeAdmin?.role === "AREA_ADMIN" ? (
-          <section className="rounded-3xl border border-[#D6A94F]/35 bg-white p-5 shadow-2xs sm:p-7">
+          <section className="min-w-0 rounded-2xl border border-[#D6A94F]/35 bg-white p-3 shadow-2xs sm:rounded-3xl sm:p-7">
             <div className="mb-5 border-b border-[#E5E7EB] pb-4">
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
                 <Shield className="h-3.5 w-3.5" />
@@ -86,12 +86,55 @@ export default function AdminIdCardsPage() {
                 Official Digital ID Card
               </h2>
             </div>
-            <div className="rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4 sm:p-6">
+            <div className="grid gap-3 md:hidden">
+              {areaAdminDocuments.map((document) => (
+                <article
+                  key={document.id}
+                  className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4"
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-bold text-[#101E32]">
+                        {document.documentName}
+                      </p>
+                      <p className="mt-1 break-words text-xs text-[#147D78]">
+                        {document.assignedArea}
+                      </p>
+                    </div>
+                    <span className="shrink-0">
+                      <Badge variant={document.status === "APPROVED" ? "teal" : "muted"}>
+                        {document.status}
+                      </Badge>
+                    </span>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-1 gap-2 text-xs">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted by</dt>
+                      <dd className="mt-0.5 break-words font-semibold text-[#101E32]">{document.areaAdminName}</dd>
+                      <dd className="break-all text-[11px] text-[#687586]">{document.areaAdminEmail}</dd>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-2">
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Type / Number</dt>
+                        <dd className="mt-0.5 break-words text-[#172B43]">
+                          {document.licenseType ?? "OTHER"}{document.licenseNumber ? ` • ${document.licenseNumber}` : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted</dt>
+                        <dd className="mt-0.5 text-[#172B43]">{document.submissionDate.slice(0, 10)}</dd>
+                      </div>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-2 sm:rounded-3xl sm:p-6">
               <DigitalIdCard admin={activeAdmin} />
             </div>
           </section>
         ) : (
-        <div className="rounded-3xl border border-[#D6A94F]/35 bg-white p-6 shadow-2xs sm:p-7">
+        <div className="min-w-0 rounded-2xl border border-[#D6A94F]/35 bg-white p-3 shadow-2xs sm:rounded-3xl sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
@@ -108,8 +151,8 @@ export default function AdminIdCardsPage() {
             <Badge variant="goldSolid">Active administrator accounts</Badge>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-2.5 lg:col-span-5">
+          <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:gap-6">
+            <div className="min-w-0 space-y-2.5 lg:col-span-5">
               {administrators.map((admin) => {
                 const isSelected = activeOfficial.id === admin.id;
                 const isSuper = admin.role === "SUPER_ADMIN";
@@ -124,11 +167,11 @@ export default function AdminIdCardsPage() {
                         : "border-[#E5E7EB] bg-[#F4F2ED]/40 text-[#101E32] hover:border-[#147D78]"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-heading text-sm font-extrabold">
+                    <div className="flex min-w-0 items-start justify-between gap-2">
+                      <span className="min-w-0 break-words font-heading text-sm font-extrabold">
                         {admin.name}
                       </span>
-                      <Badge
+                      <span className="shrink-0"><Badge
                         variant={
                           isSuper
                             ? "goldSolid"
@@ -138,7 +181,7 @@ export default function AdminIdCardsPage() {
                         }
                       >
                         {isSuper ? "SUPER ADMIN" : "ADMIN"}
-                      </Badge>
+                      </Badge></span>
                     </div>
                     <p
                       className={`mt-1 text-xs font-bold ${
@@ -149,7 +192,7 @@ export default function AdminIdCardsPage() {
                       <span className="font-mono">{admin.memberIdNumber}</span>
                     </p>
                     <p
-                      className={`mt-0.5 truncate text-xs ${
+                      className={`mt-1 break-words text-xs ${
                         isSelected ? "text-slate-300" : "text-[#687586]"
                       }`}
                     >
@@ -160,8 +203,8 @@ export default function AdminIdCardsPage() {
               })}
             </div>
 
-            <div className="lg:col-span-7">
-              <div className="rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-5 sm:p-6">
+            <div className="min-w-0 lg:col-span-7">
+              <div className="min-w-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-2 sm:rounded-3xl sm:p-6">
                 {activeOfficial ? (
                   <DigitalIdCard admin={activeOfficial} />
                 ) : (
@@ -176,7 +219,7 @@ export default function AdminIdCardsPage() {
         </div>
         )}
 
-        <section className="space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs sm:p-8">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-2xs sm:rounded-3xl sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
             <div>
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
@@ -213,7 +256,8 @@ export default function AdminIdCardsPage() {
               description="Area Executive certificate and document submissions will appear here."
             />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB]">
+            <>
+            <div className="hidden overflow-x-auto rounded-2xl border border-[#E5E7EB] md:block">
               <table className="w-full min-w-[760px] text-left text-xs">
                 <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
                   <tr>
@@ -253,12 +297,56 @@ export default function AdminIdCardsPage() {
                 </tbody>
               </table>
             </div>
+            <div className="grid min-w-0 gap-3 md:hidden">
+              {areaAdminDocuments.map((document) => (
+                <article
+                  key={document.id}
+                  className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-3.5"
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-bold text-[#101E32]">
+                        {document.documentName}
+                      </p>
+                      <p className="mt-1 break-words text-xs text-[#147D78]">
+                        {document.assignedArea}
+                      </p>
+                    </div>
+                    <span className="shrink-0">
+                      <Badge variant={document.status === "APPROVED" ? "teal" : "muted"}>
+                        {document.status}
+                      </Badge>
+                    </span>
+                  </div>
+                  <dl className="mt-3 grid gap-2 border-t border-[#E5E7EB] pt-3 text-xs">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted by</dt>
+                      <dd className="mt-0.5 break-words font-semibold text-[#101E32]">{document.areaAdminName}</dd>
+                      <dd className="break-all text-[11px] text-[#687586]">{document.areaAdminEmail}</dd>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Type / Number</dt>
+                        <dd className="mt-0.5 break-words text-[#172B43]">
+                          {document.licenseType ?? "OTHER"}{document.licenseNumber ? ` • ${document.licenseNumber}` : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted</dt>
+                        <dd className="mt-0.5 text-[#172B43]">{document.submissionDate.slice(0, 10)}</dd>
+                      </div>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+            </>
           )}
         </section>
 
         {/* Approved Members Common ID Cards */}
         <div className="space-y-4">
-          <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-3 sm:flex-row sm:items-center sm:rounded-3xl sm:p-5">
             <div>
               <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#147D78]">
                 <Award className="h-3.5 w-3.5" />
@@ -288,8 +376,8 @@ export default function AdminIdCardsPage() {
               description="Approved hostel owner members will appear here with their Area Certificate and unified QR Digital ID Card."
             />
           ) : (
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-2.5 lg:col-span-4">
+            <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:gap-6">
+              <div className="min-w-0 space-y-2.5 lg:col-span-4">
                 {filtered.map((m) => {
                   const isSelected = activeMember?.id === m.id;
                   const memberHostels = hostels.filter(
@@ -311,11 +399,11 @@ export default function AdminIdCardsPage() {
                           : "border-[#E5E7EB] bg-white text-[#101E32] hover:border-[#147D78]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-heading text-sm font-extrabold">
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <span className="min-w-0 break-words font-heading text-sm font-extrabold">
                           {m.ownerName}
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex shrink-0 flex-wrap justify-end gap-1">
                           {areaCertCount > 1 && (
                             <Badge variant={isSelected ? "gold" : "muted"}>
                               {areaCertCount} Areas
@@ -334,7 +422,7 @@ export default function AdminIdCardsPage() {
                         {m.membershipNumber ?? m.applicationRef}
                       </p>
                       <p
-                        className={`mt-0.5 truncate text-xs ${
+                        className={`mt-1 break-words text-xs ${
                           isSelected ? "text-slate-300" : "text-[#687586]"
                         }`}
                       >
@@ -346,7 +434,7 @@ export default function AdminIdCardsPage() {
               </div>
 
               {activeMember && (
-                <div className="lg:col-span-8">
+                <div className="min-w-0 lg:col-span-8">
                   <AreaCredentialsSection member={activeMember} />
                 </div>
               )}

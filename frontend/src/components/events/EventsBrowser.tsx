@@ -1,15 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, CheckCircle2, Clock, Info, MapPin, Search } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, MapPin, Search } from "lucide-react";
 import type { EventItem } from "@/types";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 
-const statusTabs = ["All", "Dates to Be Announced", "Past (Archive)"] as const;
+const statusTabs = ["All", "Dates to Be Announced", "Past (Archive)",] as const;
 
 export function EventsBrowser({ events }: { events: EventItem[] }) {
   const [statusFilter, setStatusFilter] = useState<string>("All");
@@ -40,7 +39,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
   return (
     <div>
       {/* Demo Notice Banner */}
-      <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 px-5 py-4 text-sm text-[#172B43]">
+      {/* <div className="mb-8 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 px-5 py-4 text-sm text-[#172B43]">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#936c1f]" />
         <div>
           <p className="font-semibold text-[#101E32]">
@@ -53,7 +52,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
             official WhatsApp notices and circulars.
           </p>
         </div>
-      </div>
+      </div> */}
 
       {/* Filters & Search Bar */}
       <div className="flex flex-col gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 shadow-2xs">
@@ -141,7 +140,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover"
                 />
-                <div className="absolute top-4 left-4 flex flex-wrap gap-2">
+                {/* <div className="absolute top-4 left-4 flex flex-wrap gap-2">
                   <Badge variant="default">{event.category}</Badge>
                   <Badge
                     variant={
@@ -150,7 +149,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                   >
                     {event.status}
                   </Badge>
-                </div>
+                </div> */}
               </div>
 
               <div className="flex flex-1 flex-col justify-between p-7">

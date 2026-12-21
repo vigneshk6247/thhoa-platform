@@ -1,264 +1,179 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import Image from "next/image";
-import { motion, useInView, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { associationConfig } from "@/data/association";
 import { Container } from "@/components/shared/Container";
-import { HOME_EASE } from "@/components/home/HomeMotion";
 
+const TNHOA_URL = "https://tnhoa.in/";
 const VIDUTHII_URL = "https://viduthii.com/";
-const VIEWPORT_CONFIG = { once: true, amount: "some" } as const;
 
 export function StatisticsSection() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const inView = useInView(sectionRef, { amount: 0.1 });
   const reducedMotion = useReducedMotion();
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (reducedMotion) {
-      video.pause();
-      if (video.readyState >= 1) {
-        video.currentTime = 1.5;
-      }
-      return;
-    }
-
-    if (inView) {
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // Autoplay may be deferred until user interaction
-        });
-      }
-    } else {
-      video.pause();
-    }
-  }, [inView, reducedMotion]);
 
   return (
     <section
-      ref={sectionRef}
+      id="official-digital-partner"
       aria-label="Official Digital Partner — TNHOA and Viduthii"
-      className="relative z-20 overflow-hidden border-y border-[#D6A94F]/30 bg-[#0B1728] py-10 sm:py-12 lg:py-14"
+      className="relative z-20 overflow-hidden border-y border-[#D4AF37]/25 bg-[#FAF9F6] py-8 sm:py-10 lg:py-14"
     >
-      {/* Full-Bleed Handshake Background Video */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-      >
-        <video
-          ref={videoRef}
-          src="/images/handshake.mp4"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          className="h-full w-full scale-[1.03] object-cover object-center opacity-35 saturate-[0.9] contrast-[1.06]"
-        />
-
-        {/* Editorial Dark Navy Veil: Deep navy flanks + clear center handshake window */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(11,23,40,0.96) 0%, rgba(11,23,40,0.84) 26%, rgba(11,23,40,0.45) 50%, rgba(11,23,40,0.84) 74%, rgba(11,23,40,0.96) 100%)",
-          }}
-        />
-
-        {/* Subtle Top & Bottom Dark Navy Edge Blend */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(11,23,40,0.82) 0%, rgba(11,23,40,0.16) 30%, rgba(11,23,40,0.16) 70%, rgba(11,23,40,0.86) 100%)",
-          }}
-        />
-
-        {/* Animated Ambient Gold & Teal Radial Shimmer */}
-        {!reducedMotion && (
-          <motion.div
-            className="absolute top-1/2 left-1/2 h-64 w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{
-              background:
-                "radial-gradient(circle, rgba(214, 169, 79, 0.24) 0%, rgba(47, 209, 200, 0.14) 50%, transparent 74%)",
-            }}
-            animate={{
-              opacity: [0.35, 0.85, 0.35],
-              scale: [0.94, 1.08, 0.94],
-            }}
-            transition={{
-              duration: 4.5,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-          />
-        )}
-      </div>
-
-      <Container className="relative z-10">
-        <div className="flex flex-col items-center justify-between gap-7 md:flex-row md:gap-4 lg:min-h-[148px] lg:gap-8">
-          {/* Left Side — TNHOA Official Logo & Animated Identity */}
-          <motion.div
-          
-            initial={
-              reducedMotion
-                ? { opacity: 1, x: 0, scale: 1 }
-                : { opacity: 0, x: -36, scale: 0.92 }
-            }
-            whileInView={{ opacity: 1, x: 0, scale: 1 }}
-            viewport={VIEWPORT_CONFIG}
-            transition={{ duration: 0.65, ease: HOME_EASE }}
-            className="flex shrink-0 items-center gap-4 lg:translate-x-16"
-          >
-            <motion.div
-              animate={reducedMotion ? undefined : { y: [0, -3.5, 0] }}
-              transition={
-                reducedMotion
-                  ? undefined
-                  : { duration: 4.2, repeat: Infinity, ease: "easeInOut" }
-              }
-              className="relative h-16 w-16 shrink-0 sm:h-20 sm:w-20 lg:h-44 lg:w-44"
+      <Container>
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: 22 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          className="relative grid min-h-[560px] grid-cols-1 overflow-hidden rounded-[28px] shadow-[0_24px_70px_rgba(8,28,58,0.14)] md:min-h-[420px] md:grid-cols-2 md:rounded-[32px]"
+        >
+          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-[#081C3A] px-5 py-10 md:min-h-[420px]">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 320 420"
+              preserveAspectRatio="xMidYMid slice"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.10]"
             >
-              {!reducedMotion && (
-                <>
-                  <motion.div
-                    aria-hidden="true"
-                    animate={{
-                      opacity: [0.35, 0.75, 0.35],
-                      scale: [0.94, 1.06, 0.94],
-                    }}
-                    transition={{
-                      duration: 3.8,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    className="absolute -inset-2.5 rounded-full border border-[#D6A94F]/45 bg-[#D6A94F]/5 shadow-[0_0_28px_rgba(214,169,79,0.28)]"
-                  />
-                  <motion.div
-                    aria-hidden="true"
-                    animate={{ rotate: 360 }}
-                    transition={{
-                      duration: 18,
-                      repeat: Infinity,
-                      ease: "linear",
-                    }}
-                    className="absolute -inset-1 rounded-full border border-transparent border-t-[#D6A94F]/80 border-r-[#2FD1C8]/35"
-                  />
-                </>
-              )}
-              <Image
-                src={associationConfig.logo.src}
-                alt={associationConfig.logo.alt}
-                fill
-                sizes="(max-width: 640px) 64px, (max-width: 1024px) 80px, 176px"
-                className="relative z-10 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.28)]"
-                priority
-              />
-            </motion.div>
-          </motion.div>
+              <g fill="none" stroke="#D4AF37" strokeWidth="1.2">
+                <path d="M-25 360V150l80-58 78 58v210M55 92v268M133 150v210M55 178h78M55 218h78M55 258h78M55 298h78" />
+                <path d="M-25 150l80-58 78 58M-25 205l80-58 78 58M14 180v180M95 137v223M8 126l47-34 47 34" />
+                <path d="M175 390V238l58-44 78 44v152M233 194v196M311 238v152M233 280h78M233 328h78M233 378h78" />
+                <path d="M175 238l58-44 78 44M175 277l58-44 78 44M204 220v170M282 216v174" />
+              </g>
+            </svg>
 
-          {/* Center — Luminous Partnership Connecting Beam Over Live Video */}
-          <div
-            aria-hidden="true"
-            className="relative flex w-full max-w-[220px] shrink-0 items-center justify-center py-1 md:max-w-[260px] lg:max-w-[340px]"
-          >
-            <motion.div
-              className="h-px w-full bg-gradient-to-r from-white/15 via-[#D6A94F] to-[#2FD1C8]/45"
-              initial={reducedMotion ? { scaleX: 1 } : { scaleX: 0 }}
-              whileInView={{ scaleX: 1 }}
-              viewport={VIEWPORT_CONFIG}
-              transition={{ duration: 0.75, delay: 0.18, ease: HOME_EASE }}
-            />
-
-            <motion.div
-              initial={
-                reducedMotion
-                  ? { opacity: 1, scale: 1 }
-                  : { opacity: 0, scale: 0.75 }
-              }
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={VIEWPORT_CONFIG}
-              transition={{ duration: 0.5, delay: 0.3, ease: HOME_EASE }}
-              className="absolute inline-flex items-center gap-2 rounded-full border border-[#D6A94F]/55 bg-[#101E32]/90 px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.2em] text-white shadow-lg backdrop-blur-md"
+            <motion.a
+              href={TNHOA_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Visit the official TNHOA website"
+              whileHover={reducedMotion ? undefined : { scale: 1.035 }}
+              transition={{ duration: 0.25 }}
+              className="relative z-10 flex flex-col items-center text-center"
             >
-              <span className="relative flex h-2 w-2">
-                {!reducedMotion && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#D6A94F] opacity-75" />
-                )}
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#D6A94F]" />
-              </span>
-              <span>Our Official Digital Partner</span>
-            </motion.div>
-          </div>
-
-          {/* Right Side — Official Viduthii Logo */}
-          <motion.a
-            href={VIDUTHII_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Visit Viduthii, Official Digital Partner of TNHOA (opens in a new tab)"
-            initial={
-              reducedMotion ? { opacity: 1, x: 0 } : { opacity: 0, x: 36 }
-            }
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={VIEWPORT_CONFIG}
-            transition={{ duration: 0.65, ease: HOME_EASE }}
-            className="group flex shrink-0 items-center justify-center lg:-translate-x-16"
-          >
-            {/* Matching TNHOA Logo Animation */}
-            <motion.div
-              animate={reducedMotion ? undefined : { y: [0, -3.5, 0] }}
-              transition={
-                reducedMotion
-                  ? undefined
-                  : { duration: 4.2, repeat: Infinity, ease: "easeInOut" }
-              }
-              whileHover={reducedMotion ? undefined : { scale: 1.045 }}
-              className="relative flex h-16 w-16 shrink-0 items-center justify-center sm:h-20 sm:w-20 lg:h-34 lg:w-44"
-            >
-              {/* White Circular Background */}
-              <div className="absolute inset-0 rounded-none bg-white shadow-[0_0_28px_rgba(255,255,255,0.22)]" />
-
-              {!reducedMotion && (
-                <>
-                  {/* Pulsating Gold Circle */}
-                  <motion.div
-                    aria-hidden="true"
-                    animate={{
-                      opacity: [0.35, 0.75, 0.35],
-                      scale: [0.94, 1.06, 0.94],
-                    }}
-                    transition={{
-                      duration: 3.8,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    className="absolute -inset-2.5 rounded-2xl border border-[#D6A94F]/60 bg-[#D6A94F]/5 shadow-[0_0_28px_rgba(214,169,79,0.28)]"
-                  />
-                </>
-              )}
-
-              {/* Viduthii Logo */}
-              <div className="relative z-10 h-20 w-[280px] sm:h-24 sm:w-[340px] lg:h-128 lg:w-[420px]">
+              <div className="relative h-[168px] w-[168px] sm:h-[188px] sm:w-[188px] md:h-[210px] md:w-[210px]">
                 <Image
-                  src="/images/viduthii-logo1.png"
-                  alt="Viduthii Official Logo"
+                  src={associationConfig.logo.src}
+                  alt={associationConfig.logo.alt}
                   fill
                   priority
-                  sizes="(max-width: 640px) 280px, (max-width: 1024px) 340px, 420px"
-                  className="object-contain"
+                  sizes="(max-width: 767px) 188px, 210px"
+                  className="object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.28)]"
                 />
               </div>
-            </motion.div>
-          </motion.a>
-        </div>
+              <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.28em] text-[#D4AF37] sm:text-xs">
+                Association Partner
+              </p>
+            </motion.a>
+          </div>
+
+          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-[#FAF9F6] px-5 py-10 md:min-h-[420px]">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 500 420"
+              preserveAspectRatio="xMidYMid slice"
+              className="pointer-events-none absolute inset-0 h-full w-full text-[#7A8190] opacity-[0.15]"
+            >
+              <g fill="none" stroke="currentColor" strokeWidth="1.15">
+                <path d="M20 72l120-46 96 54 108-34 132 66-92 92 92 70-138 88-98-92-116 44-102-84 44-96z" />
+                <path d="M140 26l96 54-116 70-100-78M236 80l108-34 32 158-92-4-128-144M344 46l132 66-132 92M344 46l24 158M344 204l132-92v214M476 112l-92 180 92 34M384 292l92 34M384 292l-138-52-124 30-80-40M246 240l-128-90M122 270l124-30M122 314l124-74M122 314l-102-84M122 314l-102 44M122 314l116 56M238 370l-116-56M238 370l146-78" />
+                <g fill="#FAF9F6" stroke="currentColor" strokeWidth="1.4">
+                  <path d="M140 18c-10 0-18 8-18 18 0 14 18 32 18 32s18-18 18-32c0-10-8-18-18-18zm0 24a7 7 0 110-14 7 7 0 010 14z" />
+                  <path d="M344 38c-10 0-18 8-18 18 0 14 18 32 18 32s18-18 18-32c0-10-8-18-18-18zm0 24a7 7 0 110-14 7 7 0 010 14z" />
+                  <path d="M384 284c-10 0-18 8-18 18 0 14 18 32 18 32s18-18 18-32c0-10-8-18-18-18zm0 24a7 7 0 110-14 7 7 0 010 14z" />
+                  <path d="M122 306c-10 0-18 8-18 18 0 14 18 32 18 32s18-18 18-32c0-10-8-18-18-18zm0 24a7 7 0 110-14 7 7 0 010 14z" />
+                </g>
+              </g>
+            </svg>
+
+            <motion.a
+              href={VIDUTHII_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Visit Viduthii, the Official Digital Partner of TNHOA"
+              whileHover={reducedMotion ? undefined : { scale: 1.025 }}
+              transition={{ duration: 0.25 }}
+              className="relative z-10 flex h-[176px] w-full max-w-[390px] items-center justify-center md:h-[210px]"
+            >
+              <Image
+                src="/images/viduthii-logo1.jpeg"
+                alt="Viduthii Official Logo"
+                fill
+                priority
+                sizes="(max-width: 767px) 390px, 390px"
+                className="object-contain"
+              />
+            </motion.a>
+          </div>
+
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1200 420"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute left-1/2 top-0 hidden h-full w-full -translate-x-1/2 md:block"
+          >
+            <defs>
+              <linearGradient id="partner-divider-gold-cyan-admin" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#D4AF37" />
+                <stop offset="0.48" stopColor="#F2D27A" />
+                <stop offset="0.72" stopColor="#D4AF37" />
+                <stop offset="1" stopColor="#2FD1C8" />
+              </linearGradient>
+            </defs>
+            <path d="M600 -18 C548 38 704 118 604 210 C504 302 690 356 600 438" fill="none" stroke="#081C3A" strokeOpacity="0.9" strokeWidth="18" />
+            <path d="M600 -18 C548 38 704 118 604 210 C504 302 690 356 600 438" fill="none" stroke="url(#partner-divider-gold-cyan-admin)" strokeWidth="2" />
+          </svg>
+
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 500 80"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute left-0 top-[280px] h-20 w-full md:hidden"
+          >
+            <defs>
+              <linearGradient id="partner-divider-mobile-admin" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor="#D4AF37" />
+                <stop offset="0.5" stopColor="#2FD1C8" />
+                <stop offset="1" stopColor="#D4AF37" />
+              </linearGradient>
+            </defs>
+            <path d="M-20 40 C130 18 370 62 520 40" fill="none" stroke="#081C3A" strokeWidth="18" />
+            <path d="M-20 40 C130 18 370 62 520 40" fill="none" stroke="url(#partner-divider-mobile-admin)" strokeWidth="2" />
+          </svg>
+
+          <motion.div
+            whileHover={reducedMotion ? undefined : { scale: 1.035 }}
+            className="absolute left-1/2 top-[280px] z-30 flex h-[154px] w-[154px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#081C3A] md:top-1/2 md:h-[190px] md:w-[190px]"
+          >
+            <div aria-hidden="true" className="absolute inset-[8px] rounded-full border-2 border-[#D4AF37]" />
+            <div aria-hidden="true" className="absolute inset-[15px] rounded-full border border-[#D4AF37]/80 shadow-[inset_0_0_18px_rgba(212,175,55,0.12)]" />
+            {!reducedMotion && <div className="seal-sheen absolute inset-[2px] overflow-hidden rounded-full" aria-hidden="true" />}
+            <div className="relative z-10 px-5 text-center font-heading text-[12px] font-black leading-[1.12] tracking-[0.08em] md:text-[17px]">
+              <span className="block text-[#D4AF37]">OUR</span>
+              <span className="mt-1 block text-[#F2D27A]">OFFICIAL</span>
+              <span className="mt-1 block text-white">DIGITAL</span>
+              <span className="mt-1 block text-white">PARTNER</span>
+            </div>
+          </motion.div>
+        </motion.div>
       </Container>
+
+      <style jsx>{`
+        .seal-sheen { pointer-events: none; }
+        .seal-sheen::after {
+          content: "";
+          position: absolute;
+          top: -20%;
+          bottom: -20%;
+          left: -60%;
+          width: 42%;
+          transform: rotate(18deg);
+          background: linear-gradient(90deg, transparent, rgba(255,248,205,0.34), transparent);
+          transition: transform 700ms ease;
+        }
+        div:hover > .seal-sheen::after { transform: translateX(500%) rotate(18deg); }
+        @media (prefers-reduced-motion: reduce) {
+          .seal-sheen::after { display: none; }
+        }
+      `}</style>
     </section>
   );
 }

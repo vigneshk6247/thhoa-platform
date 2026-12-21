@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "framer-motion";
 
-const INTRO_VIDEOS = ["/images/intro1.mp4", "/images/intro2.mp4"] as const;
+const INTRO_VIDEOS = ["/images/intro/asso-4.mp4", "/images/intro2.mp4"] as const;
 const CROSSFADE_LEAD_SECONDS = 0.55;
 
 export function HeroSection() {

@@ -23,7 +23,7 @@ export function SectionHeading({
   return (
     <div
       className={cn(
-        "max-w-3xl",
+        "w-full max-w-3xl min-w-0",
         isCenter && "mx-auto text-center",
         className
       )}
@@ -48,7 +48,7 @@ export function SectionHeading({
       )}
       <h2
         className={cn(
-          "text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-[2.625rem] lg:leading-[1.14]",
+          "break-words text-2xl font-extrabold tracking-tight sm:text-4xl lg:text-[2.625rem] lg:leading-[1.14]",
           isDark ? "text-white" : "text-[#101E32]"
         )}
       >

@@ -54,7 +54,7 @@ export function AreaCredentialsSection({
   return (
     <div className="space-y-6">
       {/* 1. Common Digital Membership ID Card (Single Card Across All Areas) */}
-      <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6">
+      <div className="min-w-0 space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-2xs sm:space-y-6 sm:rounded-3xl sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -86,7 +86,7 @@ export function AreaCredentialsSection({
       </div>
 
       {/* 2. Single-Area Membership Certificates (1 Certificate Per Distinct Registered Area) */}
-      <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-5">
+      <div className="min-w-0 space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-2xs sm:space-y-5 sm:rounded-3xl sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -111,7 +111,7 @@ export function AreaCredentialsSection({
         </div>
 
         {/* Registered Area Certificates Table */}
-        <div className="overflow-x-auto overscroll-x-contain rounded-2xl border border-[#E5E7EB]">
+        <div className="hidden overflow-x-auto overscroll-x-contain rounded-2xl border border-[#E5E7EB] md:block">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
               <tr>
@@ -189,6 +189,63 @@ export function AreaCredentialsSection({
               })}
             </tbody>
           </table>
+        </div>
+        <div className="grid gap-3 md:hidden">
+          {areaCertificates.map((cred) => {
+            const isSelected = activeCertificate?.id === cred.id;
+            return (
+              <article
+                key={cred.id}
+                onClick={() => setSelectedCertId(cred.id)}
+                className={`min-w-0 cursor-pointer rounded-2xl border p-4 text-left transition-colors ${
+                  isSelected
+                    ? "border-[#147D78] bg-[#147D78]/5"
+                    : "border-[#E5E7EB] bg-[#FAF8F4]"
+                }`}
+              >
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-bold text-[#101E32]">{cred.area}</p>
+                    <p className="mt-0.5 text-xs text-[#687586]">{cred.district}</p>
+                  </div>
+                  <Badge variant="teal">{cred.isPrimaryArea ? "Primary" : "Approved"}</Badge>
+                </div>
+                <div className="mt-3 grid gap-2 border-t border-[#E5E7EB] pt-3 text-xs">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D6A94F]" />
+                    <div className="min-w-0">
+                      <p className="break-words font-semibold text-[#101E32]">{cred.branchName}</p>
+                      {cred.additionalBranchNames.length > 0 && (
+                        <p className="mt-0.5 break-words text-[#687586]">
+                          +{cred.additionalBranchNames.length}: {cred.additionalBranchNames.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-2">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-[#687586]">Certificate No.</dt>
+                      <dd className="mt-0.5 break-all font-mono font-bold text-[#147D78]">{cred.certificateNumber}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-[#687586]">Issue Date</dt>
+                      <dd className="mt-0.5 text-[#172B43]">{cred.issueDate}</dd>
+                    </div>
+                  </dl>
+                  <div
+                    className="mt-1"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <DigitalCertificate
+                      member={member}
+                      areaCredential={cred}
+                      actionMode="row-actions"
+                    />
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
 
         {/* Full Certificate Preview & Download */}

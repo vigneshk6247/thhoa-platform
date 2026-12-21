@@ -124,7 +124,7 @@ export function AdminShell({
             pendingAreaDocsCount
           : undefined,
     },
-    { label: "District & Area Management", href: "/admin/areas", icon: MapPin },
+    { label: "Area Management", href: "/admin/areas", icon: MapPin },
     {
       label: "Admin Management",
       href: "/admin/executives",
@@ -180,7 +180,7 @@ export function AdminShell({
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
-      label: "Certificates & ID Cards",
+      label: "Certificate & ID Cards",
       href: "/admin/certificates",
       icon: Award,
     },

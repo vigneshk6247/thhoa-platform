@@ -22,9 +22,9 @@ import { StaggerGroup, StaggerItem } from "@/components/home/HomeMotion";
 export function Footer() {
   return (
     <footer className="border-t border-white/10 bg-[#101E32] text-slate-300">
-      <Container className="py-16">
-        <StaggerGroup className="grid gap-12 lg:grid-cols-12" staggerDelay={0.08}>
-          <StaggerItem className="lg:col-span-4 space-y-5">
+      <Container className="py-10 sm:py-12 lg:py-16">
+        <StaggerGroup className="grid min-w-0 gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-12" staggerDelay={0.08}>
+          <StaggerItem className="min-w-0 space-y-5 lg:col-span-4">
             <Link href="/" className="group inline-flex items-center gap-3.5">
               <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm transition-transform duration-300 group-hover:scale-105">
                 <Image
@@ -72,7 +72,7 @@ export function Footer() {
             </div>
           </StaggerItem>
 
-          <StaggerItem className="grid gap-8 sm:grid-cols-2 lg:col-span-4">
+          <StaggerItem className="grid min-w-0 gap-8 sm:grid-cols-2 lg:col-span-4">
             <div>
               <h3 className="font-heading text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                 Quick Links
@@ -110,7 +110,7 @@ export function Footer() {
             </div>
           </StaggerItem>
 
-          <StaggerItem className="lg:col-span-4">
+          <StaggerItem className="min-w-0 lg:col-span-4">
             <h3 className="font-heading text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
               Registered Office &amp; Helpline
             </h3>

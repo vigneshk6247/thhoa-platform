@@ -736,7 +736,7 @@ export function DigitalIdCard({
   return (
     <div
       className={
-        actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"
+        actionMode === "row-actions" ? "inline-flex min-w-0 flex-wrap gap-1.5" : "min-w-0 space-y-3 sm:space-y-4"
       }
     >
       <div ref={qrCanvasRef} className="sr-only" aria-hidden="true">
@@ -756,8 +756,8 @@ export function DigitalIdCard({
       <div
         className={
           actionMode === "row-actions"
-            ? "flex flex-wrap gap-1.5"
-            : "flex flex-wrap justify-center gap-2"
+            ? "grid w-full grid-cols-1 gap-1.5 sm:flex sm:flex-wrap"
+            : "grid w-full grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:justify-center"
         }
       >
         {actionMode === "full" && (
@@ -807,16 +807,16 @@ export function DigitalIdCard({
       <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0B1728]/80 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[94vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <Dialog.Title className="font-heading text-base font-extrabold text-[#101E32] sm:text-lg">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-3 shadow-2xl sm:w-[94vw] sm:rounded-3xl sm:p-6">
+            <div className="mb-3 flex min-w-0 items-start justify-between gap-2">
+              <Dialog.Title className="min-w-0 break-words font-heading text-sm font-extrabold text-[#101E32] sm:text-lg">
                 TNHOA ID Card — {subject.idNumber}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Close ID card preview"
-                  className="cursor-pointer rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED]"
+                  className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -835,7 +835,7 @@ export function DigitalIdCard({
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Flip Card</span>
               </Button>
-              <div className="flex gap-2">
+              <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:flex">
                 <Button
                   type="button"
                   variant="gold"

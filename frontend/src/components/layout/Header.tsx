@@ -73,7 +73,7 @@ export function Header() {
       >
         <div
           className={cn(
-            "mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-4 transition-all duration-300 ease-out sm:px-6 lg:px-8",
+            "mx-auto flex max-w-[1320px] items-center justify-between gap-2 px-3 transition-all duration-300 ease-out sm:gap-4 sm:px-6 lg:px-8",
             isHome ? "h-20" : scrolled ? "h-[72px]" : "h-20"
           )}
         >

@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AnimatePresence,
-  motion,
-  useInView,
-  useReducedMotion,
-} from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 import {
   Eye,
   HeartHandshake,
@@ -160,7 +155,7 @@ export function MissionSection() {
               {/* Sticky Architectural Image Story Stage */}
               <div className="relative h-[300px] sm:h-[360px] lg:h-[400px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#101E32] shadow-lg">
                 <InteractiveMediaFrame className="!absolute inset-0">
-                  <AnimatePresence mode="wait">
+                  <>
                     <motion.div
                       key={activeVisual.src}
                       initial={
@@ -169,9 +164,6 @@ export function MissionSection() {
                           : { opacity: 0, scale: 1.05 }
                       }
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={
-                        reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }
-                      }
                       transition={{ duration: 0.45, ease: HOME_EASE }}
                       className="relative h-full w-full"
                     >
@@ -183,7 +175,7 @@ export function MissionSection() {
                         className="object-cover"
                       />
                     </motion.div>
-                  </AnimatePresence>
+                  </>
                 </InteractiveMediaFrame>
                 <div
                   className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101E32]/85 via-[#101E32]/15 to-transparent"

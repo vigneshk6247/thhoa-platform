@@ -511,16 +511,16 @@ export function DigitalCertificate({
       <Dialog.Root open={previewOpen} onOpenChange={setPreviewOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0B1728]/80 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[95vw] max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-7">
-            <div className="mb-4 flex items-center justify-between">
-              <Dialog.Title className="font-heading text-lg font-extrabold text-[#101E32]">
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-3 shadow-2xl sm:w-[95vw] sm:rounded-3xl sm:p-7">
+            <div className="mb-3 flex min-w-0 items-start justify-between gap-2">
+              <Dialog.Title className="min-w-0 break-words font-heading text-sm font-extrabold text-[#101E32] sm:text-lg">
                 Membership Certificate Preview — {certificateNo}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Close certificate preview"
-                  className="rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED] cursor-pointer"
+                  className="shrink-0 rounded-lg p-1.5 text-[#687586] hover:bg-[#F4F2ED] cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>

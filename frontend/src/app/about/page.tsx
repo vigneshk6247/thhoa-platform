@@ -49,8 +49,8 @@ export default function AboutPage() {
         <Container>
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <AnimatedSection className="lg:col-span-6">
-              <div className="grid grid-cols-12 gap-4">
-                <div className="col-span-7 relative aspect-[4/5] overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-lg">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1.75fr)_minmax(92px,1fr)] gap-2.5 sm:grid-cols-12 sm:gap-4">
+                <div className="relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-lg sm:col-span-7 sm:rounded-3xl">
                   <SafeImage
                     src="/images/about1.png"
                     alt="TNHOA community leadership gathering"
@@ -59,7 +59,7 @@ export default function AboutPage() {
                     className="object-cover"
                   />
                 </div>
-                <div className="col-span-5 flex flex-col gap-4">
+                <div className="flex min-w-0 flex-col gap-2.5 sm:col-span-5 sm:gap-4">
                   <div className="relative aspect-square overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-md">
                     <SafeImage
                       src="/images/about2.png"
@@ -69,16 +69,16 @@ export default function AboutPage() {
                       className="object-cover"
                     />
                   </div>
-                  <div className="flex-1 rounded-2xl bg-[#101E32] p-5 text-white shadow-md flex flex-col justify-between">
-                    <Landmark className="h-6 w-6 text-[#D6A94F]" />
-                    <div className="mt-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
+                  <div className="flex flex-1 flex-col justify-between rounded-xl bg-[#101E32] p-2.5 text-white shadow-md sm:rounded-2xl sm:p-5">
+                    <Landmark className="h-5 w-5 text-[#D6A94F] sm:h-6 sm:w-6" />
+                    <div className="mt-2 sm:mt-4">
+                      <p className="text-[9px] font-bold uppercase tracking-wide text-[#D6A94F] sm:text-xs sm:tracking-wider">
                         Legal Status
                       </p>
-                      <p className="mt-1 text-sm font-bold leading-snug">
+                      <p className="mt-1 break-words text-[10px] font-bold leading-snug sm:text-sm">
                         {associationConfig.registrationAct}
                       </p>
-                      <p className="mt-1 text-xs text-slate-300">
+                      <p className="mt-1 break-words text-[9px] leading-tight text-slate-300 sm:text-xs">
                         Registration No: {associationConfig.registrationNumber}
                       </p>
                     </div>
@@ -92,7 +92,7 @@ export default function AboutPage() {
                 eyebrow="History & Establishment"
                 title="Why Six Founding Members Came Together in 2020"
               />
-              <div className="mt-6 space-y-4 text-base leading-relaxed text-[#687586]">
+              <div className="mt-5 space-y-3 text-sm leading-relaxed text-[#687586] sm:mt-6 sm:space-y-4 sm:text-base">
                 <p>
                   {associationConfig.fullName} was established to support and
                   represent hostel and PG owners catering to IT professionals
@@ -103,10 +103,10 @@ export default function AboutPage() {
                 ))}
               </div>
 
-              <div className="mt-8 grid grid-cols-3 gap-4 border-t border-[#E5E7EB] pt-6">
+              <div className="mt-6 grid grid-cols-3 gap-2 border-t border-[#E5E7EB] pt-5 sm:mt-8 sm:gap-4 sm:pt-6">
                 {associationStats.map((stat) => (
                   <div key={stat.id}>
-                    <p className="font-heading text-2xl font-extrabold text-[#101E32] sm:text-3xl">
+                    <p className="break-words font-heading text-lg font-extrabold text-[#101E32] sm:text-3xl">
                       {stat.formatAsYear
                         ? stat.value
                         : `${stat.value.toLocaleString("en-IN")}${stat.suffix ?? ""}`}

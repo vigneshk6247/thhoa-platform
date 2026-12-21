@@ -6,7 +6,6 @@ import { ArrowRight, Clock, FileText, Search } from "lucide-react";
 import type { NewsArticle } from "@/types";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 
@@ -98,9 +97,9 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="absolute top-4 left-4 flex gap-2">
+                {/* <div className="absolute top-4 left-4 flex gap-2">
                   <Badge variant="goldSolid">{featured.category}</Badge>
-                </div>
+                </div> */}
               </Link>
 
               <div className="flex flex-col justify-between p-7 sm:p-10 lg:col-span-6">
@@ -160,9 +159,9 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
                       sizes="(max-width: 768px) 100vw, 33vw"
                       className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
-                    <div className="absolute top-3.5 left-3.5 flex gap-2">
+                    {/* <div className="absolute top-3.5 left-3.5 flex gap-2">
                       <Badge variant="default">{article.category}</Badge>
-                    </div>
+                    </div> */}
                   </Link>
 
                   <div className="flex flex-1 flex-col justify-between p-6">

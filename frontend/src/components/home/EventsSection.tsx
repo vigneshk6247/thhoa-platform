@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, Calendar, Clock, Info, MapPin } from "lucide-react";
+import { ArrowRight, Calendar, Clock, MapPin } from "lucide-react";
 import { eventsData } from "@/data/events";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ClipReveal,
@@ -48,7 +47,7 @@ export function EventsSection() {
           </Reveal>
         </div>
 
-        <Reveal delay={0.06}>
+        {/* <Reveal delay={0.06}>
           <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-[#D6A94F]/35 bg-[#D6A94F]/10 px-4 py-2.5 text-xs font-medium text-[#172B43]">
             <Info className="h-4 w-4 shrink-0 text-[#936c1f]" />
             <span>
@@ -56,7 +55,7 @@ export function EventsSection() {
               officially through association circulars and WhatsApp notices.
             </span>
           </div>
-        </Reveal>
+        </Reveal> */}
 
         <StaggerGroup
           staggerDelay={0.08}
@@ -81,10 +80,7 @@ export function EventsSection() {
                           className="object-cover"
                         />
                       </InteractiveMediaFrame>
-                      <div className="pointer-events-none absolute top-3.5 left-3.5 flex flex-wrap gap-2">
-                        <Badge variant="default">{event.category}</Badge>
-                        <Badge variant="goldSolid">{event.status}</Badge>
-                      </div>
+                
                     </div>
                   </ClipReveal>
 

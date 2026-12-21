@@ -27,7 +27,7 @@ export function AnnouncementBar() {
       aria-label="Association Announcements"
       className="relative z-50 border-b border-white/10 bg-[#101E32] text-white"
     >
-      <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-2 px-3 py-2 text-xs sm:gap-3 sm:px-6 lg:px-8">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#D6A94F]/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#D6A94F]">
             <Bell className="h-3 w-3" />

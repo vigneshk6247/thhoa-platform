@@ -71,7 +71,7 @@ export function ContactForm() {
   };
 
   return (
-    <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 shadow-sm sm:p-10">
+    <div className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:rounded-3xl sm:p-10">
       <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#D6A94F]/45 bg-[#D6A94F]/12 p-4 text-xs text-[#172B43]">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#936c1f]" />
         <div className="space-y-1">
@@ -199,7 +199,7 @@ export function ContactForm() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Button type="button" variant="default" size="lg">
+          <Button type="button" variant="default" size="lg" className="w-full sm:w-auto">
             <Send className="h-4 w-4" />
             <span>Validate Enquiry (Demo Preview)</span>
           </Button>
