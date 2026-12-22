@@ -187,24 +187,6 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <a
-              href={formatPhoneHref(associationConfig.contact.phone)}
-              className={cn(
-                "hidden items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 xl:inline-flex",
-                isTransparentHero
-                  ? "border-white/30 bg-white/10 text-white backdrop-blur-sm hover:border-[#D6A94F]/70 hover:bg-white/20"
-                  : "border-[#E5E7EB] bg-[#F4F2ED]/70 text-[#172B43] hover:border-[#147D78]/40 hover:bg-[#F4F2ED] hover:shadow-2xs"
-              )}
-            >
-              <Phone
-                className={cn(
-                  "h-3.5 w-3.5",
-                  isTransparentHero ? "text-[#D6A94F]" : "text-[#147D78]"
-                )}
-              />
-              <span>{associationConfig.contact.phone}</span>
-            </a>
-
             <MagneticWrap strength={5} className="hidden sm:inline-block">
               <Button
                 asChild
