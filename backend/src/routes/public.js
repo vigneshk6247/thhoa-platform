@@ -2,7 +2,7 @@ const express = require("express");
 const fs = require("node:fs/promises");
 const { z } = require("zod");
 const { config } = require("../config");
-const { Area, ContactEnquiry, Content, District, Document, Hostel, Meeting } = require("../models");
+const { Area, ContactEnquiry, Content, Category, ensureContentCategories, District, Document, Hostel, Meeting, Event } = require("../models");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getAmountForTier } = require("../payments");
 const { getDocumentFilePath } = require("../uploadStorage");
@@ -12,6 +12,13 @@ const router = express.Router();
 router.get("/areas", asyncHandler(async (req, res) => {
   const items = await Area.find({ active: true }).select("district name code").sort({ district: 1, name: 1 });
   res.json({ items });
+}));
+
+router.get("/categories", asyncHandler(async (req, res) => {
+  const type = z.enum(["NEWS", "EVENT", "GALLERY"]).parse(req.query.type);
+  await ensureContentCategories(type);
+  const items = await Category.find({ type }).sort({ name: 1 });
+  res.json({ items: items.map((item) => ({ id: item.id, name: item.name, type: item.type })) });
 }));
 
 router.get("/districts", asyncHandler(async (req, res) => {
@@ -109,14 +116,199 @@ router.get("/membership/plans", (req, res) => {
   });
 });
 
+router.get("/events", asyncHandler(async (req, res) => {
+  const now = new Date();
+  const filter = {
+    publicationStatus: "PUBLISHED",
+    $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }],
+  };
+  if (req.query.homepage === "true") {
+    filter.showOnHomepage = true;
+  }
+  const items = await Event.find(filter).populate("coverDocument", "_id").sort({ eventDate: 1, publishAt: -1, createdAt: -1 }).limit(req.query.homepage === "true" ? 3 : 100);
+  res.json({
+    items: items.map((item) => ({
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      category: item.category,
+      publicationStatus: item.publicationStatus,
+      eventStatus: item.eventStatus,
+      eventDate: item.eventDate,
+      dateLabel: item.dateLabel,
+      startTime: item.startTime,
+      endTime: item.endTime,
+      timeLabel: item.timeLabel,
+      location: item.location,
+      description: item.description,
+      agenda: item.agenda ?? [],
+      coverDocumentId: item.coverDocument ? String(item.coverDocument._id) : undefined,
+      publishAt: item.publishAt,
+      showOnHomepage: item.showOnHomepage,
+    })),
+  });
+}));
+
+router.get("/events/cover/:documentId", asyncHandler(async (req, res) => {
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath mimeType");
+  if (!document) throw new HttpError(404, "Event cover not found.");
+  if (!(await Event.exists({ coverDocument: document._id, publicationStatus: "PUBLISHED" }))) {
+    throw new HttpError(404, "Published event cover not found.");
+  }
+  const filePath = getDocumentFilePath(document);
+  await fs.access(filePath).catch((error) => {
+    if (error.code === "ENOENT") throw new HttpError(404, "Event cover file not found.");
+    throw error;
+  });
+  res.set({ "Cache-Control": "public, max-age=3600", "Cross-Origin-Resource-Policy": "cross-origin" });
+  res.type(document.mimeType).sendFile(filePath);
+}));
+
+router.get("/events/:slug", asyncHandler(async (req, res) => {
+  const item = await Event.findOne({
+    slug: req.params.slug,
+    publicationStatus: "PUBLISHED",
+    $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: new Date() } }],
+  }).populate("coverDocument", "_id");
+  if (!item) throw new HttpError(404, "Published event not found.");
+  res.json({
+    item: {
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      category: item.category,
+      publicationStatus: item.publicationStatus,
+      eventStatus: item.eventStatus,
+      eventDate: item.eventDate,
+      dateLabel: item.dateLabel,
+      startTime: item.startTime,
+      endTime: item.endTime,
+      timeLabel: item.timeLabel,
+      location: item.location,
+      description: item.description,
+      agenda: item.agenda ?? [],
+      coverDocumentId: item.coverDocument ? String(item.coverDocument._id) : undefined,
+      publishAt: item.publishAt,
+    },
+  });
+}));
+
+router.get("/meetings", asyncHandler(async (req, res) => {
+  const meetings = await Meeting.find({
+    status: { $in: ["UPCOMING", "COMPLETED"] },
+  })
+    .populate("imageDocument", "originalName")
+    .sort({ date: -1, createdAt: -1 })
+    .limit(100);
+
+  const items = meetings.map((meeting) => ({
+    id: meeting.id,
+    slug: meeting.id,
+    title: meeting.title,
+    status: meeting.status,
+    data: {
+      slug: meeting.id,
+      category: "General Body Meeting",
+      date: meeting.date?.toISOString?.() ?? "",
+      displayDate: meeting.date ? meeting.date.toLocaleDateString("en-IN", { dateStyle: "long" }) : "",
+      displayTime: `${meeting.startTime} – ${meeting.endTime}`,
+      time: `${meeting.startTime} – ${meeting.endTime}`,
+      venue: meeting.venue,
+      location: meeting.address ? `${meeting.venue}, ${meeting.address}` : meeting.venue,
+      description: meeting.description,
+      agenda: meeting.agenda ?? [],
+      posterDocumentId: meeting.imageDocument ? String(meeting.imageDocument._id) : undefined,
+    },
+  }));
+  res.json({ items });
+}));
+
+router.get("/meetings/poster/:documentId", asyncHandler(async (req, res) => {
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath mimeType");
+  if (!document) throw new HttpError(404, "Meeting poster not found.");
+  const meetingUsesImage = await Meeting.exists({ imageDocument: document._id });
+  if (!meetingUsesImage) throw new HttpError(404, "Meeting poster not found.");
+  const filePath = getDocumentFilePath(document);
+  try {
+    await fs.access(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw new HttpError(404, "Meeting poster file not found.");
+    throw error;
+  }
+  res.set({
+    "Cache-Control": "public, max-age=3600",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  });
+  res.type(document.mimeType).sendFile(filePath);
+}));
+
 router.get("/content/:type", asyncHandler(async (req, res) => {
   const type = z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]).parse(req.params.type.toUpperCase());
-  const items = await Content.find({
+  const filter = {
     type,
     status: "PUBLISHED",
     $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: new Date() } }],
-  }).sort({ publishAt: -1, createdAt: -1 });
-  res.json({ items });
+  };
+  if (req.query.homepage === "true") {
+    filter.showOnHomepage = true;
+  }
+  const limit = req.query.homepage === "true" ? (type === "NEWS" ? 4 : type === "GALLERY" ? 6 : 100) : 100;
+  const items = await Content.find(filter).sort({ publishAt: -1, createdAt: -1 }).limit(limit);
+  res.json({
+    items: items.map((item) => ({
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      type: item.type,
+      status: item.status,
+      publishAt: item.publishAt,
+      showOnHomepage: item.showOnHomepage,
+      data: item.data,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    })),
+  });
+}));
+
+router.get("/content-media/:documentId", asyncHandler(async (req, res) => {
+  const documentId = req.params.documentId;
+  const content = await Content.findOne({
+    status: "PUBLISHED",
+    $or: [
+      { "data.imageDocumentId": documentId },
+      { "data.coverImageDocumentId": documentId },
+      { "data.imageDocumentIds": documentId },
+      { "data.posterDocumentId": documentId },
+      { "data.attachmentDocumentId": documentId },
+    ],
+  }).select("_id");
+  if (!content) throw new HttpError(404, "Published content media not found.");
+  const document = await Document.findOne({
+    _id: documentId,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath mimeType");
+  if (!document) throw new HttpError(404, "Published content media not found.");
+  const filePath = getDocumentFilePath(document);
+  try {
+    await fs.access(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw new HttpError(404, "Published content media file not found.");
+    throw error;
+  }
+  res.set({
+    "Cache-Control": "public, max-age=3600",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  });
+  res.type(document.mimeType).sendFile(filePath);
 }));
 
 router.get("/content/:type/:slug", asyncHandler(async (req, res) => {
@@ -128,7 +320,19 @@ router.get("/content/:type/:slug", asyncHandler(async (req, res) => {
     $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: new Date() } }],
   });
   if (!item) throw new HttpError(404, "Published content not found.");
-  res.json({ item });
+  res.json({
+    item: {
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      type: item.type,
+      status: item.status,
+      publishAt: item.publishAt,
+      data: item.data,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    },
+  });
 }));
 
 router.post("/enquiries", asyncHandler(async (req, res) => {

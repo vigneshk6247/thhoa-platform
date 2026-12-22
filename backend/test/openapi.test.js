@@ -86,6 +86,7 @@ test("every declared Express route has an OpenAPI operation", () => {
     payments: "/api/v1/payments",
     hostels: "/api/v1/hostels",
     meetings: "/api/v1/meetings",
+    events: "/api/v1/events",
     portal: "/api/v1",
     public: "/api/v1/public",
   };

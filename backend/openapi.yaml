@@ -1350,6 +1350,40 @@ paths:
                 reason: { type: string }
       responses:
         "200": { description: Review decision saved and submitter notified }
+  /api/v1/admin/categories:
+    get:
+      tags: [Content management]
+      summary: List categories for one content module
+      parameters:
+        - { in: query, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY] } }
+      responses:
+        "200": { description: Shared category list }
+    post:
+      tags: [Content management]
+      summary: Add a category for a content module
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                type: { type: string, enum: [NEWS, EVENT, GALLERY] }
+      responses:
+        "201": { description: Category created }
+        "409": { description: Category already exists }
+  /api/v1/admin/content-media/{documentId}:
+    get:
+      tags: [Content management]
+      summary: Retrieve an image attached to admin content
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Content image stream }
+        "404": { description: Content image not found }
   /api/v1/admin/content/type/{type}:
     get:
       tags: [Content management]
@@ -1380,6 +1414,60 @@ paths:
                 data: { type: object, additionalProperties: true }
       responses:
         "201": { description: Content created }
+  /api/v1/admin/content/upload:
+    post:
+      tags: [Content management]
+      summary: Upload a single news or event image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Uploaded content image document ID }
+  /api/v1/admin/content/uploads:
+    post:
+      tags: [Content management]
+      summary: Upload up to 10 gallery images
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, format: binary }
+      responses:
+        "201":
+          description: Uploaded gallery image document IDs in file order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentIds]
+                properties:
+                  documentIds:
+                    type: array
+                    items: { type: string }
+  /api/v1/admin/content/upload/{documentId}:
+    delete:
+      tags: [Content management]
+      summary: Delete an unused uploaded content image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Uploaded content image deleted }
   /api/v1/admin/content/{contentId}:
     patch:
       tags: [Content management]
@@ -1394,6 +1482,102 @@ paths:
             schema: { type: object, additionalProperties: true }
       responses:
         "200": { description: Content updated }
+    delete:
+      tags: [Content management]
+      summary: Delete content and unused attached images
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: contentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Content deleted }
+  /api/v1/events/admin:
+    get:
+      tags: [Events]
+      summary: List all events for admins
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200": { description: Event list }
+  /api/v1/events/admin/cover/{documentId}:
+    get:
+      tags: [Events]
+      summary: Retrieve an event cover for an administrator
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Event cover image stream }
+        "404": { description: Event cover not found }
+  /api/v1/events:
+    get:
+      tags: [Events]
+      summary: List published events
+      responses:
+        "200": { description: Published event list }
+    post:
+      tags: [Events]
+      summary: Create an event
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "201": { description: Event created }
+  /api/v1/events/upload:
+    post:
+      tags: [Events]
+      summary: Upload an event cover image
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Event cover uploaded }
+  /api/v1/events/upload/{documentId}:
+    delete:
+      tags: [Events]
+      summary: Delete an unused event cover
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Event cover deleted }
+  /api/v1/events/cover/{documentId}:
+    get:
+      tags: [Events]
+      summary: Retrieve a published event cover
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Event cover image stream }
+  /api/v1/events/{eventId}:
+    patch:
+      tags: [Events]
+      summary: Update an event
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: eventId, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Event updated }
+    delete:
+      tags: [Events]
+      summary: Delete an event
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: eventId, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Event deleted }
   /api/v1/public/areas:
     get:
       tags: [Public]
@@ -1431,6 +1615,53 @@ paths:
       summary: Get server-configured membership fees
       responses:
         "200": { description: Tier amounts in INR paise }
+  /api/v1/public/categories:
+    get:
+      tags: [Public]
+      summary: List categories for one content module
+      parameters:
+        - { in: query, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY] } }
+      responses:
+        "200": { description: Shared category list }
+  /api/v1/public/events:
+    get:
+      tags: [Public]
+      summary: List published dynamic association events
+      responses:
+        "200": { description: Published event list }
+  /api/v1/public/events/{slug}:
+    get:
+      tags: [Public]
+      summary: Get a published event by slug
+      parameters:
+        - { in: path, name: slug, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Published event }
+        "404": { description: Event not found }
+  /api/v1/public/events/cover/{documentId}:
+    get:
+      tags: [Public]
+      summary: Retrieve a published event cover image
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Event cover image stream }
+        "404": { description: Event cover not found }
+  /api/v1/public/meetings:
+    get:
+      tags: [Public]
+      summary: List published upcoming and completed association meetings
+      responses:
+        "200": { description: Public meeting list }
+  /api/v1/public/meetings/poster/{documentId}:
+    get:
+      tags: [Public]
+      summary: Retrieve an attached public meeting poster
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Meeting poster image stream }
+        "404": { description: Meeting poster not found }
   /api/v1/public/content/{type}:
     get:
       tags: [Public]
@@ -1449,6 +1680,15 @@ paths:
       responses:
         "200": { description: Published content item }
         "404": { description: Not found }
+  /api/v1/public/content-media/{documentId}:
+    get:
+      tags: [Public]
+      summary: Retrieve an image attached to published content
+      parameters:
+        - { in: path, name: documentId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Published content image stream }
+        "404": { description: Published content image not found }
   /api/v1/public/enquiries:
     post:
       tags: [Public]

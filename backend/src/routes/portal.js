@@ -7,7 +7,7 @@ const { protect, allowRoles } = require("../auth");
 const { getUserProfile } = require("../userProfile");
 const {
   User, MembershipApplication, Hostel, Notification, Area, District,
-  AreaDocument, Document, Content, License, AuditLog, ContactEnquiry, Meeting, Membership,
+  AreaDocument, Document, Content, Category, ensureContentCategories, License, AuditLog, ContactEnquiry, Meeting, Membership,
 } = require("../models");
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
@@ -15,6 +15,7 @@ const { hydrateApplicationsPlan, reconcileApplicationPlan } = require("../member
 const { canAccessPrivateDocument } = require("../documentAccess");
 const {
   singleUpload,
+  multipleUpload,
   createDocumentRecord,
   getDocumentFilePath,
   removeDocumentRecord,
@@ -22,6 +23,63 @@ const {
 
 const router = express.Router();
 router.use(protect);
+
+function makeSlug(value) {
+  return String(value)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 180);
+}
+
+async function uniqueContentSlug(title, excludeId) {
+  const base = makeSlug(title) || "content";
+  let slug = base;
+  let suffix = 2;
+  while (await Content.exists({ slug, ...(excludeId ? { _id: { $ne: excludeId } } : {}) })) {
+    slug = `${base}-${suffix++}`;
+  }
+  return slug;
+}
+
+function validateGalleryData(data) {
+  const imageIds = data.imageDocumentIds;
+  if (!Array.isArray(imageIds) || imageIds.length < 1 || imageIds.length > 10 || imageIds.some((id) => typeof id !== "string")) {
+    throw new HttpError(400, "Gallery posts require between 1 and 10 images.");
+  }
+  const primaryImageIndex = data.primaryImageIndex ?? 0;
+  if (!Number.isInteger(primaryImageIndex) || primaryImageIndex < 0 || primaryImageIndex >= imageIds.length) {
+    throw new HttpError(400, "Choose a valid primary gallery image.");
+  }
+  if (
+    typeof data.caption !== "string" || !data.caption.trim() ||
+    typeof data.category !== "string" || !data.category.trim() ||
+    typeof data.aspect !== "string" || !["landscape", "portrait", "square"].includes(data.aspect)
+  ) {
+    throw new HttpError(400, "Gallery category, caption, and image aspect are required.");
+  }
+}
+
+function validateNewsData(data) {
+  const requiredText = ["excerpt", "category", "publishedLabel", "publishedISO", "readingTime", "author"];
+  if (requiredText.some((key) => typeof data[key] !== "string" || !data[key].trim())) {
+    throw new HttpError(400, "News excerpt, category, publication details, reading time, and author are required.");
+  }
+  if (Number.isNaN(Date.parse(data.publishedISO))) {
+    throw new HttpError(400, "News published date must be valid.");
+  }
+  if (!Array.isArray(data.content) || !data.content.some((paragraph) => typeof paragraph === "string" && paragraph.trim())) {
+    throw new HttpError(400, "Add at least one News article paragraph.");
+  }
+  if (
+    !(typeof data.coverImageDocumentId === "string" && data.coverImageDocumentId.trim()) &&
+    !(typeof data.coverImage === "string" && data.coverImage.trim())
+  ) {
+    throw new HttpError(400, "A News cover image is required.");
+  }
+}
 
 router.patch("/me/profile", asyncHandler(async (req, res) => {
   const isAdministrator = ["SUPER_ADMIN", "ADMIN", "AREA_ADMIN"].includes(req.user.role);
@@ -345,6 +403,17 @@ router.post("/admin/districts", allowRoles("SUPER_ADMIN"), asyncHandler(async (r
     name: z.string().trim().min(2).max(100),
     state: z.string().trim().min(2).max(100).default("Tamil Nadu"),
   }), req.body);
+  if (input.type === "NEWS") {
+    const required = ["excerpt", "readingTime", "publishedLabel", "publishedISO", "author", "category", "content"];
+    if (required.some((key) => {
+      const value = input.data[key];
+      return value === undefined || value === null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.length === 0);
+    })) throw new HttpError(400, "All required news fields must be completed.");
+  }
+  if (input.slug) {
+    const duplicate = await Content.findOne({ slug: input.slug, _id: { $ne: req.params.contentId } }).select("_id");
+    if (duplicate) throw new HttpError(409, "This content slug is already in use.");
+  }
   if (await District.exists({ name: input.name })) {
     throw new HttpError(409, "This district already exists.");
   }
@@ -935,37 +1004,222 @@ router.post("/admin/area-documents/:documentId/review", allowRoles("SUPER_ADMIN"
   res.json({ areaDocument });
 }));
 
-router.get("/admin/content/type/:type", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
-  const type = z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]).parse(req.params.type.toUpperCase());
-  res.json({ items: await Content.find({ type }).sort({ updatedAt: -1 }) });
+router.get("/admin/categories", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const type = z.enum(["NEWS", "EVENT", "GALLERY"]).parse(req.query.type);
+  await ensureContentCategories(type);
+  const items = await Category.find({ type }).sort({ name: 1 });
+  res.json({ items: items.map((item) => ({ id: item.id, name: item.name, type: item.type })) });
 }));
 
-router.post("/admin/content", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+router.post("/admin/categories", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    name: z.string().trim().min(2).max(100),
+    type: z.enum(["NEWS", "EVENT", "GALLERY"]),
+  }), req.body);
+  await ensureContentCategories(input.type);
+  const existing = await Category.findOne({
+    type: input.type,
+    name: new RegExp(`^${input.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  });
+  if (existing) throw new HttpError(409, "This category already exists.");
+  const category = await Category.create(input);
+  await audit(req, "CATEGORY_CREATED", "Category", category.id, { name: category.name, type: category.type });
+  res.status(201).json({ item: { id: category.id, name: category.name, type: category.type } });
+}));
+
+router.get("/admin/content-media/:documentId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const documentId = req.params.documentId;
+  const referenced = await Content.exists({
+    $or: [
+      { "data.imageDocumentId": documentId },
+      { "data.imageDocumentIds": documentId },
+      { "data.coverImageDocumentId": documentId },
+      { "data.posterDocumentId": documentId },
+      { "data.attachmentDocumentId": documentId },
+    ],
+  });
+  if (!referenced) throw new HttpError(404, "Content image not found.");
+  const document = await Document.findOne({
+    _id: documentId,
+    kind: "OTHER",
+    mimeType: /^image\/(jpeg|png|webp)$/,
+  }).select("+storedName +storagePath mimeType");
+  if (!document) throw new HttpError(404, "Content image not found.");
+  const filePath = getDocumentFilePath(document);
+  try {
+    await fs.access(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw new HttpError(404, "Content image file not found.");
+    throw error;
+  }
+  res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+  res.type(document.mimeType).sendFile(filePath);
+}));
+
+router.get("/admin/content/type/:type", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const type = z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]).parse(req.params.type.toUpperCase());
+  const items = await Content.find({ type }).sort({ updatedAt: -1 });
+  res.json({
+    items: items.map((item) => ({
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      type: item.type,
+      status: item.status,
+      publishAt: item.publishAt,
+      showOnHomepage: item.showOnHomepage,
+      data: item.data,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    })),
+  });
+}));
+
+const contentImageTypes = ["image/jpeg", "image/png", "image/webp"];
+
+router.post("/admin/content/upload", allowRoles("SUPER_ADMIN", "ADMIN"), singleUpload("content", { allowedMimeTypes: contentImageTypes }), asyncHandler(async (req, res) => {
+  if (!req.file) throw new HttpError(400, "A content image is required.");
+  const document = await createDocumentRecord(req.file, {
+    owner: req.user._id,
+    kind: "OTHER",
+  });
+  req.markUploadPersisted();
+  res.status(201).json({ documentId: String(document._id) });
+}));
+
+router.post("/admin/content/uploads", allowRoles("SUPER_ADMIN", "ADMIN"), multipleUpload("content", "files", 10, { allowedMimeTypes: contentImageTypes }), asyncHandler(async (req, res) => {
+  const documents = [];
+  try {
+    for (const file of req.files) {
+      documents.push(await createDocumentRecord(file, {
+        owner: req.user._id,
+        kind: "OTHER",
+      }));
+    }
+  } catch (error) {
+    const cleanupResults = await Promise.allSettled(documents.map(removeDocumentRecord));
+    for (const result of cleanupResults) {
+      if (result.status === "rejected") {
+        console.error("Could not clean up a partially persisted content image.", result.reason);
+      }
+    }
+    throw error;
+  }
+  req.markUploadsPersisted();
+  res.status(201).json({ documentIds: documents.map((document) => String(document._id)) });
+}));
+
+router.delete("/admin/content/upload/:documentId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const document = await Document.findOne({
+    _id: req.params.documentId,
+    owner: req.user._id,
+    kind: "OTHER",
+  }).select("+storedName +storagePath");
+  if (!document) throw new HttpError(404, "Content image not found.");
+  const inUse = await Content.exists({
+    $or: [
+      { "data.imageDocumentId": String(document._id) },
+      { "data.imageDocumentIds": String(document._id) },
+      { "data.coverImageDocumentId": String(document._id) },
+      { "data.posterDocumentId": String(document._id) },
+      { "data.attachmentDocumentId": String(document._id) },
+    ],
+  });
+  if (inUse) throw new HttpError(409, "This image is already attached to published or draft content.");
+  await removeDocumentRecord(document);
+  res.status(204).end();
+}));
+
+router.post("/admin/content", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({
     type: z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]),
-    slug: z.string().trim().min(2).max(180).optional(),
+    slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(2).max(180).optional(),
     title: z.string().trim().min(2).max(200),
     status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("DRAFT"),
     publishAt: z.coerce.date().optional(),
+    showOnHomepage: z.boolean().default(false),
     data: z.record(z.string(), z.unknown()),
   }), req.body);
-  const item = await Content.create({ ...input, author: req.user._id });
+  if (input.type === "NEWS") validateNewsData(input.data);
+  if (input.type === "GALLERY") {
+    validateGalleryData(input.data);
+  }
+  if (input.showOnHomepage) {
+    const limit = input.type === "NEWS" ? 4 : input.type === "GALLERY" ? 6 : 0;
+    if (!limit) throw new HttpError(400, "Homepage selection is not available for this content type.");
+    if (await Content.countDocuments({ type: input.type, showOnHomepage: true }) >= limit) {
+      throw new HttpError(409, `Only ${limit} ${input.type.toLowerCase()} posts can be displayed on the homepage.`);
+    }
+  }
+  const slug = await uniqueContentSlug(input.title);
+  const item = await Content.create({ ...input, slug, author: req.user._id });
   await audit(req, "CONTENT_CREATED", "Content", item.id, { type: item.type });
   res.status(201).json({ item });
 }));
 
-router.patch("/admin/content/:contentId", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
+router.patch("/admin/content/:contentId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(z.object({
-    slug: z.string().trim().min(2).max(180).optional(),
+    slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(2).max(180).optional(),
     title: z.string().trim().min(2).max(200).optional(),
     status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
     publishAt: z.coerce.date().optional(),
+    showOnHomepage: z.boolean().optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   }), req.body);
+  const itemBefore = await Content.findById(req.params.contentId);
+  if (!itemBefore) throw new HttpError(404, "Content not found.");
+  const nextType = itemBefore.type;
+  if (input.data && nextType === "NEWS") validateNewsData(input.data);
+  if (input.data && nextType === "GALLERY") {
+    validateGalleryData(input.data);
+  }
+  const nextHomepage = input.showOnHomepage ?? itemBefore.showOnHomepage;
+  if (nextHomepage) {
+    const limit = nextType === "NEWS" ? 4 : nextType === "GALLERY" ? 6 : 0;
+    if (!limit) throw new HttpError(400, "Homepage selection is not available for this content type.");
+    if (!itemBefore.showOnHomepage && await Content.countDocuments({ type: nextType, showOnHomepage: true }) >= limit) {
+      throw new HttpError(409, `Only ${limit} ${nextType.toLowerCase()} posts can be displayed on the homepage.`);
+    }
+  }
+  if (input.title || input.slug) {
+    const requestedSlug = input.slug || makeSlug(input.title);
+    const duplicate = await Content.findOne({ slug: requestedSlug, _id: { $ne: req.params.contentId } }).select("_id");
+    input.slug = duplicate ? await uniqueContentSlug(input.title || itemBefore.title, req.params.contentId) : requestedSlug;
+  }
   const item = await Content.findByIdAndUpdate(req.params.contentId, { $set: input }, { returnDocument: "after", runValidators: true });
   if (!item) throw new HttpError(404, "Content not found.");
   await audit(req, "CONTENT_UPDATED", "Content", item.id);
   res.json({ item });
+}));
+
+router.delete("/admin/content/:contentId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
+  const item = await Content.findById(req.params.contentId);
+  if (!item) throw new HttpError(404, "Content not found.");
+  const documentIds = [
+    item.data?.imageDocumentId,
+    ...(Array.isArray(item.data?.imageDocumentIds) ? item.data.imageDocumentIds : []),
+    item.data?.coverImageDocumentId,
+    item.data?.posterDocumentId,
+    item.data?.attachmentDocumentId,
+  ].filter(Boolean).map(String);
+  await item.deleteOne();
+  for (const documentId of new Set(documentIds)) {
+    const document = await Document.findOne({ _id: documentId, owner: req.user._id, kind: "OTHER" }).select("+storedName +storagePath");
+    if (document) {
+      const inUse = await Content.exists({
+        $or: [
+          { "data.imageDocumentId": documentId },
+          { "data.imageDocumentIds": documentId },
+          { "data.coverImageDocumentId": documentId },
+          { "data.posterDocumentId": documentId },
+          { "data.attachmentDocumentId": documentId },
+        ],
+      });
+      if (!inUse) await removeDocumentRecord(document);
+    }
+  }
+  await audit(req, "CONTENT_DELETED", "Content", item.id, { type: item.type });
+  res.status(204).end();
 }));
 
 module.exports = router;

@@ -43,6 +43,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
+function isRouteActive(pathname: string, href: string) {
+  const currentPath = pathname.replace(/\/+$/, "") || "/";
+  const targetPath = href.replace(/\/+$/, "") || "/";
+  return currentPath === targetPath || currentPath.startsWith(`${targetPath}/`);
+}
+
 interface AdminShellProps {
   title: string;
   subtitle: string;
@@ -136,6 +142,11 @@ export function AdminShell({
       href: "/admin/notifications",
       icon: Bell,
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+    },
+    {
+      label: "Public Content",
+      href: "/admin/content",
+      icon: FileText,
     },
     {
       label: "Certificates & ID Cards",
@@ -377,10 +388,7 @@ export function AdminShell({
                 <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
                   {navItems.map((item) => {
                     const Icon = item.icon;
-                    const isActive =
-                      pathname === item.href ||
-                      (item.href === "/admin/meetings" &&
-                        pathname.startsWith("/admin/meetings"));
+                    const isActive = isRouteActive(pathname, item.href);
                     return (
                       <Link
                         key={item.href}

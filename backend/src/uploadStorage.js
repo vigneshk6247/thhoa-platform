@@ -12,6 +12,7 @@ const STORAGE_CATEGORIES = new Set([
   "hostels",
   "meetings",
   "documents",
+  "content",
 ]);
 const ACCEPTED_MIME_TYPES = [
   "application/pdf",
@@ -40,7 +41,7 @@ function createUploadMiddleware(category, options = {}) {
     }),
     limits: {
       fileSize: config.maxUploadMb * 1024 * 1024,
-      files: 1,
+      files: options.maxFiles ?? 1,
     },
     fileFilter: (req, file, callback) => {
       const accepted = allowedMimeTypes.includes(file.mimetype) &&
@@ -68,6 +69,32 @@ function singleUpload(category, options) {
         if (!persisted) {
           removeUploadedFile(req.file).catch((cleanupError) => {
             console.error("Could not clean up an unpersisted upload.", cleanupError);
+          });
+        }
+      });
+      next();
+    });
+  };
+}
+
+function multipleUpload(category, fieldName, maxFiles, options = {}) {
+  if (!Number.isInteger(maxFiles) || maxFiles < 1) {
+    throw new Error("The maximum number of uploaded files must be a positive integer.");
+  }
+  const middleware = createUploadMiddleware(category, { ...options, maxFiles }).array(fieldName, maxFiles);
+  return (req, res, next) => {
+    middleware(req, res, (error) => {
+      if (error || !Array.isArray(req.files) || req.files.length === 0) {
+        return next(error || new HttpError(400, "At least one file is required."));
+      }
+      let persisted = false;
+      req.markUploadsPersisted = () => {
+        persisted = true;
+      };
+      res.once("finish", () => {
+        if (!persisted) {
+          Promise.all(req.files.map(removeUploadedFile)).catch((cleanupError) => {
+            console.error("Could not clean up unpersisted uploads.", cleanupError);
           });
         }
       });
@@ -177,6 +204,7 @@ async function removeDocumentRecord(document) {
 module.exports = {
   createUploadMiddleware,
   singleUpload,
+  multipleUpload,
   validateAndHashUpload,
   createDocumentRecord,
   relocateUploadedFile,

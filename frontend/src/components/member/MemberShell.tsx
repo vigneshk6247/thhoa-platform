@@ -35,6 +35,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
+function isRouteActive(pathname: string, href: string) {
+  const currentPath = pathname.replace(/\/+$/, "") || "/";
+  const targetPath = href.replace(/\/+$/, "") || "/";
+  return currentPath === targetPath || currentPath.startsWith(`${targetPath}/`);
+}
+
 interface MemberShellProps {
   title: string;
   subtitle: string;
@@ -269,7 +275,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
               <div className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
                 {navItems.map((item) => {
                   const Icon = item.icon;
-                  const isActive = pathname === item.href;
+                  const isActive = isRouteActive(pathname, item.href);
                   return (
                     <Link
                       key={item.href}

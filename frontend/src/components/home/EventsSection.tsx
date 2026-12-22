@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock, MapPin } from "lucide-react";
-import { eventsData } from "@/data/events";
+import { tnhoaService } from "@/services/api";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -16,8 +16,9 @@ import {
   TiltGlowCard,
 } from "@/components/home/HomeMotion";
 
-export function EventsSection() {
-  const highlightedEvents = eventsData.slice(0, 3);
+export async function EventsSection() {
+  const highlightedEvents = await tnhoaService.getEvents(true);
+  if (highlightedEvents.length === 0) return null;
 
   return (
     <section className="bg-white py-14 sm:py-16">

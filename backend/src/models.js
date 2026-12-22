@@ -649,10 +649,83 @@ const contentSchema = new Schema(
     },
     publishAt: Date,
     data: { type: Schema.Types.Mixed, required: true },
+    showOnHomepage: { type: Boolean, default: false, index: true },
     author: { type: Schema.Types.ObjectId, ref: "User" },
   },
   opts,
 );
+
+const categorySchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    type: { type: String, required: true, enum: ["NEWS", "EVENT", "GALLERY"], index: true },
+  },
+  opts,
+);
+categorySchema.index({ type: 1, name: 1 }, { unique: true });
+const Category = model("Category", categorySchema);
+const CATEGORY_DEFAULTS = {
+  NEWS: ["Policy & Licensing", "Circulars", "Meeting Notices", "Industry Updates"],
+  EVENT: ["General Body Meeting", "Workshop & Compliance", "Zonal Meet", "Safety & Hygiene"],
+  GALLERY: ["Association Meetings", "Workshops & Awareness Programs", "Hostel & PG Facilities", "Member & Community Activities"],
+};
+
+async function prepareCategoryTypes() {
+  const indexes = await Category.collection.indexes();
+  if (indexes.some((index) => index.name === "name_1")) {
+    await Category.collection.dropIndex("name_1");
+  }
+  const legacyCategories = await Category.find({ type: { $exists: false } }).select("name").lean();
+  for (const legacy of legacyCategories) {
+    const type = Object.entries(CATEGORY_DEFAULTS)
+      .find(([, names]) => names.includes(legacy.name))?.[0] ?? "NEWS";
+    await Category.updateOne({ _id: legacy._id }, { $set: { type } });
+  }
+}
+
+async function ensureContentCategories(type) {
+  await prepareCategoryTypes();
+  for (const name of CATEGORY_DEFAULTS[type]) {
+    await Category.updateOne({ type, name }, { $setOnInsert: { type, name } }, { upsert: true });
+  }
+}
+
+const eventSchema = new Schema(
+  {
+    slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    title: { type: String, required: true, trim: true },
+    category: {
+      type: String,
+      trim: true,
+      default: "General Body Meeting",
+    },
+    showOnHomepage: { type: Boolean, default: false, index: true },
+    publicationStatus: {
+      type: String,
+      enum: ["DRAFT", "PUBLISHED", "ARCHIVED"],
+      default: "DRAFT",
+      index: true,
+    },
+    eventStatus: {
+      type: String,
+      enum: ["UPCOMING", "COMPLETED", "CANCELLED", "DATES_TBA"],
+      default: "DATES_TBA",
+    },
+    eventDate: Date,
+    dateLabel: { type: String, trim: true, maxlength: 120 },
+    startTime: { type: String, trim: true, maxlength: 30 },
+    endTime: { type: String, trim: true, maxlength: 30 },
+    timeLabel: { type: String, trim: true, maxlength: 120 },
+    location: { type: String, trim: true, maxlength: 300 },
+    description: { type: String, trim: true, maxlength: 3000 },
+    agenda: [{ type: String, trim: true, maxlength: 300 }],
+    coverDocument: { type: Schema.Types.ObjectId, ref: "Document" },
+    publishAt: Date,
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  opts,
+);
+eventSchema.index({ eventDate: 1, publicationStatus: 1 });
 
 module.exports = {
   User,
@@ -675,4 +748,8 @@ module.exports = {
   AreaDocument: model("AreaDocument", areaDocumentSchema),
   AuditLog: model("AuditLog", auditSchema),
   Content: model("Content", contentSchema),
+  Category,
+  prepareCategoryTypes,
+  ensureContentCategories,
+  Event: model("AssociationEvent", eventSchema),
 };

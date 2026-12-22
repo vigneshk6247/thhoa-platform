@@ -79,6 +79,7 @@ export interface CommitteeMember {
   name: string;
   designation: string;
   image: string;
+  images?: string[];
   fullImage?: string;
   isFoundingMember: boolean;
   roleOrder: number;
@@ -141,6 +142,7 @@ export interface GalleryPhoto {
   caption: string;
   category: GalleryCategory;
   image: string;
+  images?: string[];
   aspect: "landscape" | "portrait" | "square";
 }
 

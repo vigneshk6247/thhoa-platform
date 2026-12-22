@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Calendar, CheckCircle2, Clock, MapPin, Search } from "lucide-react";
 import type { EventItem } from "@/types";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { tnhoaService } from "@/services/api";
 
 const statusTabs = ["All", "Dates to Be Announced", "Past (Archive)",] as const;
 
@@ -14,15 +15,26 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
+  const [items, setItems] = useState<EventItem[]>(events);
+
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getEvents().then((latest) => {
+      if (active) setItems(latest);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = useMemo(
-    () => ["All", ...Array.from(new Set(events.map((e) => e.category)))],
-    [events]
+    () => ["All", ...Array.from(new Set(items.map((e) => e.category)))],
+    [items]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return events.filter((item) => {
+    return items.filter((item) => {
       const matchesStatus =
         statusFilter === "All" || item.status === statusFilter;
       const matchesCategory =
@@ -34,7 +46,7 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
         item.location.toLowerCase().includes(q);
       return matchesStatus && matchesCategory && matchesQuery;
     });
-  }, [events, statusFilter, categoryFilter, query]);
+  }, [items, statusFilter, categoryFilter, query]);
 
   return (
     <div>
@@ -115,8 +127,10 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
       {filtered.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title="No matching events found"
-            description="Try clearing your search term or switching event status and category filters."
+            title={items.length === 0 ? "No published meetings or events" : "No matching events found"}
+            description={items.length === 0
+              ? "Upcoming meetings and events will appear here when they are published."
+              : "Try clearing your search term or switching event status and category filters."}
             actionLabel="Reset Filters"
             onAction={() => {
               setStatusFilter("All");
@@ -127,9 +141,9 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
         </div>
       ) : (
         <div className="mt-10 grid gap-8 lg:grid-cols-2">
-          {filtered.map((event) => (
+          {filtered.map((event, index) => (
             <article
-              key={event.id}
+              key={event.id || `event-${index}-${event.slug}`}
               className="flex flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-xs transition-all hover:shadow-lg"
             >
               <div className="relative aspect-[16/9] overflow-hidden bg-[#182C45]">

@@ -8,6 +8,8 @@ import type { GalleryPhoto } from "@/types";
 import { cn } from "@/lib/utils";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Badge } from "@/components/ui/badge";
+import { tnhoaService } from "@/services/api";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 interface GalleryBrowserProps {
   photos: GalleryPhoto[];
@@ -16,36 +18,43 @@ interface GalleryBrowserProps {
 
 export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
   const lenis = useLenis();
+  const [items, setItems] = useState<GalleryPhoto[]>(photos);
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getGallery().then((latest) => {
+      if (active) setItems(latest.photos);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [slideIndex, setSlideIndex] = useState(0);
   const galleryCategories = [
     "All",
-    ...Array.from(new Set(photos.map((photo) => photo.category))),
+    ...Array.from(new Set(items.map((photo) => photo.category))),
   ];
 
   const filteredPhotos = useMemo(() => {
     const matches =
       selectedCategory === "All"
-        ? photos
-        : photos.filter((p) => p.category === selectedCategory);
+        ? items
+        : items.filter((p) => p.category === selectedCategory);
     return limit ? matches.slice(0, limit) : matches;
-  }, [photos, selectedCategory, limit]);
+  }, [items, selectedCategory, limit]);
+  const activePhoto = lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
+  const activeImages = activePhoto?.images?.length ? activePhoto.images : activePhoto ? [activePhoto.image] : [];
 
   const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
   const showPrev = useCallback(() => {
-    setLightboxIndex((prev) =>
-      prev === null
-        ? null
-        : (prev - 1 + filteredPhotos.length) % filteredPhotos.length
-    );
-  }, [filteredPhotos.length]);
+    setSlideIndex((previous) => (previous - 1 + activeImages.length) % activeImages.length);
+  }, [activeImages.length]);
 
   const showNext = useCallback(() => {
-    setLightboxIndex((prev) =>
-      prev === null ? null : (prev + 1) % filteredPhotos.length
-    );
-  }, [filteredPhotos.length]);
+    setSlideIndex((previous) => (previous + 1) % activeImages.length);
+  }, [activeImages.length]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -63,9 +72,6 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [lightboxIndex, closeLightbox, showPrev, showNext, lenis]);
-
-  const activePhoto =
-    lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
 
   return (
     <div>
@@ -101,10 +107,18 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
       </div>
 
       {/* Masonry-Style Responsive Composition */}
+      {filteredPhotos.length === 0 ? (
+        <div className="mt-8">
+          <EmptyState
+            title="No published gallery items"
+            description="New official photographs will appear here when they are published."
+          />
+        </div>
+      ) : (
       <div className="mt-8 columns-1 gap-5 space-y-5 sm:columns-2 lg:columns-3">
         {filteredPhotos.map((photo, index) => (
           <motion.figure
-            key={photo.id}
+            key={photo.id || `${photo.image}-${photo.title}-${index}`}
             layout
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -113,7 +127,7 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
           >
             <button
               type="button"
-              onClick={() => setLightboxIndex(index)}
+              onClick={() => { setLightboxIndex(index); setSlideIndex(0); }}
               aria-label={`Open ${photo.title} in lightbox`}
               className="relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] cursor-pointer"
             >
@@ -159,6 +173,7 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
           </motion.figure>
         ))}
       </div>
+      )}
 
       {/* Accessible Lightbox */}
       <AnimatePresence>
@@ -184,9 +199,7 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5 text-white">
                 <div className="flex items-center gap-3">
                   <Badge variant="goldSolid">{activePhoto.category}</Badge>
-                  <span className="text-xs text-slate-300">
-                    {lightboxIndex + 1} / {filteredPhotos.length}
-                  </span>
+                  <span className="text-xs text-slate-300">{slideIndex + 1} / {activeImages.length}</span>
                 </div>
                 <button
                   type="button"
@@ -199,15 +212,17 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
               </div>
 
               <div className="relative aspect-[16/10] w-full bg-[#09121e]">
-                <SafeImage
-                  src={activePhoto.image}
-                  alt={activePhoto.title}
-                  fill
-                  sizes="90vw"
-                  className="object-contain"
-                />
+                {activeImages[slideIndex] && (
+                  <SafeImage
+                    src={activeImages[slideIndex]}
+                    alt={`${activePhoto.title} ${slideIndex + 1}`}
+                    fill
+                    sizes="90vw"
+                    className="object-contain"
+                  />
+                )}
 
-                {filteredPhotos.length > 1 && (
+                {activeImages.length > 1 && (
                   <>
                     <button
                       type="button"

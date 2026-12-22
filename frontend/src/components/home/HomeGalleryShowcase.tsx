@@ -19,6 +19,7 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
   const reducedMotion = useReducedMotion();
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [slideIndex, setSlideIndex] = useState(0);
   const galleryCategories = [
     "All",
     ...Array.from(new Set(photos.map((photo) => photo.category))),
@@ -29,22 +30,18 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
       ? photos
       : photos.filter((p) => p.category === selectedCategory);
   }, [photos, selectedCategory]);
+  const activePhoto = lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
+  const activeImages = activePhoto?.images?.length ? activePhoto.images : activePhoto ? [activePhoto.image] : [];
 
   const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
   const showPrev = useCallback(() => {
-    setLightboxIndex((prev) =>
-      prev === null
-        ? null
-        : (prev - 1 + filteredPhotos.length) % filteredPhotos.length
-    );
-  }, [filteredPhotos.length]);
+    setSlideIndex((previous) => (previous - 1 + activeImages.length) % activeImages.length);
+  }, [activeImages.length]);
 
   const showNext = useCallback(() => {
-    setLightboxIndex((prev) =>
-      prev === null ? null : (prev + 1) % filteredPhotos.length
-    );
-  }, [filteredPhotos.length]);
+    setSlideIndex((previous) => (previous + 1) % activeImages.length);
+  }, [activeImages.length]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -62,9 +59,6 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [lightboxIndex, closeLightbox, showPrev, showNext, lenis]);
-
-  const activePhoto =
-    lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
 
   return (
     <div>
@@ -117,7 +111,7 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
                     key={`${dup}-${photo.id}`}
                     type="button"
                     tabIndex={dup === 1 ? -1 : 0}
-                    onClick={() => setLightboxIndex(idx)}
+                    onClick={() => { setLightboxIndex(idx); setSlideIndex(0); }}
                     className="group relative w-[280px] shrink-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#182C45] text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#D6A94F]/70 hover:shadow-xl sm:w-[340px] cursor-pointer"
                   >
                     <div className="relative aspect-[16/10] w-full overflow-hidden">
@@ -169,7 +163,7 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
             >
               <button
                 type="button"
-                onClick={() => setLightboxIndex(idx)}
+                onClick={() => { setLightboxIndex(idx); setSlideIndex(0); }}
                 className="group relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#182C45] text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl cursor-pointer"
               >
                 <InteractiveMediaFrame className="!absolute inset-0">
@@ -228,7 +222,7 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
                 <div className="flex items-center gap-3">
                   <Badge variant="goldSolid">{activePhoto.category}</Badge>
                   <span className="text-xs font-medium text-slate-300">
-                    {(lightboxIndex ?? 0) + 1} / {filteredPhotos.length}
+                    {slideIndex + 1} / {activeImages.length}
                   </span>
                 </div>
                 <button
@@ -242,15 +236,17 @@ export function HomeGalleryShowcase({ photos }: { photos: GalleryPhoto[] }) {
               </div>
 
               <div className="relative aspect-[16/10] w-full bg-[#0b1625]">
-                <SafeImage
-                  src={activePhoto.image}
-                  alt={activePhoto.title}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 896px"
-                  className="object-contain"
-                />
+                {activeImages[slideIndex] && (
+                  <SafeImage
+                    src={activeImages[slideIndex]}
+                    alt={`${activePhoto.title} ${slideIndex + 1}`}
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 896px"
+                    className="object-contain"
+                  />
+                )}
 
-                {filteredPhotos.length > 1 && (
+                {activeImages.length > 1 && (
                   <>
                     <button
                       type="button"

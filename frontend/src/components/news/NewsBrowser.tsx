@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, FileText, Search } from "lucide-react";
 import type { NewsArticle } from "@/types";
@@ -8,19 +8,31 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { tnhoaService } from "@/services/api";
 
 export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [query, setQuery] = useState("");
+  const [items, setItems] = useState<NewsArticle[]>(articles);
+
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getNews().then((latest) => {
+      if (active) setItems(latest);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = useMemo(
-    () => ["All", ...Array.from(new Set(articles.map((a) => a.category)))],
-    [articles]
+    () => ["All", ...Array.from(new Set(items.map((a) => a.category)))],
+    [items]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return articles.filter((article) => {
+    return items.filter((article) => {
       const matchesCat =
         selectedCategory === "All" || article.category === selectedCategory;
       const matchesQuery =
@@ -30,7 +42,7 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
         article.category.toLowerCase().includes(q);
       return matchesCat && matchesQuery;
     });
-  }, [articles, selectedCategory, query]);
+  }, [items, selectedCategory, query]);
 
   const featured = filtered.find((a) => a.featured) ?? filtered[0];
   const rest = filtered.filter((a) => a.id !== featured?.id);
@@ -72,8 +84,10 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
       {filtered.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title="No matching articles"
-            description="No bulletins match your current search or category filter."
+            title={items.length === 0 ? "No published news" : "No matching articles"}
+            description={items.length === 0
+              ? "New official bulletins will appear here when they are published."
+              : "No bulletins match your current search or category filter."}
             actionLabel="Show All News"
             onAction={() => {
               setSelectedCategory("All");
@@ -143,9 +157,9 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
           {/* Remaining Articles */}
           {rest.length > 0 && (
             <div className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
-              {rest.map((article) => (
+              {rest.map((article, index) => (
                 <article
-                  key={article.id}
+                  key={article.id || `news-${index}-${article.slug}`}
                   className="group flex flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white transition-all hover:-translate-y-1 hover:shadow-lg"
                 >
                   <Link

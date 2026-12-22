@@ -18,7 +18,7 @@ import {
 } from "@/components/home/HomeMotion";
 
 export async function NewsSection() {
-  const newsArticles = await tnhoaService.getNews();
+  const newsArticles = await tnhoaService.getNews(true);
   if (newsArticles.length === 0) return null;
   const featured = newsArticles.find((n) => n.featured) ?? newsArticles[0];
   const recent = newsArticles.filter((n) => n.id !== featured.id).slice(0, 3);

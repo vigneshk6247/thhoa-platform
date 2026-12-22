@@ -15,6 +15,7 @@ const applicationRoutes = require("./routes/applications");
 const { router: paymentRoutes, handleWebhook } = require("./routes/payments");
 const hostelRoutes = require("./routes/hostels");
 const meetingRoutes = require("./routes/meetings");
+const eventRoutes = require("./routes/events");
 const portalRoutes = require("./routes/portal");
 const publicRoutes = require("./routes/public");
 
@@ -120,6 +121,7 @@ api.use("/applications", applicationRoutes);
 api.use("/payments", paymentRoutes);
 api.use("/hostels", hostelRoutes);
 api.use("/meetings", meetingRoutes);
+api.use("/events", eventRoutes);
 api.use("/public", publicRoutes);
 api.use("/", portalRoutes);
 app.use("/api/v1", api);
@@ -132,6 +134,9 @@ app.use((error, req, res, next) => {
   }
   if (error.code === "LIMIT_FILE_SIZE") {
     return res.status(413).json({ error: "Uploaded file exceeds the configured size limit." });
+  }
+  if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
+    return res.status(400).json({ error: "The upload contains too many files or an unexpected file field." });
   }
   if (error.name === "ValidationError") {
     return res.status(400).json({ error: "Validation failed.", details: error.message });

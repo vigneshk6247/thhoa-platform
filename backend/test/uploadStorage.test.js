@@ -9,11 +9,75 @@ const { Document, Meeting } = require("../src/models");
 const publicRoutes = require("../src/routes/public");
 const {
   singleUpload,
+  multipleUpload,
   validateAndHashUpload,
   getDocumentFilePath,
   removeUploadedFile,
   removeDocumentRecord,
 } = require("../src/uploadStorage");
+
+test("batch uploads accept up to ten image files and persist them together", async (t) => {
+  const originalRoot = config.uploadRoot;
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "tnhoa-gallery-uploads-"));
+  config.uploadRoot = root;
+  const app = express();
+  app.post("/gallery", multipleUpload("content", "files", 10, {
+    allowedMimeTypes: ["image/png"],
+  }), async (req, res, next) => {
+    try {
+      await Promise.all(req.files.map(validateAndHashUpload));
+      req.markUploadsPersisted();
+      res.json(req.files.map((file) => file.filename));
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE"
+      ? 400
+      : error.status ?? 500;
+    res.status(status).json({ error: error.message });
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(async () => {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    config.uploadRoot = originalRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  const form = new FormData();
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  for (let index = 0; index < 10; index += 1) {
+    form.append("files", new Blob([png], { type: "image/png" }), `gallery-${index}.png`);
+  }
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/gallery`, {
+    method: "POST",
+    body: form,
+  });
+
+  assert.equal(response.status, 200);
+  const filenames = await response.json();
+  assert.equal(filenames.length, 10);
+  assert.equal(new Set(filenames).size, 10);
+  for (const filename of filenames) {
+    assert.equal(
+      await fs.readFile(path.join(root, "content", filename)).then((value) => value.equals(png)),
+      true
+    );
+  }
+  const overLimitForm = new FormData();
+  for (let index = 0; index < 11; index += 1) {
+    overLimitForm.append("files", new Blob([png], { type: "image/png" }), `too-many-${index}.png`);
+  }
+  const overLimitResponse = await fetch(`http://127.0.0.1:${server.address().port}/gallery`, {
+    method: "POST",
+    body: overLimitForm,
+  });
+  assert.equal(overLimitResponse.status, 400);
+  assert.equal((await fs.readdir(path.join(root, "content"))).length, 10);
+});
 
 test("disk uploads validate PDF and image signatures and retain unique category paths", async (t) => {
   const originalRoot = config.uploadRoot;

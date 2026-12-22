@@ -391,7 +391,15 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        if (isUnauthorized(error)) {
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? Number((error as { status?: unknown }).status)
+            : undefined;
+        if (
+          isUnauthorized(error) ||
+          status === 401 ||
+          (error instanceof Error && error.message.includes("Authentication required"))
+        ) {
           clearSessionState();
         } else {
           console.error("Could not restore the TNHOA API session.", error);
