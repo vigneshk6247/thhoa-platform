@@ -133,9 +133,9 @@ app.use((error, req, res, next) => {
     return res.status(400).json({ error: "Validation failed.", details: error.flatten() });
   }
   if (error.code === "LIMIT_FILE_SIZE") {
-    return res.status(413).json({ error: "Uploaded file exceeds the configured size limit." });
+    return res.status(413).json({ error: error.message || "Uploaded file exceeds the configured size limit." });
   }
-  if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
+  if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE" || error.code === "LIMIT_PART_COUNT") {
     return res.status(400).json({ error: "The upload contains too many files or an unexpected file field." });
   }
   if (error.name === "ValidationError") {

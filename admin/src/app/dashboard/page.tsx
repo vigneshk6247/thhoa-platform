@@ -78,7 +78,7 @@ export default function SuperAdminDashboardPage() {
               {pendingMembers.length}
             </p>
             <Link
-              href="/admin/approvals"
+              href="/approvals"
               className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#147D78] hover:underline"
             >
               <span>Review queue</span>
@@ -126,7 +126,7 @@ export default function SuperAdminDashboardPage() {
               </p>
             </div>
             <Button asChild variant="gold" size="sm">
-              <Link href="/admin/approvals">
+              <Link href="/approvals">
                 <span>Open Approvals Console</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
@@ -169,7 +169,7 @@ export default function SuperAdminDashboardPage() {
                     </div>
                   </div>
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/admin/approvals">
+                    <Link href="/approvals">
                       {isReadOnlyAdmin ? "View Details" : "Review Application"}
                     </Link>
                   </Button>
@@ -192,7 +192,7 @@ export default function SuperAdminDashboardPage() {
               </p>
             </div>
             <Button asChild variant="teal" size="sm">
-              <Link href="/admin/licenses">
+              <Link href="/licenses">
                 <FileSpreadsheet className="h-4 w-4" />
                 <span>Open License Management</span>
               </Link>
@@ -285,7 +285,7 @@ export default function SuperAdminDashboardPage() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Link
-            href="/admin/hostels"
+            href="/hostels"
             className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
           >
             <Building2 className="h-6 w-6 text-[#147D78]" />
@@ -298,7 +298,7 @@ export default function SuperAdminDashboardPage() {
           </Link>
 
           <Link
-            href="/admin/areas"
+            href="/areas"
             className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
           >
             <MapPin className="h-6 w-6 text-[#147D78]" />
@@ -311,7 +311,7 @@ export default function SuperAdminDashboardPage() {
           </Link>
 
           <Link
-            href="/admin/executives"
+            href="/executives"
             className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
           >
             <UserCog className="h-6 w-6 text-[#147D78]" />
@@ -324,7 +324,7 @@ export default function SuperAdminDashboardPage() {
           </Link>
 
           <Link
-            href="/admin/certificates"
+            href="/certificates"
             className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
           >
             <Award className="h-6 w-6 text-[#D6A94F]" />
@@ -339,7 +339,7 @@ export default function SuperAdminDashboardPage() {
 
           {activeAdmin?.role === "SUPER_ADMIN" && (
             <Link
-              href="/admin/profile"
+              href="/profile"
               className="group rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all hover:border-[#147D78]/40 hover:shadow-md"
             >
               <User className="h-6 w-6 text-[#147D78]" />
@@ -366,7 +366,7 @@ export default function SuperAdminDashboardPage() {
                 </p>
               </div>
               <Button asChild variant="outline" size="sm">
-                <Link href="/admin/certificates">View All Official ID Cards</Link>
+                <Link href="/certificates">View All Official ID Cards</Link>
               </Button>
             </div>
             <DigitalIdCard admin={activeAdmin} />

@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock, MapPin } from "lucide-react";
 import { tnhoaService } from "@/services/api";
+import type { EventItem } from "@/types";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -15,9 +19,21 @@ import {
   StaggerItem,
   TiltGlowCard,
 } from "@/components/home/HomeMotion";
+import { EventDescription } from "./EventDescription";
 
-export async function EventsSection() {
-  const highlightedEvents = await tnhoaService.getEvents(true);
+export function EventsSection() {
+  const [highlightedEvents, setHighlightedEvents] = useState<EventItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getEvents(true).then((events) => {
+      if (active) setHighlightedEvents(events);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   if (highlightedEvents.length === 0) return null;
 
   return (
@@ -48,16 +64,6 @@ export async function EventsSection() {
           </Reveal>
         </div>
 
-        {/* <Reveal delay={0.06}>
-          <div className="mt-6 flex items-center gap-2.5 rounded-xl border border-[#D6A94F]/35 bg-[#D6A94F]/10 px-4 py-2.5 text-xs font-medium text-[#172B43]">
-            <Info className="h-4 w-4 shrink-0 text-[#936c1f]" />
-            <span>
-              Sample / Demo Schedule: Confirmed event dates are announced
-              officially through association circulars and WhatsApp notices.
-            </span>
-          </div>
-        </Reveal> */}
-
         <StaggerGroup
           staggerDelay={0.08}
           className="mt-7 grid gap-6 md:grid-cols-2 lg:grid-cols-3"
@@ -70,7 +76,11 @@ export async function EventsSection() {
                 className="h-full rounded-3xl"
               >
                 <article className="group flex h-full flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-[#F4F2ED]/50 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#147D78]/40 hover:bg-white hover:shadow-2xl hover:shadow-[#101E32]/8">
-                  <ClipReveal direction="bottom" delay={idx * 0.06} duration={0.75}>
+                  <ClipReveal
+                    direction="bottom"
+                    delay={idx * 0.06}
+                    duration={0.75}
+                  >
                     <div className="relative aspect-[16/10] overflow-hidden bg-[#182C45]">
                       <InteractiveMediaFrame className="!absolute inset-0">
                         <SafeImage
@@ -81,7 +91,6 @@ export async function EventsSection() {
                           className="object-cover"
                         />
                       </InteractiveMediaFrame>
-                
                     </div>
                   </ClipReveal>
 
@@ -90,9 +99,8 @@ export async function EventsSection() {
                       <h3 className="font-heading text-lg font-bold leading-snug text-[#101E32] transition-colors duration-200 group-hover:text-[#147D78]">
                         {event.title}
                       </h3>
-                      <p className="mt-2.5 text-sm leading-relaxed text-[#687586]">
-                        {event.description}
-                      </p>
+
+                      <EventDescription description={event.description ?? ""} />
                     </div>
 
                     <div className="mt-6 space-y-2 border-t border-[#E5E7EB] pt-4 text-xs font-medium text-[#172B43]">

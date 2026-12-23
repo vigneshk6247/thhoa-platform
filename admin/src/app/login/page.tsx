@@ -55,8 +55,8 @@ export default function AdminLoginPage() {
     toast.success(`Signed in as ${res.admin.title}`);
     router.push(
       res.admin.role === "SUPER_ADMIN" || res.admin.role === "ADMIN"
-        ? "/admin/dashboard"
-        : "/admin/area/dashboard"
+        ? "/dashboard"
+        : "/area/dashboard"
     );
   };
 
@@ -122,8 +122,8 @@ export default function AdminLoginPage() {
                 <Link
                   href={
                     activeAdmin.role === "AREA_ADMIN"
-                      ? "/admin/area/dashboard"
-                      : "/admin/dashboard"
+                      ? "/area/dashboard"
+                      : "/dashboard"
                   }
                 >
                   Open Admin Dashboard

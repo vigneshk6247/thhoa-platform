@@ -152,7 +152,7 @@ export default function AdminMeetingsPage() {
             </p>
           </div>
           <Button asChild variant="gold">
-            <Link href="/admin/meetings/create">
+            <Link href="/meetings/create">
               <CalendarPlus className="h-4 w-4" />
               <span>Create Meeting &amp; Poster</span>
             </Link>
@@ -479,7 +479,7 @@ export default function AdminMeetingsPage() {
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {canManageMeetingAttendance(m, activeAdmin) && (
                       <Button asChild type="button" variant="outline" size="sm">
-                        <Link href={`/admin/attendance?meetingId=${encodeURIComponent(m.id)}`}>
+                        <Link href={`/attendance?meetingId=${encodeURIComponent(m.id)}`}>
                           <Users className="h-3.5 w-3.5" />
                           Attendance
                         </Link>

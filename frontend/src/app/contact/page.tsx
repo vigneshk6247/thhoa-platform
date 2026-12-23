@@ -143,7 +143,7 @@ export default function ContactPage() {
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D6A94F] px-3 py-3 text-center text-sm font-bold text-[#101E32] transition-colors hover:bg-[#c89a3e] sm:px-5"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  <span>Chat on WhatsApp ({associationConfig.contact.phone})</span>
+                  <span>Chat on WhatsApp</span>
                 </a>
               </div>
 

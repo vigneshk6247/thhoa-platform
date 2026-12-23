@@ -257,7 +257,7 @@ export default function AttendanceManagementWorkspace() {
               Attendance access follows the meeting creator&apos;s role and permissions.
             </p>
             <Button asChild className="mt-4" variant="outline">
-              <Link href="/admin/meetings">View meetings</Link>
+              <Link href="/meetings">View meetings</Link>
             </Button>
           </div>
         ) : (

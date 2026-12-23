@@ -242,8 +242,8 @@ export default function AdminIdCardsPage() {
             <Link
               href={
                 activeAdmin?.role === "AREA_ADMIN"
-                  ? "/admin/area/documents"
-                  : "/admin/licenses?tab=area-docs"
+                  ? "/area/documents"
+                  : "/licenses?tab=area-docs"
               }
               className="text-xs font-bold text-[#147D78] hover:underline"
             >

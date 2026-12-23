@@ -25,6 +25,16 @@ import type {
   TestimonialItem,
 } from "@/types";
 
+function reportCmsFailure(resource: string, error: unknown) {
+  console.error(`Failed to load public ${resource} from the TNHOA API.`, error);
+}
+
+function cmsFetchOptions(): RequestInit {
+  return {
+    cache: typeof window === "undefined" ? "force-cache" : "no-store",
+  };
+}
+
 /**
  * Centralized frontend data service layer.
  * Currently backed by local TypeScript data modules.
@@ -55,8 +65,14 @@ export const tnhoaService = {
 
   async getEvents(homepage = false): Promise<EventItem[]> {
     try {
-      const response = await fetch(apiUrl(`/public/events${homepage ? "?homepage=true" : ""}`), { cache: "no-store" });
-      if (!response.ok) return [];
+      const response = await fetch(
+        apiUrl(`/public/events${homepage ? "?homepage=true" : ""}`),
+        cmsFetchOptions(),
+      );
+      if (!response.ok) {
+        reportCmsFailure("events", new Error(`HTTP ${response.status} from ${response.url}`));
+        return [];
+      }
       const payload = await response.json() as { items?: Array<{
         id: string;
         slug?: string;
@@ -94,15 +110,22 @@ export const tnhoaService = {
         } satisfies EventItem;
       });
       return items ?? [];
-    } catch {
+    } catch (error) {
+      reportCmsFailure("events", error);
       return [];
     }
   },
 
   async getNews(homepage = false): Promise<NewsArticle[]> {
     try {
-      const response = await fetch(apiUrl(`/public/content/NEWS${homepage ? "?homepage=true" : ""}`), { cache: "no-store" });
-      if (!response.ok) return [];
+      const response = await fetch(
+        apiUrl(`/public/content/NEWS${homepage ? "?homepage=true" : ""}`),
+        cmsFetchOptions(),
+      );
+      if (!response.ok) {
+        reportCmsFailure("news", new Error(`HTTP ${response.status} from ${response.url}`));
+        return [];
+      }
       const payload = await response.json() as { items?: Array<{ id: string; slug?: string; title: string; data?: Record<string, unknown> }> };
       const items = payload.items?.map((item, index) => {
         const data = item.data ?? {};
@@ -125,7 +148,8 @@ export const tnhoaService = {
         } satisfies NewsArticle;
       });
       return items ?? [];
-    } catch {
+    } catch (error) {
+      reportCmsFailure("news", error);
       return [];
     }
   },
@@ -140,8 +164,14 @@ export const tnhoaService = {
     photos: GalleryPhoto[];
   }> {
     try {
-      const response = await fetch(apiUrl(`/public/content/GALLERY${homepage ? "?homepage=true" : ""}`), { cache: "no-store" });
-      if (!response.ok) return { categories: ["All"], photos: [] };
+      const response = await fetch(
+        apiUrl(`/public/content/GALLERY${homepage ? "?homepage=true" : ""}`),
+        cmsFetchOptions(),
+      );
+      if (!response.ok) {
+        reportCmsFailure("gallery", new Error(`HTTP ${response.status} from ${response.url}`));
+        return { categories: ["All"], photos: [] };
+      }
       const payload = await response.json() as { items?: Array<{ id: string; title: string; data?: Record<string, unknown> }> };
       const photos = payload.items?.map((item, index) => {
         const data = item.data ?? {};
@@ -153,24 +183,25 @@ export const tnhoaService = {
           data.primaryImageIndex >= 0 && data.primaryImageIndex < documentIds.length
           ? data.primaryImageIndex
           : 0;
-        const primaryDocumentId = documentIds[primaryImageIndex] ?? documentId;
-        const slideshowDocumentIds = primaryDocumentId
-          ? [primaryDocumentId, ...documentIds.filter((_, imageIndex) => imageIndex !== primaryImageIndex)]
-          : documentIds;
+        const primaryDocumentId = typeof data.primaryImageDocumentId === "string" &&
+          documentIds.includes(data.primaryImageDocumentId)
+          ? data.primaryImageDocumentId
+          : documentIds[primaryImageIndex] ?? documentId;
         return {
           id: String(item.id || `gallery-${index}-${String(item.title || "photo").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
           title: item.title,
           caption: String(data.caption ?? ""),
           category: String(data.category ?? "Association Meetings") as GalleryPhoto["category"],
           image: primaryDocumentId ? apiUrl(`/public/content-media/${encodeURIComponent(primaryDocumentId)}`) : String(data.image ?? "/images/gallery1.png"),
-          images: slideshowDocumentIds.map((id) => apiUrl(`/public/content-media/${encodeURIComponent(id)}`)),
+          images: documentIds.map((id) => apiUrl(`/public/content-media/${encodeURIComponent(id)}`)),
           aspect: data.aspect === "portrait" || data.aspect === "square" ? data.aspect : "landscape",
         } satisfies GalleryPhoto;
       });
       if (!photos?.length) return { categories: ["All"], photos: [] };
       const categories = ["All", ...Array.from(new Set(photos.map((photo) => photo.category)))] as Array<"All" | GalleryPhoto["category"]>;
       return { categories, photos };
-    } catch {
+    } catch (error) {
+      reportCmsFailure("gallery", error);
       return { categories: ["All"], photos: [] };
     }
   },

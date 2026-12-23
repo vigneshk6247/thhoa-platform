@@ -26,6 +26,10 @@ function createUploadMiddleware(category, options = {}) {
   if (!STORAGE_CATEGORIES.has(category)) {
     throw new Error(`Unsupported upload category: ${category}`);
   }
+  const maxFileSizeMb = options.maxFileSizeMb ?? config.maxUploadMb;
+  if (!Number.isInteger(maxFileSizeMb) || maxFileSizeMb < 1) {
+    throw new Error("The maximum uploaded file size must be a positive whole number.");
+  }
   const allowedMimeTypes = options.allowedMimeTypes ?? ACCEPTED_MIME_TYPES;
   return multer({
     storage: multer.diskStorage({
@@ -40,8 +44,10 @@ function createUploadMiddleware(category, options = {}) {
       },
     }),
     limits: {
-      fileSize: config.maxUploadMb * 1024 * 1024,
+      fileSize: maxFileSizeMb * 1024 * 1024,
       files: options.maxFiles ?? 1,
+      ...(options.maxFields !== undefined ? { fields: options.maxFields } : {}),
+      ...(options.maxParts !== undefined ? { parts: options.maxParts } : {}),
     },
     fileFilter: (req, file, callback) => {
       const accepted = allowedMimeTypes.includes(file.mimetype) &&
@@ -56,10 +62,14 @@ function createUploadMiddleware(category, options = {}) {
   });
 }
 
-function singleUpload(category, options) {
+function singleUpload(category, options = {}) {
   const middleware = createUploadMiddleware(category, options).single("file");
   return (req, res, next) => {
     middleware(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next(new HttpError(413, options.fileSizeErrorMessage ??
+          `Each uploaded file must be ${options.maxFileSizeMb ?? config.maxUploadMb} MB or smaller.`));
+      }
       if (error || !req.file) return next(error);
       let persisted = false;
       req.markUploadPersisted = () => {
@@ -83,7 +93,22 @@ function multipleUpload(category, fieldName, maxFiles, options = {}) {
   }
   const middleware = createUploadMiddleware(category, { ...options, maxFiles }).array(fieldName, maxFiles);
   return (req, res, next) => {
+    const maxRequestSizeMb = options.maxRequestSizeMb;
+    if (maxRequestSizeMb !== undefined) {
+      if (!Number.isInteger(maxRequestSizeMb) || maxRequestSizeMb < 1) {
+        throw new Error("The maximum upload request size must be a positive whole number.");
+      }
+      const requestSize = Number(req.headers["content-length"]);
+      if (Number.isFinite(requestSize) && requestSize > maxRequestSizeMb * 1024 * 1024) {
+        return next(new HttpError(413, options.requestSizeErrorMessage ??
+          `The upload request must be ${maxRequestSizeMb} MB or smaller.`));
+      }
+    }
     middleware(req, res, (error) => {
+      if (error?.code === "LIMIT_FILE_SIZE") {
+        return next(new HttpError(413, options.fileSizeErrorMessage ??
+          `Each uploaded file must be ${options.maxFileSizeMb ?? config.maxUploadMb} MB or smaller.`));
+      }
       if (error || !Array.isArray(req.files) || req.files.length === 0) {
         return next(error || new HttpError(400, "At least one file is required."));
       }

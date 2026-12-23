@@ -56,13 +56,15 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `OTP_TTL_MINUTES`, `OTP_RESEND_SECONDS` | OTP expiry and resend cooldown. Incorrect codes are limited to five attempts. |
 | `ORDINARY_MEMBERSHIP_FEE_PAISE`, `ELITE_MEMBERSHIP_FEE_PAISE` | Server-authoritative prices in paise. Defaults are ₹3,000 and ₹20,000. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay test/live credentials. The two key fields are required for Checkout; the webhook secret is required for webhook verification. |
-| `UPLOAD_ROOT`, `MAX_UPLOAD_MB` | Persistent upload root (defaults to `backend/uploads`) and per-file size limit (10 MB default). |
+| `UPLOAD_ROOT`, `MAX_UPLOAD_MB` | Persistent upload root (defaults to `backend/uploads`) and the general per-file size limit (10 MB default; gallery images use a dedicated 15 MB limit). |
 | `UPLOAD_DIR` | Legacy read-only location for existing records without a stored path; new uploads do not use it. |
 | `COOKIE_SECURE` | Set true behind HTTPS in production. |
 
 The API-wide rate limit is 300 requests per 15 minutes per signed-in user, falling back to client IP for requests without a valid signed session. Login, registration, and OTP endpoints retain their stricter IP-based limits. `/auth/me` and `/auth/refresh` also have endpoint-specific limits. Configure `TRUST_PROXY_HOPS` to the exact number of trusted proxies in front of Express; do not enable trust for arbitrary forwarded headers.
 
-Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. Files are stored on disk under `UPLOAD_ROOT` in the `profiles/`, `hostels/`, `meetings/`, and `documents/` folders; MongoDB stores only document references and metadata. The uploads root is never mounted as a static web directory.
+Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. Files are stored on disk under `UPLOAD_ROOT` in the `profiles/`, `hostels/`, `meetings/`, `documents/`, and `content/` folders; MongoDB stores only document references and metadata. The uploads root is never mounted as a static web directory.
+
+Gallery uploads accept up to 10 images in one request, with a 15 MB limit per image and a 160 MB total request limit. The reverse proxy or hosting provider in front of Express must allow request bodies of at least 160 MB, and the persistent upload volume must have sufficient free space. Gallery images larger than 2 MB are optionally resized to a 2560-pixel maximum edge and encoded as high-quality WebP in the admin browser when that produces a smaller file; originals are retained otherwise.
 
 For MilesWeb, set `UPLOAD_ROOT` to an absolute path in the persistent backend application directory (the default is the repository's `backend/uploads` directory). Keep this directory and its contents across code deployments: exclude it from deployment cleanup, release replacement, and temporary-file cleanup commands. Restrict filesystem permissions to the API account. Back up the upload directory together with MongoDB metadata, encrypt and access-restrict backups, and periodically test a restore. Keep the existing `UPLOAD_DIR` location available until legacy records without `storagePath` have been migrated; those records continue to resolve there.
 

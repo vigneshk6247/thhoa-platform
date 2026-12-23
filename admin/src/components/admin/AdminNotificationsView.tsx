@@ -34,6 +34,11 @@ interface AdminNotificationsViewProps {
   mode: "SUPER_ADMIN" | "AREA_ADMIN";
 }
 
+function normalizeAdminActionHref(href: string) {
+  if (href === "/admin") return "/";
+  return href.startsWith("/admin/") ? href.slice("/admin".length) : href;
+}
+
 export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
   const router = useRouter();
   const {
@@ -87,30 +92,30 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
       markNotificationRead(n.id);
     }
     if (n.actionHref) {
-      router.push(n.actionHref);
+      router.push(normalizeAdminActionHref(n.actionHref));
       return;
     }
     if (n.category === "REGISTRATION" && n.memberId) {
       router.push(
         mode === "SUPER_ADMIN"
-          ? `/admin/approvals?memberId=${encodeURIComponent(n.memberId)}`
-          : `/admin/area/members?memberId=${encodeURIComponent(n.memberId)}`
+          ? `/approvals?memberId=${encodeURIComponent(n.memberId)}`
+          : `/area/members?memberId=${encodeURIComponent(n.memberId)}`
       );
       return;
     }
     if ((n.category === "HOSTEL" || n.category === "MEMBERSHIP") && n.memberId) {
       router.push(
         mode === "SUPER_ADMIN"
-          ? `/admin/members?memberId=${encodeURIComponent(n.memberId)}`
-          : `/admin/area/members?memberId=${encodeURIComponent(n.memberId)}`
+          ? `/members?memberId=${encodeURIComponent(n.memberId)}`
+          : `/area/members?memberId=${encodeURIComponent(n.memberId)}`
       );
       return;
     }
     if (n.category === "AREA_ADMIN_DOCUMENT") {
       router.push(
         mode === "SUPER_ADMIN"
-          ? "/admin/licenses?tab=area-docs"
-          : "/admin/area/documents"
+          ? "/licenses?tab=area-docs"
+          : "/area/documents"
       );
       return;
     }
@@ -120,7 +125,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
       n.category === "LICENSE_APPROVAL"
     ) {
       router.push(
-        mode === "SUPER_ADMIN" ? "/admin/licenses" : "/admin/area/licenses"
+        mode === "SUPER_ADMIN" ? "/licenses" : "/area/licenses"
       );
     }
   };

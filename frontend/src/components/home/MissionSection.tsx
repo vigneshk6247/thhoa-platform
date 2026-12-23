@@ -33,27 +33,27 @@ const iconMap: Record<string, LucideIcon> = {
 
 const MISSION_STORY_IMAGES = [
   {
-    src: "/images/unity.jpg",
+    src: "/images/og/Unity.png",
     caption: "Annual General Meeting & Unified Owner Assembly",
   },
   {
-    src: "/images/welfare.jpg",
+    src: "/images/og/OwnerWelfare.png",
     caption: "Community Welfare & Peer Solidarity Initiatives",
   },
   {
-    src: "/images/legal.jpg",
+    src: "/images/og/LegalCompliance.png",
     caption: "Statutory Compliance & Regulatory Advisory Sessions",
   },
   {
-    src: "/images/safety.jpg",
+    src: "/images/og/Safety.png",
     caption: "Safety, CCTV & Resident Standards Training",
   },
   {
-    src: "/images/tem1.png",
+    src: "/images/og/Transparency.png",
     caption: "Transparent Association Standards & Facility Benchmarks",
   },
   {
-    src: "/images/tn-3.png",
+    src: "/images/og/CollectiveRepresentation.png",
     caption: "Collective Statewide Representation Across Tamil Nadu",
   },
 ];

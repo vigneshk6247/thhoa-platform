@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, FileText } from "lucide-react";
 import { tnhoaService } from "@/services/api";
+import type { NewsArticle } from "@/types";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -17,8 +21,19 @@ import {
   TiltGlowCard,
 } from "@/components/home/HomeMotion";
 
-export async function NewsSection() {
-  const newsArticles = await tnhoaService.getNews(true);
+export function NewsSection() {
+  const [newsArticles, setNewsArticles] = useState<NewsArticle[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getNews(true).then((articles) => {
+      if (active) setNewsArticles(articles);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   if (newsArticles.length === 0) return null;
   const featured = newsArticles.find((n) => n.featured) ?? newsArticles[0];
   const recent = newsArticles.filter((n) => n.id !== featured.id).slice(0, 3);

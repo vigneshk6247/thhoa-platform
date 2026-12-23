@@ -56,7 +56,7 @@ export default function AreaAdminProfilePage() {
         <div className="min-w-0 space-y-6 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8">
           <div className="flex justify-end">
             <Button asChild variant="outline" size="sm" className="max-w-full">
-              <Link href="/admin/profile">Edit account details, email, and profile image</Link>
+              <Link href="/profile">Edit account details, email, and profile image</Link>
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB] pb-6">

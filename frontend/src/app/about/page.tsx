@@ -302,7 +302,7 @@ export default function AboutPage() {
             <div className="lg:col-span-6">
               <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-white/15 bg-[#182C45]">
                 <SafeImage
-                  src="/images/about2.png"
+                  src="/images/og/statewide-presence.png"
                   alt="Statewide TNHOA meeting participants"
                   fill
                   sizes="(max-width: 1024px) 100vw, 560px"

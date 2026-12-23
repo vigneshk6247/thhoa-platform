@@ -28,7 +28,7 @@ const serviceIcons: Record<string, LucideIcon> = {
 };
 
 const SERVICE_IMAGES: Record<string, string> = {
-  "membership-services": "/images/membership1.jpg",
+  "membership-services": "/images/og/membership2.png",
   "owner-support-welfare": "/images/welfare.jpg",
   "compliance-legal-guidance": "/images/legal.jpg",
   "government-representation": "/images/govt.jpg",
@@ -96,10 +96,18 @@ export function ServicesSection() {
   }, [reducedMotion]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
+    // Allow links and other interactive elements to receive normal clicks.
+    if (
+      (e.target as HTMLElement).closest("a, button, input, textarea, select")
+    ) {
+      return;
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+
     isDraggingRef.current = true;
     setIsDragging(true);
+
     velocityRef.current = 0;
     startXRef.current = e.clientX;
     lastXRef.current = e.clientX;
@@ -267,11 +275,7 @@ export function ServicesSection() {
                       <Link
                         href={service.href}
                         tabIndex={isDuplicate ? -1 : 0}
-                        onClick={(e) => {
-                          if (dragDistanceRef.current >= 8) {
-                            e.preventDefault();
-                          }
-                        }}
+                        draggable={false}
                         className="inline-flex items-center gap-1 border-b border-white/60 pb-0.5 text-xs font-medium text-white transition-colors hover:border-white"
                       >
                         <span>Learn more</span>

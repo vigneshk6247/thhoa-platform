@@ -6,11 +6,13 @@ import { usePortal } from "@/components/providers/PortalProvider";
 
 export default function AdminEntryPage() {
   const router = useRouter();
-  const { activeAdmin } = usePortal();
+  const { activeAdmin, isRestoringSession } = usePortal();
 
   useEffect(() => {
-    router.replace(activeAdmin ? "/admin/dashboard" : "/admin/login");
-  }, [activeAdmin, router]);
+    if (!isRestoringSession) {
+      router.replace(activeAdmin ? "/dashboard" : "/login");
+    }
+  }, [activeAdmin, isRestoringSession, router]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#0B1728] text-sm font-semibold text-slate-300">

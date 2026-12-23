@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { tnhoaService } from "@/services/api";
+import type { GalleryPhoto } from "@/types";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { HomeGalleryShowcase } from "@/components/home/HomeGalleryShowcase";
@@ -11,8 +15,19 @@ import {
   Reveal,
 } from "@/components/home/HomeMotion";
 
-export async function GallerySection() {
-  const { photos } = await tnhoaService.getGallery(true);
+export function GallerySection() {
+  const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void tnhoaService.getGallery(true).then(({ photos: latestPhotos }) => {
+      if (active) setPhotos(latestPhotos);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   if (photos.length === 0) return null;
   return (
     <section className="bg-white py-14 sm:py-16">

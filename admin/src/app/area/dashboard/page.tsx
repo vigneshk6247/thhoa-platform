@@ -119,13 +119,13 @@ export default function AreaAdminDashboardPage() {
                 </strong>
               </div>
               <Button asChild variant="outline" size="sm">
-                <Link href="/admin/area/hostels">
+                <Link href="/area/hostels">
                   <Building2 className="h-4 w-4" />
                   <span>Manage My Hostels</span>
                 </Link>
               </Button>
               <Button asChild variant="teal" size="sm">
-                <Link href="/admin/area/hostels?add=1">
+                <Link href="/area/hostels?add=1">
                   <Plus className="h-4 w-4" />
                   <span>Add New Hostel</span>
                 </Link>
@@ -167,7 +167,7 @@ export default function AreaAdminDashboardPage() {
               {upcomingMeetings.length}
             </p>
             <Link
-              href="/admin/area/meetings"
+              href="/area/meetings"
               className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#147D78] hover:underline"
             >
               <span>Manage meetings</span>
@@ -200,7 +200,7 @@ export default function AreaAdminDashboardPage() {
               </p>
             </div>
             <Button asChild variant="gold" size="sm">
-              <Link href="/admin/area/meetings">
+              <Link href="/area/meetings">
                 <Calendar className="h-4 w-4" />
                 <span>Arrange Meeting</span>
               </Link>
@@ -240,7 +240,7 @@ export default function AreaAdminDashboardPage() {
                     </p>
                   </div>
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/admin/area/meetings">Manage</Link>
+                    <Link href="/area/meetings">Manage</Link>
                   </Button>
                 </div>
               ))}
@@ -261,7 +261,7 @@ export default function AreaAdminDashboardPage() {
               </p>
             </div>
             <Button asChild variant="teal" size="sm">
-              <Link href="/admin/area/licenses">
+              <Link href="/area/licenses">
                 <FileSpreadsheet className="h-4 w-4" />
                 <span>Manage Area Licenses</span>
               </Link>
@@ -373,7 +373,7 @@ export default function AreaAdminDashboardPage() {
               </p>
             </div>
             <Button asChild variant="outline" size="sm">
-              <Link href="/admin/area/members">View All Area Members</Link>
+              <Link href="/area/members">View All Area Members</Link>
             </Button>
           </div>
 

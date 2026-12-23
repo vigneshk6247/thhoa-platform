@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -66,6 +67,7 @@ export function AdminShell({
   const router = useRouter();
   const {
     activeAdmin,
+    isRestoringSession,
     signOutAdmin,
     members,
     notifications,
@@ -110,18 +112,18 @@ export function AdminShell({
   };
 
   const superAdminNav: NavEntry[] = [
-    { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+    { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     {
       label: "Membership Approvals",
-      href: "/admin/approvals",
+      href: "/approvals",
       icon: CheckSquare,
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
-    { label: "All Members", href: "/admin/members", icon: Users },
-    { label: "Hostels Directory", href: "/admin/hostels", icon: Building2 },
+    { label: "All Members", href: "/members", icon: Users },
+    { label: "Hostels Directory", href: "/hostels", icon: Building2 },
     {
       label: "License Management",
-      href: "/admin/licenses",
+      href: "/licenses",
       icon: FileSpreadsheet,
       badge:
         statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount >
@@ -130,107 +132,98 @@ export function AdminShell({
             pendingAreaDocsCount
           : undefined,
     },
-    { label: "Area Management", href: "/admin/areas", icon: MapPin },
+    { label: "Area Management", href: "/areas", icon: MapPin },
     {
       label: "Admin Management",
-      href: "/admin/executives",
+      href: "/executives",
       icon: UserCog,
     },
-    { label: "Meetings", href: "/admin/meetings", icon: Calendar },
+    { label: "Meetings", href: "/meetings", icon: Calendar },
     {
       label: "Notifications",
-      href: "/admin/notifications",
+      href: "/notifications",
       icon: Bell,
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
       label: "Public Content",
-      href: "/admin/content",
+      href: "/content",
       icon: FileText,
     },
     {
       label: "Certificates & ID Cards",
-      href: "/admin/certificates",
+      href: "/certificates",
       icon: Award,
     },
     ...(activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN"
-      ? [{ label: "My Profile", href: "/admin/profile", icon: User }]
+      ? [{ label: "My Profile", href: "/profile", icon: User }]
       : []),
-    { label: "Subscription", href: "/admin/subscription", icon: Crown },
+    { label: "Subscription", href: "/subscription", icon: Crown },
   ];
 
   const areaAdminNav: NavEntry[] = [
     {
       label: "Dashboard",
-      href: "/admin/area/dashboard",
+      href: "/area/dashboard",
       icon: LayoutDashboard,
     },
-    { label: "Area Members", href: "/admin/area/members", icon: Users },
-    { label: "My Hostels", href: "/admin/area/hostels", icon: Building2 },
+    { label: "Area Members", href: "/area/members", icon: Users },
+    { label: "My Hostels", href: "/area/hostels", icon: Building2 },
     {
       label: "My Documents",
-      href: "/admin/area/documents",
+      href: "/area/documents",
       icon: FileText,
       badge:
         myAreaDocsAttentionCount > 0 ? myAreaDocsAttentionCount : undefined,
     },
     {
       label: "License Management",
-      href: "/admin/area/licenses",
+      href: "/area/licenses",
       icon: FileSpreadsheet,
       badge:
         areaLicenseStats.pendingRenewalApprovals > 0
           ? areaLicenseStats.pendingRenewalApprovals
           : undefined,
     },
-    { label: "Meetings", href: "/admin/area/meetings", icon: Calendar },
+    { label: "Meetings", href: "/area/meetings", icon: Calendar },
     {
       label: "Notifications",
-      href: "/admin/area/notifications",
+      href: "/area/notifications",
       icon: Bell,
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
       label: "Certificate & ID Cards",
-      href: "/admin/certificates",
+      href: "/certificates",
       icon: Award,
     },
-    { label: "Subscription", href: "/admin/area/subscription", icon: Crown },
-    { label: "Profile", href: "/admin/area/profile", icon: User },
+    { label: "Subscription", href: "/area/subscription", icon: Crown },
+    { label: "Profile", href: "/area/profile", icon: User },
   ];
 
   const handleLogout = () => {
     signOutAdmin();
     toast.info("Signed out of Admin Portal.");
-    router.push("/admin/login");
+    router.replace("/login");
   };
 
-  if (!activeAdmin) {
+  useEffect(() => {
+    if (!isRestoringSession && !activeAdmin) router.replace("/login");
+  }, [activeAdmin, isRestoringSession, router]);
+
+  if (isRestoringSession) {
     return (
       <section className="flex min-h-screen items-center bg-[#0B1728] py-16">
         <Container className="max-w-xl">
           <div className="rounded-3xl border border-white/15 bg-white p-8 text-center shadow-2xl sm:p-10">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#101E32] text-[#D6A94F]">
-              <Lock className="h-6 w-6" />
-            </div>
-            <h1 className="mt-5 font-heading text-2xl font-extrabold text-[#101E32]">
-              Admin Authentication Required
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-[#687586]">
-              This standalone Admin Panel is strictly separated from the public
-              website and member login. Sign in with an authorized association
-              administrator account to continue.
-            </p>
-            <div className="mt-7 flex justify-center gap-3">
-              <Button asChild variant="gold" size="lg">
-                <Link href="/admin/login">Go to Admin Login</Link>
-              </Button>
-            </div>
+            <Lock className="mx-auto h-6 w-6 text-[#147D78]" />
+            <p className="mt-4 text-sm font-semibold text-[#101E32]">Restoring administrator session...</p>
           </div>
         </Container>
       </section>
     );
   }
+  if (!activeAdmin) return null;
 
   const isSuper = activeAdmin.role === "SUPER_ADMIN";
   const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
@@ -280,8 +273,8 @@ export function AdminShell({
             <Link
               href={
                 isStatewide
-                  ? "/admin/notifications"
-                  : "/admin/area/notifications"
+                  ? "/notifications"
+                  : "/area/notifications"
               }
               aria-label="Admin notifications"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15"
@@ -447,8 +440,8 @@ export function AdminShell({
                       <Link
                         href={
                           isStatewide
-                            ? "/admin/dashboard"
-                            : "/admin/area/dashboard"
+                            ? "/dashboard"
+                            : "/area/dashboard"
                         }
                       >
                         Return to {isStatewide ? "Admin" : "Area Admin"}{" "}

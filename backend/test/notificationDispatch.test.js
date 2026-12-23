@@ -48,11 +48,11 @@ test("notification actions route attendance to meetings and preserve area scopin
     getNotificationActionHref("AREA_EXECUTIVE", "REGISTRATION", {
       applicationId: "app-1",
     }),
-    "/admin/area/members?memberId=app-1"
+    "/area/members?memberId=app-1"
   );
   assert.equal(
     getNotificationActionHref("ADMIN", "LICENSE_EXPIRY", { licenseId: "license-1" }),
-    "/admin/licenses?licenseId=license-1"
+    "/licenses?licenseId=license-1"
   );
 });
 

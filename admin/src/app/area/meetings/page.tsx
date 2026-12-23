@@ -558,7 +558,7 @@ export default function AreaAdminMeetingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {canManageMeetingAttendance(m, activeAdmin) && (
                         <Button asChild type="button" variant="outline" size="sm">
-                          <Link href={`/admin/attendance?meetingId=${encodeURIComponent(m.id)}`}>
+                          <Link href={`/attendance?meetingId=${encodeURIComponent(m.id)}`}>
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Attendance
                           </Link>

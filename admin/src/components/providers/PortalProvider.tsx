@@ -64,6 +64,7 @@ interface PortalContextValue {
   areas: AreaRecord[];
   activeMember: MemberAccount | null;
   activeApplication: MemberAccount | null;
+  isRestoringSession: boolean;
   hostels: HostelRecord[];
   activeMemberHostels: HostelRecord[];
   meetings: MeetingRecord[];
@@ -302,6 +303,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     AreaAdminDocumentRecord[]
   >([]);
   const [notifications, setNotifications] = useState<MemberNotification[]>([]);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const inMemoryPreviewsRef = useRef<
     Map<string, Partial<Record<DocumentKind, string>>>
   >(new Map());
@@ -409,6 +411,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
               : "Could not load your account data from TNHOA."
           );
         }
+      })
+      .finally(() => {
+        if (active) setIsRestoringSession(false);
       });
     return () => {
       active = false;
@@ -1671,6 +1676,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areas,
       activeMember,
       activeApplication,
+      isRestoringSession,
       hostels,
       activeMemberHostels,
       meetings,
@@ -1729,6 +1735,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       areas,
       activeMember,
       activeApplication,
+      isRestoringSession,
       hostels,
       activeMemberHostels,
       meetings,

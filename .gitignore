@@ -1,2 +1,6 @@
 
 frontend/out-dec21.zip
+# Large build and backup archives
+backend/build.zip
+frontend/frontend-out-dec23.zip
+*.zip

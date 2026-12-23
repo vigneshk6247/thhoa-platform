@@ -23,6 +23,11 @@ test("batch uploads accept up to ten image files and persist them together", asy
   const app = express();
   app.post("/gallery", multipleUpload("content", "files", 10, {
     allowedMimeTypes: ["image/png"],
+    maxFileSizeMb: 15,
+    maxRequestSizeMb: 160,
+    maxFields: 0,
+    maxParts: 10,
+    fileSizeErrorMessage: "Each gallery image must be 15 MB or smaller.",
   }), async (req, res, next) => {
     try {
       await Promise.all(req.files.map(validateAndHashUpload));
@@ -34,7 +39,7 @@ test("batch uploads accept up to ten image files and persist them together", asy
   });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
-    const status = error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE"
+    const status = error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE" || error.code === "LIMIT_PART_COUNT"
       ? 400
       : error.status ?? 500;
     res.status(status).json({ error: error.message });
@@ -49,8 +54,10 @@ test("batch uploads accept up to ten image files and persist them together", asy
 
   const form = new FormData();
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const largePng = Buffer.alloc(11 * 1024 * 1024);
+  largePng.set(png);
   for (let index = 0; index < 10; index += 1) {
-    form.append("files", new Blob([png], { type: "image/png" }), `gallery-${index}.png`);
+    form.append("files", new Blob([index === 0 ? largePng : png], { type: "image/png" }), `gallery-${index}.png`);
   }
   const response = await fetch(`http://127.0.0.1:${server.address().port}/gallery`, {
     method: "POST",
@@ -61,12 +68,23 @@ test("batch uploads accept up to ten image files and persist them together", asy
   const filenames = await response.json();
   assert.equal(filenames.length, 10);
   assert.equal(new Set(filenames).size, 10);
-  for (const filename of filenames) {
-    assert.equal(
-      await fs.readFile(path.join(root, "content", filename)).then((value) => value.equals(png)),
-      true
-    );
+  for (const [index, filename] of filenames.entries()) {
+    const storedFile = await fs.readFile(path.join(root, "content", filename));
+    assert.equal(storedFile.subarray(0, png.length).equals(png), true);
+    assert.equal(storedFile.length, index === 0 ? largePng.length : png.length);
   }
+
+  const oversizedForm = new FormData();
+  const oversizedPng = Buffer.alloc(16 * 1024 * 1024);
+  oversizedPng.set(png);
+  oversizedForm.append("files", new Blob([oversizedPng], { type: "image/png" }), "oversized.png");
+  const oversizedResponse = await fetch(`http://127.0.0.1:${server.address().port}/gallery`, {
+    method: "POST",
+    body: oversizedForm,
+  });
+  assert.equal(oversizedResponse.status, 413);
+  assert.match((await oversizedResponse.json()).error, /15 MB or smaller/);
+
   const overLimitForm = new FormData();
   for (let index = 0; index < 11; index += 1) {
     overLimitForm.append("files", new Blob([png], { type: "image/png" }), `too-many-${index}.png`);
@@ -77,6 +95,22 @@ test("batch uploads accept up to ten image files and persist them together", asy
   });
   assert.equal(overLimitResponse.status, 400);
   assert.equal((await fs.readdir(path.join(root, "content"))).length, 10);
+});
+
+test("batch upload middleware rejects requests above its configured total size", async () => {
+  const middleware = multipleUpload("content", "files", 10, {
+    maxRequestSizeMb: 1,
+  });
+  const error = await new Promise((resolve) => {
+    middleware(
+      { headers: { "content-length": String(1024 * 1024 + 1) } },
+      {},
+      resolve
+    );
+  });
+
+  assert.equal(error.status, 413);
+  assert.match(error.message, /1 MB or smaller/);
 });
 
 test("disk uploads validate PDF and image signatures and retain unique category paths", async (t) => {

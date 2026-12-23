@@ -54,6 +54,12 @@ function validateGalleryData(data) {
     throw new HttpError(400, "Choose a valid primary gallery image.");
   }
   if (
+    data.primaryImageDocumentId !== undefined &&
+    (typeof data.primaryImageDocumentId !== "string" || !imageIds.includes(data.primaryImageDocumentId))
+  ) {
+    throw new HttpError(400, "Choose a primary image from the gallery.");
+  }
+  if (
     typeof data.caption !== "string" || !data.caption.trim() ||
     typeof data.category !== "string" || !data.category.trim() ||
     typeof data.aspect !== "string" || !["landscape", "portrait", "square"].includes(data.aspect)
@@ -1087,7 +1093,15 @@ router.post("/admin/content/upload", allowRoles("SUPER_ADMIN", "ADMIN"), singleU
   res.status(201).json({ documentId: String(document._id) });
 }));
 
-router.post("/admin/content/uploads", allowRoles("SUPER_ADMIN", "ADMIN"), multipleUpload("content", "files", 10, { allowedMimeTypes: contentImageTypes }), asyncHandler(async (req, res) => {
+router.post("/admin/content/uploads", allowRoles("SUPER_ADMIN", "ADMIN"), multipleUpload("content", "files", 10, {
+  allowedMimeTypes: contentImageTypes,
+  maxFileSizeMb: 15,
+  maxRequestSizeMb: 160,
+  maxFields: 0,
+  maxParts: 10,
+  fileSizeErrorMessage: "Each gallery image must be 15 MB or smaller.",
+  requestSizeErrorMessage: "A gallery batch must be 160 MB or smaller (up to 10 images at 15 MB each).",
+}), asyncHandler(async (req, res) => {
   const documents = [];
   try {
     for (const file of req.files) {

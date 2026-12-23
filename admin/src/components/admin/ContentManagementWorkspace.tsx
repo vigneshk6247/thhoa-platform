@@ -36,6 +36,37 @@ interface GalleryImage {
   previewUrl?: string;
 }
 
+const MAX_GALLERY_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_GALLERY_IMAGE_DIMENSION = 2560;
+
+async function optimizeGalleryImage(file: File): Promise<File> {
+  if (file.size < 2 * 1024 * 1024 || typeof createImageBitmap !== "function") return file;
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, MAX_GALLERY_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.type === "image/webp") return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const optimized = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/webp", 0.94);
+    });
+    if (!optimized || optimized.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "");
+    return new File([optimized], `${baseName}.webp`, {
+      type: "image/webp",
+      lastModified: file.lastModified,
+    });
+  } finally {
+    bitmap.close();
+  }
+}
+
 const TYPE_LABELS: Record<ContentType, string> = {
   NEWS: "News",
   EVENT: "Meetings & Events",
@@ -101,6 +132,10 @@ function formatTime(value: string) {
 function documentId(data: Record<string, unknown>, type: ContentType) {
   if (type === "GALLERY") {
     if (Array.isArray(data.imageDocumentIds)) {
+      if (typeof data.primaryImageDocumentId === "string" &&
+        data.imageDocumentIds.includes(data.primaryImageDocumentId)) {
+        return data.primaryImageDocumentId;
+      }
       const index = typeof data.primaryImageIndex === "number" ? data.primaryImageIndex : 0;
       if (typeof data.imageDocumentIds[index] === "string") return data.imageDocumentIds[index];
     }
@@ -184,9 +219,10 @@ export function ContentManagementWorkspace() {
   const [categoryDraft, setCategoryDraft] = useState("");
   const [categoryError, setCategoryError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [primaryImageIndex, setPrimaryImageIndex] = useState(0);
+  const [primaryImageKey, setPrimaryImageKey] = useState("");
   const [showOnHomepage, setShowOnHomepage] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [galleryProcessing, setGalleryProcessing] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -310,7 +346,7 @@ export function ContentManagementWorkspace() {
     setData(cloneData(activeType));
     setSelectedFile(null);
     setGalleryImages([]);
-    setPrimaryImageIndex(0);
+    setPrimaryImageKey("");
     setFieldErrors({});
     setCategoryDraft("");
     setCategoryError("");
@@ -330,14 +366,16 @@ export function ContentManagementWorkspace() {
     setData(cloneData(item.type, item.data));
     setSelectedFile(null);
     const imageIds = item.type === "GALLERY" ? galleryImageDocumentIds(item.data) : [];
-    setGalleryImages(imageIds.map((documentId, index) => ({
+    const images = imageIds.map((documentId, index) => ({
       key: `${documentId}-${index}`,
       documentId,
-    })));
-    setPrimaryImageIndex(Math.min(
-      typeof item.data.primaryImageIndex === "number" ? item.data.primaryImageIndex : 0,
-      Math.max(imageIds.length - 1, 0)
-    ));
+    }));
+    setGalleryImages(images);
+    const selectedPrimaryId = typeof item.data.primaryImageDocumentId === "string" &&
+      imageIds.includes(item.data.primaryImageDocumentId)
+      ? item.data.primaryImageDocumentId
+      : imageIds[typeof item.data.primaryImageIndex === "number" ? item.data.primaryImageIndex : 0];
+    setPrimaryImageKey(images.find((image) => image.documentId === selectedPrimaryId)?.key ?? images[0]?.key ?? "");
     setFieldErrors({});
     setCategoryDraft("");
     setCategoryError("");
@@ -355,34 +393,71 @@ export function ContentManagementWorkspace() {
     setEditorOpen(false);
   };
 
-  const addGalleryImages = (files: File[]) => {
+  const addGalleryImages = async (files: File[]) => {
     if (files.length === 0) return;
     if (galleryImages.length + files.length > 10) {
-      toast.error("A gallery post can contain up to 10 images.");
+      const message = "A gallery post can contain up to 10 images.";
+      setFieldErrors((previous) => ({ ...previous, images: message }));
+      toast.error(message);
       return;
     }
-    const newImages = files.map(makeGalleryImage);
-    setGalleryImages((previous) => [...previous, ...newImages]);
-    setFieldErrors((previous) => ({ ...previous, images: "" }));
+    const oversizedFiles = files.filter((file) => file.size > MAX_GALLERY_IMAGE_BYTES);
+    if (oversizedFiles.length) {
+      const names = oversizedFiles.map((file) => file.name).join(", ");
+      const message = `${names} ${oversizedFiles.length === 1 ? "exceeds" : "exceed"} the 15 MB per-image limit.`;
+      setFieldErrors((previous) => ({ ...previous, images: message }));
+      toast.error(message);
+      return;
+    }
+
+    setGalleryProcessing(true);
+    try {
+      const optimizedFiles = await Promise.all(files.map(optimizeGalleryImage));
+      const newImages = optimizedFiles.map(makeGalleryImage);
+      setGalleryImages((previous) => [...previous, ...newImages]);
+      setPrimaryImageKey((current) => current || newImages[0]?.key || "");
+      setFieldErrors((previous) => ({ ...previous, images: "" }));
+    } catch (error) {
+      const message = error instanceof Error ? `Could not read a selected image: ${error.message}` : "Could not read a selected image.";
+      setFieldErrors((previous) => ({ ...previous, images: message }));
+      toast.error(message);
+    } finally {
+      setGalleryProcessing(false);
+    }
   };
 
   const removeGalleryImage = (index: number) => {
     const removed = galleryImages[index];
     if (removed?.previewUrl) releaseGalleryPreviewUrl(removed.previewUrl);
-    setGalleryImages((previous) => previous.filter((_, currentIndex) => currentIndex !== index));
-    setPrimaryImageIndex((current) => current === index
-      ? Math.max(0, Math.min(index, galleryImages.length - 2))
-      : current > index ? current - 1 : current);
+    const remaining = galleryImages.filter((_, currentIndex) => currentIndex !== index);
+    setGalleryImages(remaining);
+    setPrimaryImageKey((current) => current === removed?.key ? remaining[0]?.key ?? "" : current);
   };
 
-  const replaceGalleryImage = (index: number, file: File | undefined) => {
+  const replaceGalleryImage = async (index: number, file: File | undefined) => {
     if (!file) return;
     const previous = galleryImages[index];
     if (!previous) return;
-    if (previous.previewUrl) releaseGalleryPreviewUrl(previous.previewUrl);
-    const replacement = makeGalleryImage(file);
-    setGalleryImages((current) => current.map((image, imageIndex) => imageIndex === index ? replacement : image));
-    setFieldErrors((current) => ({ ...current, images: "" }));
+    if (file.size > MAX_GALLERY_IMAGE_BYTES) {
+      const message = `${file.name} exceeds the 15 MB per-image limit.`;
+      setFieldErrors((current) => ({ ...current, images: message }));
+      toast.error(message);
+      return;
+    }
+    setGalleryProcessing(true);
+    try {
+      const replacement = makeGalleryImage(await optimizeGalleryImage(file));
+      if (previous.previewUrl) releaseGalleryPreviewUrl(previous.previewUrl);
+      setGalleryImages((current) => current.map((image, imageIndex) => imageIndex === index ? replacement : image));
+      setPrimaryImageKey((current) => current === previous.key ? replacement.key : current);
+      setFieldErrors((current) => ({ ...current, images: "" }));
+    } catch (error) {
+      const message = error instanceof Error ? `Could not read ${file.name}: ${error.message}` : `Could not read ${file.name}.`;
+      setFieldErrors((current) => ({ ...current, images: message }));
+      toast.error(message);
+    } finally {
+      setGalleryProcessing(false);
+    }
   };
 
   const moveGalleryImage = (index: number, offset: -1 | 1) => {
@@ -393,9 +468,6 @@ export function ContentManagementWorkspace() {
       [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
       return next;
     });
-    setPrimaryImageIndex((current) => current === index
-      ? nextIndex
-      : current === nextIndex ? index : current);
   };
 
   const setField = (key: string, value: unknown) => {
@@ -472,6 +544,9 @@ export function ContentManagementWorkspace() {
     if (activeType === "GALLERY") {
       if (!lines("caption").trim()) errors.caption = "Caption is required.";
       if (galleryImages.length > 10) errors.images = "A gallery post can contain up to 10 images.";
+      if (galleryImages.some((image) => image.file && image.file.size > MAX_GALLERY_IMAGE_BYTES)) {
+        errors.images = "Each gallery image must be 15 MB or smaller.";
+      }
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
@@ -532,10 +607,13 @@ export function ContentManagementWorkspace() {
         };
       }
       if (activeType === "GALLERY") {
+        const selectedPrimaryIndex = galleryImages.findIndex((image) => image.key === primaryImageKey);
+        const primaryIndex = Math.max(0, selectedPrimaryIndex);
         nextData = {
           ...nextData,
           imageDocumentIds: orderedGalleryDocumentIds,
-          primaryImageIndex: Math.min(primaryImageIndex, Math.max(orderedGalleryDocumentIds.length - 1, 0)),
+          primaryImageIndex: primaryIndex,
+          primaryImageDocumentId: orderedGalleryDocumentIds[primaryIndex],
         };
         delete nextData.galleryDate;
         delete nextData.galleryStartTime;
@@ -1032,7 +1110,7 @@ export function ContentManagementWorkspace() {
                 {activeType === "GALLERY" && (
                   <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                     {galleryImages.map((image, index) => (
-                      <div key={image.key} className={`min-w-0 overflow-hidden rounded-xl border bg-white ${primaryImageIndex === index ? "border-[#147D78] ring-2 ring-[#147D78]" : "border-[#E5E7EB]"}`}>
+                      <div key={image.key} className={`min-w-0 overflow-hidden rounded-xl border bg-white ${primaryImageKey === image.key ? "border-[#147D78] ring-2 ring-[#147D78]" : "border-[#E5E7EB]"}`}>
                         <div className="relative aspect-square bg-[#F4F2ED]">
                           {image.previewUrl
                           ? (
@@ -1044,18 +1122,19 @@ export function ContentManagementWorkspace() {
                               : <div role="img" aria-label={`Gallery image ${index + 1} unavailable`} className="flex h-full items-center justify-center text-xs text-[#687586]">Image unavailable</div>}
                           <button
                             type="button"
-                            onClick={() => setPrimaryImageIndex(index)}
-                            aria-pressed={primaryImageIndex === index}
+                            onClick={() => setPrimaryImageKey(image.key)}
+                            aria-pressed={primaryImageKey === image.key}
+                            disabled={saving || galleryProcessing}
                             className="absolute inset-x-0 bottom-0 bg-[#101E32]/85 px-2 py-1.5 text-[10px] font-bold text-white"
                           >
-                            {primaryImageIndex === index ? "Primary image" : "Set as primary"}
+                            {primaryImageKey === image.key ? "Primary image" : "Set as primary"}
                           </button>
                         </div>
                         <div className="flex flex-wrap items-center justify-center gap-1 p-1.5">
-                          <button type="button" aria-label={`Move image ${index + 1} up`} title="Move up" disabled={saving || index === 0} onClick={() => moveGalleryImage(index, -1)} className="rounded-md p-1.5 text-[#172B43] hover:bg-[#F4F2ED] disabled:cursor-not-allowed disabled:opacity-40">
+                          <button type="button" aria-label={`Move image ${index + 1} up`} title="Move up" disabled={saving || galleryProcessing || index === 0} onClick={() => moveGalleryImage(index, -1)} className="rounded-md p-1.5 text-[#172B43] hover:bg-[#F4F2ED] disabled:cursor-not-allowed disabled:opacity-40">
                             <ChevronUp className="h-4 w-4" />
                           </button>
-                          <button type="button" aria-label={`Move image ${index + 1} down`} title="Move down" disabled={saving || index === galleryImages.length - 1} onClick={() => moveGalleryImage(index, 1)} className="rounded-md p-1.5 text-[#172B43] hover:bg-[#F4F2ED] disabled:cursor-not-allowed disabled:opacity-40">
+                          <button type="button" aria-label={`Move image ${index + 1} down`} title="Move down" disabled={saving || galleryProcessing || index === galleryImages.length - 1} onClick={() => moveGalleryImage(index, 1)} className="rounded-md p-1.5 text-[#172B43] hover:bg-[#F4F2ED] disabled:cursor-not-allowed disabled:opacity-40">
                             <ChevronDown className="h-4 w-4" />
                           </button>
                           <label className="cursor-pointer rounded-md px-2 py-1.5 text-[11px] font-semibold text-[#147D78] hover:bg-[#F4F2ED]">
@@ -1063,7 +1142,7 @@ export function ContentManagementWorkspace() {
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/webp"
-                              disabled={saving}
+                              disabled={saving || galleryProcessing}
                               className="sr-only"
                               aria-label={`Replace gallery image ${index + 1}`}
                               onChange={(event) => {
@@ -1072,7 +1151,7 @@ export function ContentManagementWorkspace() {
                               }}
                             />
                           </label>
-                          <button type="button" aria-label={`Remove image ${index + 1}`} title="Remove image" disabled={saving} onClick={() => removeGalleryImage(index)} className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40">
+                          <button type="button" aria-label={`Remove image ${index + 1}`} title="Remove image" disabled={saving || galleryProcessing} onClick={() => removeGalleryImage(index)} className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
@@ -1081,15 +1160,15 @@ export function ContentManagementWorkspace() {
                   </div>
                 )}
                 {fieldError("images")}
-                <label className={`flex min-h-24 flex-col items-center justify-center rounded-2xl border border-dashed p-4 text-center ${activeType === "GALLERY" && (saving || galleryImages.length >= 10) ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${fieldErrors.images ? "border-red-500" : "border-[#147D78]/40"} bg-[#F4F2ED]/60`}>
+                <label className={`flex min-h-24 flex-col items-center justify-center rounded-2xl border border-dashed p-4 text-center ${activeType === "GALLERY" && (saving || galleryProcessing || galleryImages.length >= 10) ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${fieldErrors.images ? "border-red-500" : "border-[#147D78]/40"} bg-[#F4F2ED]/60`}>
                   <ImagePlus className="h-6 w-6 text-[#147D78]" />
                   <span className="mt-2 text-xs font-bold text-[#101E32]">{activeType === "GALLERY"
-                    ? `${galleryImages.length} / 10 images · Select images`
+                    ? `${galleryImages.length} / 10 images · Select images (15 MB max each)`
                     : selectedFile?.name || "Choose JPG, PNG, or WebP"}</span>
                   <input type="file" accept="image/jpeg,image/png,image/webp" multiple={activeType === "GALLERY"} className="sr-only" onChange={(event) => {
                     const files = Array.from(event.target.files ?? []);
                     if (activeType === "GALLERY") {
-                      addGalleryImages(files);
+                      void addGalleryImages(files);
                       event.currentTarget.value = "";
                     } else {
                       const file = files[0] ?? null;
@@ -1098,14 +1177,15 @@ export function ContentManagementWorkspace() {
                       setPreviewUrl(file ? URL.createObjectURL(file) : "");
                       setFieldErrors((previous) => ({ ...previous, images: "" }));
                     }
-                  }} disabled={activeType === "GALLERY" && (saving || galleryImages.length >= 10)} />
+                  }} disabled={activeType === "GALLERY" && (saving || galleryProcessing || galleryImages.length >= 10)} />
                 </label>
+                {activeType === "GALLERY" && <p className="mt-1 text-[11px] text-[#687586]">Use the up/down arrows to set display order. The primary image is selected separately.</p>}
               </div>
             </div>
 
             <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" disabled={saving} onClick={closeEditor}>Cancel</Button>
-              <Button type="button" variant="gold" disabled={saving} onClick={() => void save()}>{saving ? "Saving..." : editing ? "Save Changes" : "Create Content"}</Button>
+              <Button type="button" variant="gold" disabled={saving || galleryProcessing} onClick={() => void save()}>{saving ? "Saving..." : editing ? "Save Changes" : "Create Content"}</Button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

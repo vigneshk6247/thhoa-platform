@@ -47,26 +47,26 @@ function getNotificationActionHref(targetRole, category, data) {
 
   const isAreaAdmin = targetRole === "AREA_EXECUTIVE";
   if (category === "MEETING" || category === "ATTENDANCE") {
-    return `${isAreaAdmin ? "/admin/area/meetings" : "/admin/meetings"}${meetingQuery}`;
+    return `${isAreaAdmin ? "/area/meetings" : "/meetings"}${meetingQuery}`;
   }
   if (category === "LICENSE_EXPIRY" || category.startsWith("LICENSE_")) {
-    return `${isAreaAdmin ? "/admin/area/licenses" : "/admin/licenses"}${licenseQuery}`;
+    return `${isAreaAdmin ? "/area/licenses" : "/licenses"}${licenseQuery}`;
   }
   if (category === "AREA_ADMIN_DOCUMENT") {
     return isAreaAdmin
-      ? `/admin/area/documents${data.areaDocumentId ? `?documentId=${encodeURIComponent(String(data.areaDocumentId))}` : ""}`
-      : `/admin/licenses?tab=area-docs${areaDocumentQuery}`;
+      ? `/area/documents${data.areaDocumentId ? `?documentId=${encodeURIComponent(String(data.areaDocumentId))}` : ""}`
+      : `/licenses?tab=area-docs${areaDocumentQuery}`;
   }
   if (category === "AREA_ASSIGNMENT") {
-    return isAreaAdmin ? "/admin/area/profile" : `/admin/executives${memberQuery}`;
+    return isAreaAdmin ? "/area/profile" : `/executives${memberQuery}`;
   }
   if (category === "REGISTRATION") {
-    return `${isAreaAdmin ? "/admin/area/members" : "/admin/approvals"}${memberQuery}`;
+    return `${isAreaAdmin ? "/area/members" : "/approvals"}${memberQuery}`;
   }
   if (category === "MEMBERSHIP" || category === "HOSTEL") {
-    return `${isAreaAdmin ? "/admin/area/members" : "/admin/members"}${memberQuery}`;
+    return `${isAreaAdmin ? "/area/members" : "/members"}${memberQuery}`;
   }
-  return isAreaAdmin ? "/admin/area/notifications" : "/admin/notifications";
+  return isAreaAdmin ? "/area/notifications" : "/notifications";
 }
 
 function buildNotificationEntries({

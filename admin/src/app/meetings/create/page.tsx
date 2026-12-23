@@ -131,7 +131,7 @@ export default function AdminCreateMeetingPage() {
           ? `Meeting "${created.title}" published. Notifications sent ONLY to Area Executive Admins.`
           : `Meeting "${created.title}" published. Notifications sent to all approved members and Area Executives.`
       );
-      router.push("/admin/meetings");
+      router.push("/meetings");
     } catch (error) {
       if (logoDocumentId) {
         try {
