@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 import {
   AlertTriangle,
   Calendar,
@@ -283,20 +284,20 @@ export function SuperAdminAreaDocumentsReview() {
                     <div>
                       <dt className="text-[#687586]">Submission Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {doc.submissionDate}
+                        {formatDisplayDate(doc.submissionDate) || doc.submissionDate}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[#687586]">Issue Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {doc.issueDate || "-"}
+                        {formatDisplayDate(doc.issueDate) || doc.issueDate || "-"}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[#687586]">Expiry Date</dt>
                       <dd className="mt-0.5 inline-flex items-center gap-1 font-bold text-[#147D78]">
                         <Calendar className="h-3 w-3" />
-                        <span>{doc.expiryDate || "-"}</span>
+                        <span>{formatDisplayDate(doc.expiryDate) || doc.expiryDate || "-"}</span>
                       </dd>
                     </div>
                     <div className="col-span-2">

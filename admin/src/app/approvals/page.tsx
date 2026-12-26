@@ -24,7 +24,7 @@ import {
   getRequiredLicenseTypes,
   inferHostelCategory,
 } from "@/lib/licenseHelpers";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import { formatDisplayDate, isMemberApproved } from "@/lib/portalHelpers";
 import type {
   DocumentKind,
   HostelLicenseRecord,
@@ -474,7 +474,7 @@ export default function AdminApprovalsPage() {
                         <p className="text-[#687586]">{member.area}</p>
                       </td>
                       <td className="px-4 py-3.5 text-[#687586]">
-                        {member.registrationDate || "Unavailable"}
+                        {formatDisplayDate(member.registrationDate) || "Unavailable"}
                       </td>
                       <td className="px-4 py-3.5">
                         <MembershipStatusBadge status={member.membershipStatus} />
@@ -590,7 +590,7 @@ export default function AdminApprovalsPage() {
                   <div>
                     <dt className="text-xs text-[#687586]">Registration Date</dt>
                     <dd className="font-semibold text-[#101E32]">
-                      {selectedMember.registrationDate || "Unavailable"}
+                      {formatDisplayDate(selectedMember.registrationDate) || "Unavailable"}
                     </dd>
                   </div>
                   <div>
@@ -653,7 +653,7 @@ export default function AdminApprovalsPage() {
                     )}
                     {selectedMember.submittedAt && (
                       <span className="text-[#687586]">
-                        Submitted: {selectedMember.submittedAt.slice(0, 10)}
+                        Submitted: {formatDisplayDate(selectedMember.submittedAt) || "Unavailable"}
                       </span>
                     )}
                   </div>
@@ -703,7 +703,7 @@ export default function AdminApprovalsPage() {
                                   <p>
                                     {Math.max(1, Math.round(doc.fileSize / 1024))} KB •{" "}
                                     {doc.mimeType} • Uploaded{" "}
-                                    {doc.uploadedAt.slice(0, 10)}
+                                    {formatDisplayDate(doc.uploadedAt) || "Unavailable"}
                                   </p>
                                   {doc.previewUrl && isImage ? (
                                     <div className="space-y-2">
@@ -825,7 +825,7 @@ export default function AdminApprovalsPage() {
                                         Uploaded:{" "}
                                         <strong className="text-[#101E32]">
                                           {lic.uploadedAt
-                                            ? lic.uploadedAt.slice(0, 10)
+                                            ? formatDisplayDate(lic.uploadedAt)
                                             : "Demo Record"}
                                         </strong>
                                       </span>
@@ -841,7 +841,7 @@ export default function AdminApprovalsPage() {
                                         <span>
                                           Expiry:{" "}
                                           <strong className="text-[#147D78]">
-                                            {lic.expiryDate}
+                                            {formatDisplayDate(lic.expiryDate) || lic.expiryDate}
                                           </strong>
                                         </span>
                                       )}

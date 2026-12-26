@@ -650,6 +650,16 @@ router.put("/admin/area-admins/:userId/areas", allowRoles("SUPER_ADMIN"), asyncH
   }
   const previousAreas = [...(user.assignedAreas ?? [])];
   const roleChanged = user.role !== "AREA_ADMIN";
+  if (roleChanged) {
+    const passportPhoto = await Document.findOne({
+      owner: user._id,
+      kind: "passportPhoto",
+      mimeType: /^image\//,
+    })
+      .sort({ createdAt: -1 })
+      .select("_id");
+    if (passportPhoto) user.profilePhotoDocument = passportPhoto._id;
+  }
   user.role = "AREA_ADMIN";
   user.designation = undefined;
   user.assignedAreas = [...new Set(areas)];
@@ -730,7 +740,7 @@ router.get("/me/profile-photo", asyncHandler(async (req, res) => {
   const document = await Document.findOne({
     _id: req.user.profilePhotoDocument,
     owner: req.user._id,
-    kind: "profilePhoto",
+    kind: { $in: ["profilePhoto", "passportPhoto"] },
     mimeType: /^image\//,
   }).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Profile photo not found.");
@@ -774,7 +784,7 @@ router.get("/admin/profile-photos/:userId", allowRoles("SUPER_ADMIN", "ADMIN", "
   const document = await Document.findOne({
     _id: profile.profilePhotoDocument,
     owner: req.params.userId,
-    kind: "profilePhoto",
+    kind: { $in: ["profilePhoto", "passportPhoto"] },
     mimeType: /^image\//,
   }).select("+storedName +storagePath");
   if (!document) throw new HttpError(404, "Administrator profile photo not found.");
@@ -816,7 +826,9 @@ router.post("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"
     throw error;
   }
   req.markUploadPersisted();
-  await removeDocumentRecord(previous);
+  if (previous?.kind === "profilePhoto" && !previous.application) {
+    await removeDocumentRecord(previous);
+  }
   await audit(req, "PROFILE_PHOTO_UPDATED", "User", req.user.id);
   res.json({ user: await getUserProfile(req.user) });
 }));
@@ -830,7 +842,7 @@ router.delete("/me/profile-photo", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMI
   }).select("+storedName +storagePath");
   req.user.profilePhotoDocument = undefined;
   await req.user.save();
-  await removeDocumentRecord(document);
+  if (document) await removeDocumentRecord(document);
   await audit(req, "PROFILE_PHOTO_REMOVED", "User", req.user.id);
   res.json({ user: await getUserProfile(req.user) });
 }));

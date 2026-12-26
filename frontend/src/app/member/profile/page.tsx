@@ -11,29 +11,25 @@ import {
 } from "@/schemas/membership";
 import type { DocumentKind, UploadedDocumentMeta } from "@/types/portal";
 import { inferHostelCategory } from "@/lib/licenseHelpers";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import { formatDisplayDate, isMemberApproved } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { MemberLicenseSection } from "@/components/licenses/MemberLicenseSection";
-import { ProfileImageEditor } from "@/components/portal/ProfileImageEditor";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { authService, type AuthUser } from "@/services/auth.service";
-import { adminProfileService } from "@/services/admin-profile.service";
-import { apiUrl } from "@/services/api-client";
 
 export default function MemberProfilePage() {
   const {
     activeMember,
     areas,
-    refreshCurrentSession,
     updateActiveMemberProfile,
     getDocumentMetaWithMemoryPreview,
   } = usePortal();
   const [profile, setProfile] = useState<AuthUser | null>(null);
-  const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
 
   const [passportDoc, setPassportDoc] = useState<
     UploadedDocumentMeta | undefined
@@ -107,32 +103,6 @@ export default function MemberProfilePage() {
     }
   };
 
-  const uploadProfilePhoto = async (file: File) => {
-    setProfilePhotoBusy(true);
-    try {
-      const updatedProfile = await adminProfileService.uploadProfilePhoto(file);
-      setProfile(updatedProfile);
-      await refreshCurrentSession();
-      toast.success("Profile image updated.");
-    } finally {
-      setProfilePhotoBusy(false);
-    }
-  };
-
-  const removeProfilePhoto = async () => {
-    setProfilePhotoBusy(true);
-    try {
-      const updatedProfile = await adminProfileService.removeProfilePhoto();
-      setProfile(updatedProfile);
-      await refreshCurrentSession();
-      toast.success("Profile image removed.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not remove profile image.");
-    } finally {
-      setProfilePhotoBusy(false);
-    }
-  };
-
   return (
     <MemberShell
       title="My Profile & Primary Hostel Details"
@@ -145,17 +115,33 @@ export default function MemberProfilePage() {
             noValidate
             className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6"
           >
-            <ProfileImageEditor
-              name={activeMember.ownerName}
-              photo={
-                profile?.profilePhotoUrl
-                  ? apiUrl(profile.profilePhotoUrl)
-                  : activeMember.profilePhotoUrl
-              }
-              disabled={profilePhotoBusy}
-              onUpload={uploadProfilePhoto}
-              onRemove={profile?.profilePhotoUrl ? removeProfilePhoto : undefined}
-            />
+            <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-4">
+              <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm">
+                <MemberProfilePhoto
+                  member={{
+                    ownerPhoto:
+                      passportDoc?.previewUrl ?? activeMember.ownerPhoto,
+                    ownerPhotoDocumentId: passportDoc?.previewUrl
+                      ? undefined
+                      : passportDoc?.backendDocumentId ??
+                        activeMember.ownerPhotoDocumentId,
+                  }}
+                  alt={`${activeMember.ownerName} profile image`}
+                  fill
+                  sizes="80px"
+                  className="object-cover"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-heading text-base font-extrabold text-[#101E32]">
+                  Profile Image
+                </h2>
+                <p className="mt-1 text-xs text-[#687586]">
+                  Your profile picture uses the Owner Passport Photo below.
+                  Replace that photo to update it here.
+                </p>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
               <div>
                 <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
@@ -171,7 +157,7 @@ export default function MemberProfilePage() {
             <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
               <p className="text-xs font-bold uppercase text-[#687586]">Registration Date</p>
               <p className="mt-1 text-sm font-semibold text-[#101E32]">
-                {profile?.createdAt?.slice(0, 10) ?? "Unavailable"}
+                {formatDisplayDate(profile?.createdAt) || "Unavailable"}
               </p>
             </div>
 
@@ -350,7 +336,7 @@ export default function MemberProfilePage() {
             <DocumentDropzone
               kind="passportPhoto"
               label="Owner Passport Photo"
-              helperText="Replace or upload passport photo (held in temporary memory only)"
+              helperText="Replace or upload passport photo"
               required
               value={passportDoc}
               onChange={setPassportDoc}

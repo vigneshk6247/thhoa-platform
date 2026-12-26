@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Award, Building2, CreditCard, MapPin, ShieldCheck } from "lucide-react";
 import {
   buildAreaCredentialRecords,
+  formatDisplayDate,
   formatMemberAssociationRole,
   resolveMemberAssociationRole,
 } from "@/lib/portalHelpers";
@@ -166,7 +167,7 @@ export function AreaCredentialsSection({
                       Issue Date
                     </dt>
                     <dd className="mt-1 font-semibold text-[#172B43]">
-                      {cred.issueDate}
+                      {formatDisplayDate(cred.issueDate) || cred.issueDate}
                     </dd>
                   </div>
                 </dl>
@@ -239,7 +240,7 @@ export function AreaCredentialsSection({
                       {cred.certificateNumber}
                     </td>
                     <td className="px-4 py-3.5 text-[#172B43]">
-                      {cred.issueDate}
+                      {formatDisplayDate(cred.issueDate) || cred.issueDate}
                     </td>
                     <td className="px-4 py-3.5">
                       <Badge variant="teal">

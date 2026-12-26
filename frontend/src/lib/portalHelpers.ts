@@ -12,6 +12,13 @@ import type {
   MembershipStatus,
 } from "@/types/portal";
 
+const displayDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /**
  * Computes a 1-year validity date formatted as YYYY-MM-DD.
  */
@@ -21,12 +28,33 @@ export function computeOneYearValidityDate(fromDate = new Date()): string {
   return nextYear.toISOString().slice(0, 10);
 }
 
+export function formatDisplayDate(value?: string | null): string {
+  if (!value) return "";
+  const datePart = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const date = datePart
+    ? new Date(Date.UTC(Number(datePart[1]), Number(datePart[2]) - 1, Number(datePart[3])))
+    : new Date(value);
+  if (
+    datePart &&
+    (date.getUTCFullYear() !== Number(datePart[1]) ||
+      date.getUTCMonth() !== Number(datePart[2]) - 1 ||
+      date.getUTCDate() !== Number(datePart[3]))
+  ) {
+    return "";
+  }
+  if (!Number.isFinite(date.getTime())) return "";
+  return displayDateFormatter.format(date);
+}
+
 export function getMembershipValidityLabel(
   tier?: MemberAccount["subscriptionTier"],
-  validityDate?: string
+  validityDate?: string,
+  role?: MemberAccount["role"]
 ): string {
+  if (role === "AREA_ADMIN") return "Lifetime Membership";
   if (tier === "ELITE_LIFETIME") return "Lifetime • No expiry";
-  return validityDate ? `Valid until ${validityDate}` : "Annual membership";
+  const formattedDate = formatDisplayDate(validityDate);
+  return formattedDate ? `Valid until ${formattedDate}` : "Annual membership";
 }
 
 export function getMembershipPlanLabel(
@@ -393,7 +421,9 @@ export function buildAreaCredentialRecords(
     new Date().toISOString()
   ).slice(0, 10);
   const validityDate =
-    member.subscriptionTier === "ELITE_LIFETIME"
+    member.role === "AREA_ADMIN"
+      ? "Lifetime Membership"
+      : member.subscriptionTier === "ELITE_LIFETIME"
       ? "Lifetime"
       : member.validityDate ?? "Annual";
 

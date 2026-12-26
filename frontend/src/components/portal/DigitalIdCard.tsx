@@ -361,7 +361,7 @@ export function DigitalIdCard({
   admin,
   actionMode = "full",
 }: DigitalIdCardProps) {
-  const { activeAdmin, activeMember, areaAdmins } = usePortal();
+  const { activeAdmin, areaAdmins } = usePortal();
   const qrCanvasRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -393,7 +393,10 @@ export function DigitalIdCard({
         photo: admin.photo || "/images/user-icon.webp",
         photoUserId: admin.id,
         photoIsCurrentUser: admin.id === activeAdmin?.id,
-        validityLabel: "Official Office Bearer",
+        validityLabel:
+          admin.role === "AREA_ADMIN"
+            ? "Lifetime Membership"
+            : "Official Office Bearer",
         qrValue: `https://tnhoa.in/verify?id=${encodeURIComponent(idNumber)}&name=${encodeURIComponent(admin.name)}&role=${encodeURIComponent(roleLabel)}&phone=${encodeURIComponent(phone)}`,
       };
     }
@@ -423,11 +426,6 @@ export function DigitalIdCard({
       );
       const idNumber =
         member.memberIdNumber ?? member.membershipNumber ?? member.applicationRef;
-      const hasProfilePhoto = Boolean(
-        member.profilePhotoDocumentId || member.profilePhotoUrl
-      );
-      const isCurrentMember =
-        memberUserId === (activeMember?.backendUserId ?? activeMember?.id);
       return {
         idNumber,
         name: member.ownerName,
@@ -436,26 +434,17 @@ export function DigitalIdCard({
         phone: member.phone,
         photo:
           adminPhoto ||
-          (hasProfilePhoto ? member.profilePhotoUrl : undefined) ||
           member.ownerPhoto ||
           "/images/user-icon.webp",
-        photoDocumentId:
-          adminPhoto || hasProfilePhoto
-            ? undefined
-            : member.ownerPhotoDocumentId,
-        photoUserId: adminPhoto
-          ? assignedAreaAdmin?.id
-          : hasProfilePhoto
-            ? memberUserId
-            : undefined,
+        photoDocumentId: adminPhoto ? undefined : member.ownerPhotoDocumentId,
+        photoUserId: adminPhoto ? assignedAreaAdmin?.id : undefined,
         photoIsCurrentUser: adminPhoto
           ? assignedAreaAdmin?.id === activeAdmin?.id
-          : hasProfilePhoto
-            ? isCurrentMember || memberUserId === activeAdmin?.id
-            : undefined,
+          : undefined,
         validityLabel: getMembershipValidityLabel(
           member.subscriptionTier,
-          member.validityDate
+          member.validityDate,
+          currentRole
         ),
         status: member.membershipStatus,
         qrValue: generateCommonIdCardQrData(member, currentRole),

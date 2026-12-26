@@ -9,6 +9,7 @@ import type {
   MemberAccount,
   MemberNotification,
 } from "@/types/portal";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 
 export const COMMON_LICENSE_TYPES: LicenseType[] = [
   "FSSAI",
@@ -445,8 +446,8 @@ export function build30DayLicenseNotifications(
       const alertTitle = `License Expiry Alert – ${member.hostelName}`;
       const message =
         eff === "EXPIRED"
-          ? `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) expired ${Math.abs(remaining)} day(s) ago on ${lic.expiryDate}. District: ${member.district}, Area: ${member.area}.`
-          : `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) will expire in ${remaining} day(s) on ${lic.expiryDate}. District: ${member.district}, Area: ${member.area}.`;
+          ? `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) expired ${Math.abs(remaining)} day(s) ago on ${formatDisplayDate(lic.expiryDate)}. District: ${member.district}, Area: ${member.area}.`
+          : `${licenseLabel} of ${member.hostelName} (${membershipId} • ${member.ownerName}) will expire in ${remaining} day(s) on ${formatDisplayDate(lic.expiryDate)}. District: ${member.district}, Area: ${member.area}.`;
 
       // 1. Personal Notification for Hostel Owner Member
       const memberNotifId = `notif-lic-${eff.toLowerCase()}-mem-${member.id}-${type}-${lic.expiryDate}`;
@@ -460,8 +461,8 @@ export function build30DayLicenseNotifications(
               : `License Expiring Soon: ${licenseLabel}`,
           message:
             eff === "EXPIRED"
-              ? `Your ${licenseLabel} for ${member.hostelName} expired ${Math.abs(remaining)} day(s) ago on ${lic.expiryDate}. Please upload a renewed license from Documents.`
-              : `Your ${licenseLabel} for ${member.hostelName} will expire in ${remaining} day(s) on ${lic.expiryDate}. Please prepare for renewal.`,
+              ? `Your ${licenseLabel} for ${member.hostelName} expired ${Math.abs(remaining)} day(s) ago on ${formatDisplayDate(lic.expiryDate)}. Please upload a renewed license from Documents.`
+              : `Your ${licenseLabel} for ${member.hostelName} will expire in ${remaining} day(s) on ${formatDisplayDate(lic.expiryDate)}. Please prepare for renewal.`,
           timestamp: eff === "EXPIRED" ? "Expired" : `${remaining}d remaining`,
           notificationDate: today,
           read: false,

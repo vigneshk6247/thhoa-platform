@@ -25,6 +25,7 @@ import {
 import {
   filterMembersByAreas,
   formatAdminAssignedAreas,
+  formatDisplayDate,
   getAdminAssignedAreas,
   getMemberAllHostels,
   isAreaCoveredByAdmin,
@@ -335,7 +336,7 @@ export default function AreaAdminDashboardPage() {
                         {item.hostelName} • {item.licenseLabel}
                       </p>
                       <p className="text-[#687586]">
-                        {item.memberName} • Exp: {item.expiryDate}
+                        {item.memberName} • Exp: {formatDisplayDate(item.expiryDate) || item.expiryDate}
                       </p>
                     </div>
                     {item.eff === "PENDING_RENEWAL_APPROVAL" ? (

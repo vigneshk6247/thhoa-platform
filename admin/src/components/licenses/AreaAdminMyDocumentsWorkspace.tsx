@@ -22,6 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ALL_LICENSE_TYPES, LICENSE_LABELS } from "@/lib/licenseHelpers";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 import {
   getOriginalFileFromIdb,
   saveOriginalFileToIdb,
@@ -798,13 +799,13 @@ export function AreaAdminMyDocumentsWorkspace() {
                     <div>
                       <dt className="text-[#687586]">Submission Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {doc.submissionDate}
+                        {formatDisplayDate(doc.submissionDate) || doc.submissionDate}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[#687586]">Issue Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {doc.issueDate || "-"}
+                        {formatDisplayDate(doc.issueDate) || doc.issueDate || "-"}
                       </dd>
                     </div>
                     <div>
@@ -818,7 +819,7 @@ export function AreaAdminMyDocumentsWorkspace() {
                         )}
                       >
                         <Calendar className="h-3 w-3" />
-                        <span>{doc.expiryDate || "-"}</span>
+                        <span>{formatDisplayDate(doc.expiryDate) || doc.expiryDate || "-"}</span>
                       </dd>
                     </div>
                     <div className="col-span-2">
@@ -954,7 +955,7 @@ export function AreaAdminMyDocumentsWorkspace() {
                               {h.action} • {h.licenseNumber || h.documentName}
                             </span>
                             <span>
-                              {(h.reviewedAt ?? h.submittedAt).slice(0, 10)}
+                              {formatDisplayDate(h.reviewedAt ?? h.submittedAt) || "-"}
                             </span>
                           </div>
                           <p>

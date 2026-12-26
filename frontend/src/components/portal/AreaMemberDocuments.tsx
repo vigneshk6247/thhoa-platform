@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 import { apiDownload } from "@/services/api-client";
 import type {
   DocumentKind,
@@ -131,7 +132,7 @@ export function AreaMemberDocuments({ member }: { member: MemberAccount }) {
                     <p className="text-xs font-bold text-[#101E32]">{license.label}</p>
                     <p className="text-[11px] text-[#687586]">
                       {license.licenseNumber || "Number unavailable"}
-                      {license.expiryDate ? ` • Expires ${license.expiryDate}` : ""}
+                      {license.expiryDate ? ` • Expires ${formatDisplayDate(license.expiryDate) || license.expiryDate}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

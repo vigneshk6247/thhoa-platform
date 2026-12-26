@@ -5,7 +5,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { Eye, PauseCircle, RotateCcw, Search, X } from "lucide-react";
 import { inferHostelCategory } from "@/lib/licenseHelpers";
-import { getMemberAllHostels, isMemberApproved, normalizeAreaKey } from "@/lib/portalHelpers";
+import {
+  formatDisplayDate,
+  getMemberAllHostels,
+  getMembershipValidityLabel,
+  isMemberApproved,
+  normalizeAreaKey,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MemberProfileCard } from "@/components/portal/MemberProfileCard";
@@ -282,7 +288,9 @@ export default function AdminAllMembersPage() {
                   </div>
                   <div>
                     <dt className="text-[#687586]">Registration Date</dt>
-                    <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.registrationDate || "Unavailable"}</dd>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">
+                      {formatDisplayDate(viewTarget.registrationDate) || "Unavailable"}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[#687586]">Membership Plan</dt>
@@ -295,9 +303,16 @@ export default function AdminAllMembersPage() {
                   <div>
                     <dt className="text-[#687586]">Validity Date</dt>
                     <dd className="mt-0.5 font-bold text-[#101E32]">
-                      {viewTarget.subscriptionTier === "ELITE_LIFETIME"
-                        ? "Lifetime • No expiry"
-                        : viewTarget.validityDate ?? "Pending Approval"}
+                      {viewTarget.role === "AREA_ADMIN"
+                        ? "Lifetime Membership"
+                        : viewTarget.subscriptionTier === "ELITE_LIFETIME"
+                          ? "Lifetime • No expiry"
+                          : viewTarget.validityDate
+                            ? getMembershipValidityLabel(
+                                viewTarget.subscriptionTier,
+                                viewTarget.validityDate
+                              )
+                            : "Pending Approval"}
                     </dd>
                   </div>
                   <div className="sm:col-span-3">

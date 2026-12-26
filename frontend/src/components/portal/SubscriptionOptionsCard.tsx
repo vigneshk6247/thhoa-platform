@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { membershipTiers } from "@/data/membership";
 import {
+  formatDisplayDate,
   isLifetimeSubscriptionEligible,
   resolveLinkedMemberForAdmin,
 } from "@/lib/portalHelpers";
@@ -380,7 +381,7 @@ export function SubscriptionOptionsCard({
                 {activeMember?.subscriptionTier === "ELITE_LIFETIME"
                   ? "Lifetime • No expiry or annual renewal"
                   : activeMember?.validityDate
-                    ? `Valid until ${activeMember.validityDate}`
+                    ? `Valid until ${formatDisplayDate(activeMember.validityDate)}`
                     : ordinaryTier?.validity ?? "(Renewable Every December–January)"}
               </p>
 

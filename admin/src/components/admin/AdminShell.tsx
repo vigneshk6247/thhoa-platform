@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
-  ArrowUpRight,
   Award,
   Bell,
   Building2,
@@ -21,11 +20,13 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Menu,
   Shield,
   ShieldAlert,
   User,
   UserCog,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { computeAreaDocEffectiveStatus } from "@/services/areaDocument.service";
@@ -37,13 +38,14 @@ import {
   getAdminAssignedAreas,
   getScopedAdminNotifications,
 } from "@/lib/portalHelpers";
-import { associationConfig } from "@/data/association";
 import type { AdminRole } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { associationConfig } from "@/data/association";
+import Image from "next/image";
 
 function isRouteActive(pathname: string, href: string) {
   const currentPath = pathname.replace(/\/+$/, "") || "/";
@@ -66,7 +68,6 @@ export function AdminShell({
 }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const sidebarNavRef = useRef<HTMLDivElement>(null);
   const {
     activeAdmin,
     isRestoringSession,
@@ -106,6 +107,7 @@ export function AdminShell({
   const [expandedAreaGroups, setExpandedAreaGroups] = useState<
     Record<"Self" | "Management Tools", boolean>
   >({ Self: true, "Management Tools": true });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const superAdminNav: NavEntry[] = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -236,30 +238,39 @@ export function AdminShell({
   ];
 
   const handleLogout = () => {
+    setMobileSidebarOpen(false);
     signOutAdmin();
     toast.info("Signed out of Admin Portal.");
     router.replace("/login");
   };
 
   useEffect(() => {
-    if (!isRestoringSession && !activeAdmin) router.replace("/login");
-  }, [activeAdmin, isRestoringSession, router]);
+    if (!mobileSidebarOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    };
+    const handleResize = () => {
+      if (window.matchMedia("(min-width: 768px)").matches) {
+        setMobileSidebarOpen(false);
+      }
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [mobileSidebarOpen]);
 
   useEffect(() => {
-    const nav = sidebarNavRef.current;
-    if (!nav || !window.matchMedia("(max-width: 767px)").matches) return;
-
-    const activeLink = nav.querySelector<HTMLAnchorElement>('[data-active="true"]');
-    if (!activeLink) return;
-
-    const navBounds = nav.getBoundingClientRect();
-    const linkBounds = activeLink.getBoundingClientRect();
-    if (linkBounds.left < navBounds.left) {
-      nav.scrollLeft += linkBounds.left - navBounds.left;
-    } else if (linkBounds.right > navBounds.right) {
-      nav.scrollLeft += linkBounds.right - navBounds.right;
-    }
-  }, [pathname]);
+    if (!isRestoringSession && !activeAdmin) router.replace("/login");
+  }, [activeAdmin, isRestoringSession, router]);
 
   if (isRestoringSession) {
     return (
@@ -279,7 +290,7 @@ export function AdminShell({
   const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
   const isStatewide = isSuper || isReadOnlyAdmin;
   const navItems = isStatewide ? superAdminNav : areaAdminNav;
-  const renderNavLink = (item: NavEntry) => {
+  const renderNavLink = (item: NavEntry, fullWidth = false) => {
     const Icon = item.icon;
     const isActive = isRouteActive(pathname, item.href);
     return (
@@ -288,6 +299,7 @@ export function AdminShell({
         data-active={isActive ? "true" : undefined}
         href={item.href}
         onClick={() => {
+          setMobileSidebarOpen(false);
           const group = item.group;
           if (!group) return;
           setExpandedAreaGroups((current) =>
@@ -298,6 +310,7 @@ export function AdminShell({
         }}
         className={cn(
           "flex min-h-11 shrink-0 snap-start items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors md:w-full",
+          fullWidth && "w-full",
           isActive
             ? "bg-[#101E32] text-white"
             : "text-[#172B43] hover:bg-[#F4F2ED]",
@@ -321,6 +334,130 @@ export function AdminShell({
     );
   };
 
+  const mobileAdminSidebar = (
+    <AnimatePresence>
+      {mobileSidebarOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[60] md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation"
+        >
+          <button
+            type="button"
+            aria-label="Close Admin navigation"
+            onClick={() => setMobileSidebarOpen(false)}
+            className="absolute inset-0 bg-[#0B1728]/65 backdrop-blur-xs"
+          />
+          <motion.aside
+            initial={{ x: "-100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "-100%" }}
+            transition={{
+              type: "tween",
+              duration: 0.22,
+              ease: "easeInOut",
+            }}
+            id="admin-mobile-sidebar"
+            className="absolute inset-y-0 left-0 flex w-80 max-w-[85vw] flex-col bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <AdminProfileAvatar
+                  name={activeAdmin.name}
+                  photo={activeAdmin.photo}
+                  className="h-10 w-10 text-sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#101E32]">
+                    {activeAdmin.name}
+                  </p>
+                  <p className="text-xs text-[#687586]">
+                    {isSuper
+                      ? "Super Admin"
+                      : isReadOnlyAdmin
+                        ? "Admin"
+                        : "Area Admin"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Admin navigation"
+                onClick={() => setMobileSidebarOpen(false)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] text-[#172B43] transition-colors hover:bg-[#F4F2ED]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav
+              aria-label="Admin menu items"
+              className="flex-1 overflow-y-auto p-4"
+              data-lenis-prevent
+            >
+              {isStatewide
+                ? superAdminNav.map((item) => renderNavLink(item, true))
+                : areaAdminNavGroups.map((group) => {
+                    const expanded = expandedAreaGroups[group.label];
+                    const groupId = `mobile-area-admin-nav-${group.label
+                      .toLowerCase()
+                      .replace(/\s+/g, "-")}`;
+                    return (
+                      <section
+                        key={group.label}
+                        className="border-t border-[#E5E7EB] py-3 first:border-t-0 first:pt-0"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-controls={groupId}
+                          onClick={() =>
+                            setExpandedAreaGroups((current) => ({
+                              ...current,
+                              [group.label]: !current[group.label],
+                            }))
+                          }
+                          className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
+                        >
+                          <span>{group.label}</span>
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 transition-transform",
+                              expanded && "rotate-180",
+                            )}
+                          />
+                        </button>
+                        {expanded && (
+                          <div id={groupId} className="space-y-1">
+                            {group.items.map((item) =>
+                              renderNavLink(item, true),
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+            </nav>
+            <div className="border-t border-[#E5E7EB] p-4">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Logout</span>
+              </button>
+            </div>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
   const allowedRoles = requiredRole
     ? Array.isArray(requiredRole)
       ? requiredRole
@@ -336,6 +473,16 @@ export function AdminShell({
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1728] text-white">
         <div className="mx-auto flex min-h-16 max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              aria-controls="admin-mobile-sidebar"
+              aria-expanded={mobileSidebarOpen}
+              aria-label="Open Admin navigation"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15 md:hidden cursor-pointer"
+            >
+              <Menu className="h-4 w-4 text-[#D6A94F]" />
+            </button>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-1">
               <Image
                 src={associationConfig.logo.src}
@@ -378,31 +525,17 @@ export function AdminShell({
               )}
             </Link>
 
-            <Link
-              href={process.env.NEXT_PUBLIC_PUBLIC_SITE_URL || "https://tnhoa.in"}
-              target="_blank"
-              className="hidden items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/15 md:inline-flex"
-            >
-              <span>Public Website</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-
-            <AdminProfileAvatar
-              name={activeAdmin.name}
-              photo={activeAdmin.photo}
-              className="h-9 w-9 border border-white/25 text-sm"
-            />
-
             <button
               type="button"
+              aria-label="Log out"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-500/80 cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white transition-colors hover:bg-red-500/80 cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Logout</span>
             </button>
           </div>
         </div>
+        {mobileAdminSidebar}
       </header>
 
       <section className="min-w-0 py-5 sm:py-10">
@@ -449,7 +582,9 @@ export function AdminShell({
           </div>
 
           <div className="grid min-w-0 gap-5 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 xl:grid-cols-12 xl:gap-8">
-            <aside className="min-w-0 md:col-span-1 xl:col-span-3">
+            <aside
+              className="hidden min-w-0 md:col-span-1 md:block xl:col-span-3"
+            >
               <nav
                 aria-label="Admin Navigation"
                 className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
@@ -470,22 +605,24 @@ export function AdminShell({
                   </div>
                 </div>
                 <div
-                  ref={sidebarNavRef}
                   className={cn(
                     "-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0",
-                    !isStatewide && "md:hidden",
+                    !isStatewide && "hidden",
                   )}
                 >
-                  {navItems.map(renderNavLink)}
+                  {isStatewide &&
+                    navItems.map((item) => renderNavLink(item))}
 
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 md:mt-2 md:w-full md:border-t md:border-[#E5E7EB] md:pt-3 cursor-pointer"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    <span>Logout</span>
-                  </button>
+                  {isStatewide && (
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 md:mt-2 md:w-full md:border-t md:border-[#E5E7EB] md:pt-3 cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Logout</span>
+                    </button>
+                  )}
                 </div>
                 {!isStatewide && (
                   <div className="hidden space-y-3 md:block">
@@ -518,7 +655,7 @@ export function AdminShell({
                           </button>
                           {expanded && (
                             <div id={groupId} className="space-y-1">
-                              {group.items.map(renderNavLink)}
+                              {group.items.map((item) => renderNavLink(item))}
                             </div>
                           )}
                         </section>

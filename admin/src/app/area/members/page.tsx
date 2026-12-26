@@ -7,6 +7,7 @@ import { inferHostelCategory } from "@/lib/licenseHelpers";
 import {
   filterMembersByAreas,
   formatAdminAssignedAreas,
+  formatDisplayDate,
   getAdminAssignedAreas,
   getMemberAllHostels,
 } from "@/lib/portalHelpers";
@@ -279,7 +280,7 @@ export default function AreaAdminMembersPage() {
                   <div>
                     <dt className="text-[#687586]">Registration Date</dt>
                     <dd className="mt-0.5 font-semibold text-[#101E32]">
-                      {inspectMember.registrationDate || "Unavailable"}
+                      {formatDisplayDate(inspectMember.registrationDate) || "Unavailable"}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">

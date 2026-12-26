@@ -37,6 +37,7 @@ import {
 import {
   filterMembersByAreas,
   formatAdminAssignedAreas,
+  formatDisplayDate,
   getAdminAssignedAreas,
   isAreaCoveredByAdmin,
 } from "@/lib/portalHelpers";
@@ -730,13 +731,13 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                               <div>
                                 <dt className="text-[#687586]">Issue Date</dt>
                                 <dd className="font-semibold text-[#101E32]">
-                                  {rec.issueDate || "-"}
+                                  {formatDisplayDate(rec.issueDate) || rec.issueDate || "-"}
                                 </dd>
                               </div>
                               <div>
                                 <dt className="text-[#687586]">Expiry Date</dt>
                                 <dd className="font-bold text-[#147D78]">
-                                  {rec.expiryDate || "-"}
+                                  {formatDisplayDate(rec.expiryDate) || rec.expiryDate || "-"}
                                 </dd>
                               </div>
                               <div>
@@ -921,7 +922,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                               {rec.history.slice(0, 3).map((h) => (
                                 <p key={h.id} className="truncate">
                                   {h.action.replace(/_/g, " ")} • {h.licenseNumber}{" "}
-                                  (Exp: {h.expiryDate}) — {h.actorName}
+                                  (Exp: {formatDisplayDate(h.expiryDate) || h.expiryDate}) — {h.actorName}
                                 </p>
                               ))}
                             </div>

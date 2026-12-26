@@ -63,9 +63,9 @@ export function Header() {
       <header
         className={cn(
           "sticky top-0 z-40 w-full transition-all duration-300 ease-out",
-          isHome && "-mb-20",
+          isHome && "lg:-mb-20",
           isTransparentHero
-            ? "border-b border-white/15 bg-gradient-to-b from-[#0B1728]/55 via-[#0B1728]/30 to-transparent backdrop-blur-[2px]"
+            ? "border-b border-[#E5E7EB] bg-white lg:border-white/15 lg:[background-color:transparent] lg:bg-gradient-to-b lg:from-[#0B1728]/55 lg:via-[#0B1728]/30 lg:to-transparent lg:backdrop-blur-[2px]"
             : scrolled
               ? "border-b border-[#E5E7EB] bg-white/95 shadow-md shadow-[#101E32]/6 backdrop-blur-md"
               : "border-b border-[#E5E7EB]/80 bg-white/[0.97]"
@@ -106,7 +106,7 @@ export function Header() {
                   className={cn(
                     "block font-heading text-sm font-extrabold leading-tight transition-colors sm:text-base",
                     isTransparentHero
-                      ? "text-white drop-shadow-sm group-hover:text-[#D6A94F]"
+                      ? "text-[#101E32] group-hover:text-[#147D78] lg:text-white lg:drop-shadow-sm lg:group-hover:text-[#D6A94F]"
                       : "text-[#101E32] group-hover:text-[#147D78]"
                   )}
                 >
@@ -116,7 +116,7 @@ export function Header() {
                   className={cn(
                     "hidden max-w-[230px] truncate text-[11px] font-medium xl:block",
                     isTransparentHero
-                      ? "text-white/85 drop-shadow-sm"
+                      ? "text-[#687586] lg:text-white/85 lg:drop-shadow-sm"
                       : "text-[#687586]"
                   )}
                 >
@@ -125,7 +125,9 @@ export function Header() {
                 <span
                   className={cn(
                     "block text-[10px] font-semibold uppercase tracking-wider xl:hidden",
-                    isTransparentHero ? "text-[#D6A94F]" : "text-[#147D78]"
+                    isTransparentHero
+                      ? "text-[#147D78] lg:text-[#D6A94F]"
+                      : "text-[#147D78]"
                   )}
                 >
                   Est. {associationConfig.establishedYear} • Reg.{" "}
@@ -209,7 +211,7 @@ export function Header() {
               className={cn(
                 "inline-flex h-10 w-10 items-center justify-center rounded-lg border transition-all duration-200 active:scale-95 lg:hidden cursor-pointer",
                 isTransparentHero
-                  ? "border-white/30 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20"
+                  ? "border-[#E5E7EB] bg-white text-[#101E32] hover:bg-[#F4F2ED] lg:border-white/30 lg:bg-white/10 lg:text-white lg:backdrop-blur-sm lg:hover:bg-white/20"
                   : "border-[#E5E7EB] bg-white text-[#101E32] hover:bg-[#F4F2ED]"
               )}
             >

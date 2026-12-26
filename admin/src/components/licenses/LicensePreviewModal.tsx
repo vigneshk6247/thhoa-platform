@@ -16,6 +16,7 @@ import {
   computeLicenseEffectiveStatus,
   getDaysRemaining,
 } from "@/lib/licenseHelpers";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 import { dataUrlToBlob, getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
 import { apiDownload } from "@/services/api-client";
 import type { HostelLicenseRecord } from "@/types/portal";
@@ -265,13 +266,13 @@ export function LicensePreviewModal({
             <div>
               <dt className="text-[#687586]">Issue Date</dt>
               <dd className="mt-0.5 font-semibold text-[#101E32]">
-                {license.issueDate || "-"}
+                {formatDisplayDate(license.issueDate) || license.issueDate || "-"}
               </dd>
             </div>
             <div>
               <dt className="text-[#687586]">Expiry Date</dt>
               <dd className="mt-0.5 font-semibold text-[#101E32]">
-                {license.expiryDate || "-"}
+                {formatDisplayDate(license.expiryDate) || license.expiryDate || "-"}
               </dd>
             </div>
             <div>
@@ -291,7 +292,9 @@ export function LicensePreviewModal({
                   ? "Area Executive Admin"
                   : "Super Admin"}
                 )
-                {license.approvedAt ? ` on ${license.approvedAt.slice(0, 10)}` : ""}
+                {license.approvedAt
+                  ? ` on ${formatDisplayDate(license.approvedAt) || license.approvedAt}`
+                  : ""}
               </span>
             </div>
           )}

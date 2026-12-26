@@ -25,6 +25,7 @@ import {
   inferHostelCategory,
   LICENSE_LABELS,
 } from "@/lib/licenseHelpers";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 import {
   getOriginalFileFromIdb,
   saveOriginalFileToIdb,
@@ -682,13 +683,13 @@ export function MemberLicenseSection({
                     <div>
                       <dt className="text-[#687586]">Upload Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {rec.uploadedAt ? rec.uploadedAt.slice(0, 10) : "-"}
+                        {formatDisplayDate(rec.uploadedAt) || "-"}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[#687586]">Issue Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {rec.issueDate || "-"}
+                        {formatDisplayDate(rec.issueDate) || rec.issueDate || "-"}
                       </dd>
                     </div>
                     <div>
@@ -703,7 +704,7 @@ export function MemberLicenseSection({
                         }`}
                       >
                         <Calendar className="h-3 w-3" />
-                        <span>{rec.expiryDate || "-"}</span>
+                        <span>{formatDisplayDate(rec.expiryDate) || rec.expiryDate || "-"}</span>
                       </dd>
                     </div>
                   </dl>
@@ -826,11 +827,11 @@ export function MemberLicenseSection({
                           <span>
                             {h.action.replace(/_/g, " ")} • {h.licenseNumber}
                           </span>
-                          <span>Exp: {h.expiryDate}</span>
+                          <span>Exp: {formatDisplayDate(h.expiryDate) || h.expiryDate}</span>
                         </div>
                         <p>
                           By {h.actorName} ({h.actorRole.replace(/_/g, " ")}) •{" "}
-                          {(h.reviewedAt ?? h.uploadedAt).slice(0, 10)}
+                          {formatDisplayDate(h.reviewedAt ?? h.uploadedAt) || "-"}
                         </p>
                         {h.rejectionReason && (
                           <p className="text-red-600">

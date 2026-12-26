@@ -3,6 +3,7 @@
 import { Mail, MapPin, Phone, Shield, UserCheck } from "lucide-react";
 import {
   filterMembersByAreas,
+  formatDisplayDate,
   formatAdminAssignedAreas,
   getAdminAssignedAreas,
   isAreaCoveredByAdmin,
@@ -135,7 +136,7 @@ export default function AreaAdminProfilePage() {
                 Registration Date
               </dt>
               <dd className="mt-1 font-bold text-[#101E32]">
-                {activeAdmin.createdAt?.slice(0, 10) ?? "Unavailable"}
+                {formatDisplayDate(activeAdmin.createdAt) || "Unavailable"}
               </dd>
             </div>
           </dl>

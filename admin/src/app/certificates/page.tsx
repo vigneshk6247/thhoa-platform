@@ -6,6 +6,7 @@ import { Award, FileText, Search, Shield } from "lucide-react";
 import {
   buildAreaCredentialRecords,
   filterMembersByAreas,
+  formatDisplayDate,
   getAdminAssignedAreas,
   isMemberApproved,
 } from "@/lib/portalHelpers";
@@ -122,7 +123,7 @@ export default function AdminIdCardsPage() {
                       </div>
                       <div>
                         <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted</dt>
-                        <dd className="mt-0.5 text-[#172B43]">{document.submissionDate.slice(0, 10)}</dd>
+                        <dd className="mt-0.5 text-[#172B43]">{formatDisplayDate(document.submissionDate)}</dd>
                       </div>
                     </div>
                   </dl>
@@ -290,7 +291,7 @@ export default function AdminIdCardsPage() {
                         </Badge>
                       </td>
                       <td className="px-4 py-3">
-                        {document.submissionDate.slice(0, 10)}
+                        {formatDisplayDate(document.submissionDate)}
                       </td>
                     </tr>
                   ))}
@@ -333,7 +334,7 @@ export default function AdminIdCardsPage() {
                       </div>
                       <div>
                         <dt className="text-[10px] font-bold uppercase tracking-wide text-[#687586]">Submitted</dt>
-                        <dd className="mt-0.5 text-[#172B43]">{document.submissionDate.slice(0, 10)}</dd>
+                        <dd className="mt-0.5 text-[#172B43]">{formatDisplayDate(document.submissionDate)}</dd>
                       </div>
                     </div>
                   </dl>

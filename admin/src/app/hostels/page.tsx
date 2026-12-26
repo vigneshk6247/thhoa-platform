@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  formatDisplayDate,
   getMemberAllHostels,
   normalizeAreaKey,
   resolveDistrictForArea,
@@ -351,7 +352,7 @@ export default function AdminHostelsDirectoryPage() {
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#E5E7EB] pt-3">
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-semibold text-[#687586]">
-                      Reg: {hostel.registeredDate ?? hostel.createdAt.slice(0, 10)}
+                      Reg: {formatDisplayDate(hostel.registeredDate ?? hostel.createdAt) || "Unavailable"}
                     </span>
                     <Badge
                       variant={
@@ -467,7 +468,7 @@ export default function AdminHostelsDirectoryPage() {
                       <div>
                         <dt className="text-[#687586]">Registered Date</dt>
                         <dd className="mt-0.5 font-bold text-[#101E32]">
-                          {hostel.registeredDate ?? hostel.createdAt.slice(0, 10)}
+                          {formatDisplayDate(hostel.registeredDate ?? hostel.createdAt) || "Unavailable"}
                         </dd>
                       </div>
                       <div className="sm:col-span-3">

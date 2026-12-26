@@ -18,7 +18,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { computeAreaDocEffectiveStatus } from "@/services/areaDocument.service";
-import { getScopedAdminNotifications } from "@/lib/portalHelpers";
+import { formatDisplayDate, getScopedAdminNotifications } from "@/lib/portalHelpers";
 import type { MemberNotification } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AreaDocStatusBadge } from "@/components/licenses/AreaDocStatusBadge";
@@ -393,7 +393,7 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                             </span>
                           )}
                           {n.registrationDate && (
-                            <span>Reg: {n.registrationDate}</span>
+                            <span>Reg: {formatDisplayDate(n.registrationDate) || n.registrationDate}</span>
                           )}
                         </div>
                       </div>
@@ -434,7 +434,9 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                     <div>
                       <dt className="text-[#687586]">Submission Date</dt>
                       <dd className="mt-0.5 font-semibold text-[#101E32]">
-                        {n.submissionDate ?? n.notificationDate}
+                        {formatDisplayDate(n.submissionDate ?? n.notificationDate) ||
+                          n.submissionDate ||
+                          n.notificationDate}
                       </dd>
                     </div>
                     <div>

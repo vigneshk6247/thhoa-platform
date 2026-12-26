@@ -7,6 +7,7 @@ import { Award, Download, Eye, Printer, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
 import {
+  formatDisplayDate,
   generateMockQrData,
   getMembershipValidityLabel,
 } from "@/lib/portalHelpers";
@@ -285,13 +286,20 @@ export function DigitalCertificate({
       : "Additional Area Branch"
     : "Official Member";
   const approvalDate =
-    areaCredential?.issueDate ??
-    (member.approvedAt
-      ? member.approvedAt.slice(0, 10)
-      : new Date().toISOString().slice(0, 10));
+    formatDisplayDate(
+      areaCredential?.issueDate ??
+        member.approvedAt ??
+        new Date().toISOString()
+    ) || "Unavailable";
   const validityDate =
-    areaCredential?.validityDate ??
-    getMembershipValidityLabel(member.subscriptionTier, member.validityDate);
+    (areaCredential?.validityDate
+      ? formatDisplayDate(areaCredential.validityDate) ||
+        areaCredential.validityDate
+      : getMembershipValidityLabel(
+          member.subscriptionTier,
+          member.validityDate,
+          member.role
+        ));
   const qrValue = generateMockQrData(member, areaCredential);
   const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
 

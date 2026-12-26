@@ -1,4 +1,5 @@
 import type { MemberNotification } from "@/types/portal";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 
 const DETAIL_FIELDS: Array<[string, string]> = [
   ["memberName", "Member"],
@@ -36,8 +37,8 @@ function formatDetail(key: string, value: unknown): string | null {
   if (typeof value === "string" || typeof value === "number") {
     const text = String(value).trim();
     if (!text) return null;
-    if (/(date|at)$/i.test(key) && /^\d{4}-\d{2}-\d{2}T/.test(text)) {
-      return text.slice(0, 10);
+    if (/(date|at)$/i.test(key) && /^\d{4}-\d{2}-\d{2}/.test(text)) {
+      return formatDisplayDate(text) || text;
     }
     return text.replace(/_/g, " ");
   }

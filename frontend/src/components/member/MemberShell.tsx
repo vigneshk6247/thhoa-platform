@@ -3,7 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -16,8 +17,10 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Menu,
   ShieldCheck,
   User,
+  X,
 } from "lucide-react";
 import { associationConfig } from "@/data/association";
 import {
@@ -27,6 +30,7 @@ import {
   inferHostelCategory,
 } from "@/lib/licenseHelpers";
 import {
+  formatDisplayDate,
   getScopedMemberNotifications,
   isMemberApproved,
 } from "@/lib/portalHelpers";
@@ -35,6 +39,7 @@ import { Container } from "@/components/shared/Container";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 
 function isRouteActive(pathname: string, href: string) {
   const currentPath = pathname.replace(/\/+$/, "") || "/";
@@ -51,7 +56,7 @@ interface MemberShellProps {
 export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const sidebarNavRef = useRef<HTMLDivElement>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const {
     activeMember,
     activeAdmin,
@@ -95,20 +100,28 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const approved = activeMember ? isMemberApproved(activeMember) : false;
 
   useEffect(() => {
-    const nav = sidebarNavRef.current;
-    if (!nav || !window.matchMedia("(max-width: 767px)").matches) return;
+    if (!mobileSidebarOpen) return;
 
-    const activeLink = nav.querySelector<HTMLAnchorElement>('[data-active="true"]');
-    if (!activeLink) return;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    };
+    const handleResize = () => {
+      if (window.matchMedia("(min-width: 768px)").matches) {
+        setMobileSidebarOpen(false);
+      }
+    };
 
-    const navBounds = nav.getBoundingClientRect();
-    const linkBounds = activeLink.getBoundingClientRect();
-    if (linkBounds.left < navBounds.left) {
-      nav.scrollLeft += linkBounds.left - navBounds.left;
-    } else if (linkBounds.right > navBounds.right) {
-      nav.scrollLeft += linkBounds.right - navBounds.right;
-    }
-  }, [pathname]);
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [mobileSidebarOpen]);
 
   const navItems = [
     { label: "Overview", href: "/member/dashboard", icon: LayoutDashboard },
@@ -132,10 +145,131 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   ];
 
   const handleLogout = () => {
+    setMobileSidebarOpen(false);
     signOutMember();
     toast.info("Signed out of Member Portal.");
     router.push("/membership");
   };
+
+  const renderMemberNavLink = (item: (typeof navItems)[number]) => {
+    const Icon = item.icon;
+    const isActive = isRouteActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        data-active={isActive ? "true" : undefined}
+        href={item.href}
+        onClick={() => setMobileSidebarOpen(false)}
+        className={cn(
+          "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
+          isActive
+            ? "bg-[#101E32] text-white"
+            : "text-[#172B43] hover:bg-[#F4F2ED]"
+        )}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Icon
+            className={cn(
+              "h-4 w-4 shrink-0",
+              isActive ? "text-[#D6A94F]" : "text-[#147D78]"
+            )}
+          />
+          <span>{item.label}</span>
+        </span>
+        {item.locked && <Lock className="h-3.5 w-3.5 text-[#D6A94F]" />}
+        {item.badge !== undefined && (
+          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#147D78] px-1.5 text-[10px] font-bold tabular-nums text-white">
+            {item.badge}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const mobileMemberSidebar = activeMember ? (
+    <AnimatePresence>
+      {mobileSidebarOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[60] md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Member navigation"
+        >
+          <button
+            type="button"
+            aria-label="Close Member navigation"
+            onClick={() => setMobileSidebarOpen(false)}
+            className="absolute inset-0 bg-[#0B1728]/65 backdrop-blur-xs"
+          />
+          <motion.aside
+            initial={{ x: "-100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "-100%" }}
+            transition={{
+              type: "tween",
+              duration: 0.22,
+              ease: "easeInOut",
+            }}
+            id="member-mobile-sidebar"
+            className="absolute inset-y-0 left-0 flex w-80 max-w-[85vw] flex-col bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[#E5E7EB] bg-[#F4F2ED]">
+                  <MemberProfilePhoto
+                    member={{
+                      ownerPhoto: activeMember.ownerPhoto,
+                      ownerPhotoDocumentId:
+                        activeMember.ownerPhotoDocumentId,
+                    }}
+                    alt={`${activeMember.ownerName} profile photo`}
+                    fill
+                    sizes="44px"
+                    className="object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#101E32]">
+                    {activeMember.ownerName}
+                  </p>
+                  <p className="text-xs text-[#687586]">Member Portal</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Member navigation"
+                onClick={() => setMobileSidebarOpen(false)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] text-[#172B43] transition-colors hover:bg-[#F4F2ED]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav
+              aria-label="Member menu items"
+              className="flex-1 space-y-1 overflow-y-auto p-4"
+              data-lenis-prevent
+            >
+              {navItems.map(renderMemberNavLink)}
+            </nav>
+            <div className="border-t border-[#E5E7EB] p-4">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Logout</span>
+              </button>
+            </div>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  ) : null;
 
   if (!activeMember) {
     return (
@@ -174,7 +308,17 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
       <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#0B1728] text-white">
         <div className="mx-auto flex min-h-16 w-full min-w-0 max-w-[1320px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-0 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1">
+            <button
+              type="button"
+              aria-controls="member-mobile-sidebar"
+              aria-expanded={mobileSidebarOpen}
+              aria-label="Open Member navigation"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white transition-colors hover:bg-white/15 md:hidden cursor-pointer"
+            >
+              <Menu className="h-4 w-4 text-[#D6A94F]" />
+            </button>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-1">
               <Image
                 src={associationConfig.logo.src}
                 alt={associationConfig.logo.alt}
@@ -223,6 +367,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
             </button>
           </div>
         </div>
+        {mobileMemberSidebar}
       </header>
 
       <section className="w-full min-w-0 py-4 sm:py-6 md:py-8">
@@ -268,7 +413,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                 <div>
                   <p className="font-heading text-sm font-extrabold">
-                    {expiredLic.label} Expired ({expiredLic.expiryDate}) — Action Required
+                    {expiredLic.label} Expired ({formatDisplayDate(expiredLic.expiryDate) || expiredLic.expiryDate}) — Action Required
                   </p>
                   <p className="mt-0.5 text-red-800">
                     Please submit a renewal for your expired statutory license so
@@ -285,13 +430,12 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
 
         <div className="grid w-full min-w-0 grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 xl:grid-cols-12 xl:gap-8">
           {/* Sidebar Navigation */}
-          <aside className="w-full min-w-0 md:col-span-1 xl:col-span-3">
+          <aside className="hidden w-full min-w-0 md:col-span-1 md:block xl:col-span-3">
             <nav
               aria-label="Member Dashboard Navigation"
               className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
             >
               <div
-                ref={sidebarNavRef}
                 className="flex gap-2 overflow-x-auto pb-2 md:flex-col md:overflow-visible md:pb-0"
               >
                 {navItems.map((item) => {

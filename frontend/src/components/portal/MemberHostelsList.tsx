@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import {
+  formatDisplayDate,
   getMemberAllHostels,
   normalizeAreaKey,
   resolveDistrictForArea,
@@ -116,7 +117,7 @@ export function MemberHostelsList({
                     <span>Registered</span>
                   </dt>
                   <dd className="font-medium text-[#101E32]">
-                    {h.registeredDate ?? h.createdAt.slice(0, 10)}
+                    {formatDisplayDate(h.registeredDate ?? h.createdAt) || "Unavailable"}
                   </dd>
                 </div>
                 <div className="pt-1">

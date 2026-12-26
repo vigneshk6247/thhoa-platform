@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { authService, type AuthUser } from "@/services/auth.service";
 import { adminProfileService } from "@/services/admin-profile.service";
 import { apiUrl } from "@/services/api-client";
+import { formatDisplayDate } from "@/lib/portalHelpers";
 
 export default function SuperAdminProfilePage() {
   const { activeAdmin, updateAdminProfile, refreshCurrentSession } = usePortal();
@@ -273,7 +274,7 @@ export default function SuperAdminProfilePage() {
             <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
               <p className="text-xs font-bold uppercase text-[#687586]">Registration Date</p>
               <p className="mt-1 text-sm font-semibold text-[#101E32]">
-                {profile?.createdAt?.slice(0, 10) ?? "Unavailable"}
+                {formatDisplayDate(profile?.createdAt) || "Unavailable"}
               </p>
             </div>
           </div>
