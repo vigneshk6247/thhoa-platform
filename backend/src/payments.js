@@ -4,6 +4,7 @@ const Razorpay = require("razorpay");
 const { config } = require("./config");
 const { Payment, Membership, MembershipApplication, Hostel, User } = require("./models");
 const { dispatchNotifications } = require("./notificationDispatch");
+const { getMembershipRenewalValidityDate } = require("./membershipPlan");
 
 function getAmountForTier(tier) {
   return tier === "ELITE_LIFETIME" ? config.eliteFeePaise : config.ordinaryFeePaise;
@@ -32,61 +33,80 @@ function createCheckoutSignature(orderId, paymentId) {
     .digest("hex");
 }
 
-async function settlePayment(payment, status, providerPaymentId) {
+async function settlePayment(payment, status, providerPaymentId, paidAt) {
+  const paymentDate = status === "SUCCESS" ? new Date(paidAt) : undefined;
+
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       const current = await Payment.findById(payment._id).session(session);
       if (!current) throw new Error("Payment record no longer exists.");
       if (current.status === "SUCCESS") return;
+      if (status === "SUCCESS" && !Number.isFinite(paymentDate.getTime())) {
+        throw new Error("A verified provider payment date is required for successful settlement.");
+      }
       const now = new Date();
 
       if (status === "SUCCESS" && current.purpose === "RENEWAL") {
         const membership = await Membership.findById(current.membership).session(session);
         if (!membership) throw new Error("Renewal payment references a missing membership.");
-        const renewalStart = membership.validityDate && membership.validityDate > now
-          ? new Date(membership.validityDate)
-          : now;
-        renewalStart.setUTCFullYear(renewalStart.getUTCFullYear() + 1);
-        membership.validityDate = renewalStart;
-        membership.status = "ACTIVE";
-        await membership.save({ session });
-        await MembershipApplication.updateOne(
-          { _id: current.application },
-          { $set: { membershipStatus: "ACTIVE", validityDate: renewalStart, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
-          { session }
+        const validityDate = getMembershipRenewalValidityDate(
+          membership.tier,
+          membership.validityDate,
+          paymentDate,
         );
-        const [owner, application] = await Promise.all([
-          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
-          MembershipApplication.findOne({ user: current.owner })
-            .sort({ createdAt: -1 })
-            .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
-            .session(session),
-        ]);
-        await dispatchNotifications({
-          recipients: owner ? [owner] : [],
-          eventKey: `payment:${current.id}:membership-renewed`,
-          title: "Membership renewed",
-          message: "Your annual TNHOA membership renewal is active.",
-          category: "MEMBERSHIP",
-          data: {
-            membershipId: String(membership._id),
-            memberId: String(current.owner),
-            memberName: owner?.ownerName ?? application?.ownerName,
-            memberIdNumber: owner?.memberIdNumber,
-            memberPhone: owner?.phone ?? application?.phone,
-            memberEmail: owner?.email ?? application?.email,
-            applicationId: application ? String(application._id) : undefined,
-            hostelName: application?.hostelName,
-            hostelCategory: application?.hostelCategory,
-            district: application?.district,
-            area: application?.area,
-            membershipStatus: "ACTIVE",
-            status: "ACTIVE",
-            validityDate: renewalStart.toISOString(),
-          },
-          session,
-        });
+        if (validityDate === undefined) {
+          membership.validityDate = undefined;
+          await membership.save({ session });
+          await MembershipApplication.updateOne(
+            { _id: current.application },
+            {
+              $unset: { validityDate: "" },
+            },
+            { session },
+          );
+        } else {
+          membership.validityDate = validityDate;
+          membership.status = "ACTIVE";
+          await membership.save({ session });
+          await MembershipApplication.updateOne(
+            { _id: current.application },
+            { $set: { membershipStatus: "ACTIVE", validityDate, paidAt: paymentDate, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
+            { session }
+          );
+          const [owner, application] = await Promise.all([
+            User.findById(current.owner).select("_id role ownerName email phone memberIdNumber createdAt").session(session),
+            MembershipApplication.findOne({ user: current.owner })
+              .sort({ createdAt: -1 })
+              .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
+              .session(session),
+          ]);
+          await dispatchNotifications({
+            recipients: owner ? [owner] : [],
+            eventKey: `payment:${current.id}:membership-renewed`,
+            title: "Membership renewed",
+            message: "Your annual TNHOA membership renewal is active.",
+            category: "MEMBERSHIP",
+            data: {
+              membershipId: String(membership._id),
+              memberId: String(current.owner),
+              memberName: owner?.ownerName ?? application?.ownerName,
+              memberIdNumber: owner?.memberIdNumber,
+              memberPhone: owner?.phone ?? application?.phone,
+              memberEmail: owner?.email ?? application?.email,
+              applicationId: application ? String(application._id) : undefined,
+              hostelName: application?.hostelName,
+              hostelCategory: application?.hostelCategory,
+              district: application?.district,
+              area: application?.area,
+              membershipStatus: "ACTIVE",
+              status: "ACTIVE",
+              validityDate: validityDate.toISOString(),
+              registrationDate: owner?.createdAt?.toISOString?.(),
+            },
+            session,
+          });
+        }
       } else if (status === "SUCCESS" && current.purpose === "BRANCH") {
         const branch = current.metadata?.branch;
         if (!branch) throw new Error("Branch payment is missing its hostel details.");
@@ -110,7 +130,7 @@ async function settlePayment(payment, status, providerPaymentId) {
         current.markModified("metadata");
         await current.save({ session });
         const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
-          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
+          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber createdAt").session(session),
           User.find({
             role: "AREA_ADMIN",
             status: "ACTIVE",
@@ -147,7 +167,7 @@ async function settlePayment(payment, status, providerPaymentId) {
             district: hostel.district,
             area: hostel.area,
             status: hostel.status,
-            registrationDate: hostel.createdAt?.toISOString?.(),
+            registrationDate: owner?.createdAt?.toISOString?.(),
           },
           session,
         });
@@ -161,11 +181,11 @@ async function settlePayment(payment, status, providerPaymentId) {
         await membership.save({ session });
         await MembershipApplication.updateMany(
           { user: current.owner },
-          { $set: { subscriptionTier: "ELITE_LIFETIME", membershipStatus: "ACTIVE", validityDate: undefined, paidAt: now, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
+          { $set: { subscriptionTier: "ELITE_LIFETIME", membershipStatus: "ACTIVE", validityDate: undefined, paidAt: paymentDate, amountPaidPaise: current.amountPaise, paymentStatus: "SUCCESS" } },
           { session }
         );
         const [owner, application] = await Promise.all([
-          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber").session(session),
+          User.findById(current.owner).select("_id role ownerName email phone memberIdNumber createdAt").session(session),
           MembershipApplication.findOne({ user: current.owner })
             .sort({ createdAt: -1 })
             .select("_id ownerName email phone hostelName hostelCategory district area membershipNumber applicationRef membershipStatus createdAt")
@@ -191,6 +211,7 @@ async function settlePayment(payment, status, providerPaymentId) {
             area: application?.area,
             membershipStatus: "ACTIVE",
             status: "ELITE_LIFETIME",
+            registrationDate: owner?.createdAt?.toISOString?.(),
           },
           session,
         });
@@ -202,7 +223,7 @@ async function settlePayment(payment, status, providerPaymentId) {
               paymentStatus: "SUCCESS",
               applicationStatus: "PENDING_APPROVAL",
               membershipStatus: "WAITING_FOR_APPROVAL",
-              paidAt: now,
+              paidAt: paymentDate,
               amountPaidPaise: current.amountPaise,
             },
           },
@@ -215,7 +236,7 @@ async function settlePayment(payment, status, providerPaymentId) {
           User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role").session(session),
         ]);
         const [owner, areaAdmins] = await Promise.all([
-          User.findById(current.owner).select("_id role").session(session),
+          User.findById(current.owner).select("_id role createdAt").session(session),
           application
             ? User.find({
                 role: "AREA_ADMIN",
@@ -242,7 +263,7 @@ async function settlePayment(payment, status, providerPaymentId) {
             hostelCategory: application?.hostelCategory,
             district: application?.district,
             area: application?.area,
-            registrationDate: application?.createdAt?.toISOString?.(),
+            registrationDate: owner?.createdAt?.toISOString?.(),
             membershipStatus: application?.membershipStatus,
             status: application?.paymentStatus,
           },
@@ -262,9 +283,11 @@ async function settlePayment(payment, status, providerPaymentId) {
         );
       }
 
+      const paymentUpdate = { status, providerPaymentId, processedAt: now };
+      if (paymentDate) paymentUpdate.paidAt = paymentDate;
       await Payment.updateOne(
         { _id: current._id, status: { $ne: "SUCCESS" } },
-        { $set: { status, providerPaymentId, processedAt: now } },
+        { $set: paymentUpdate },
         { session }
       );
     });
@@ -306,7 +329,16 @@ async function processRazorpayWebhook(rawBody, signature) {
     : event.event === "payment.authorized"
       ? "PENDING"
       : "FAILED";
-  await settlePayment(payment, status, entity.id);
+  const paymentDate =
+    status === "SUCCESS" && Number.isFinite(entity.created_at)
+      ? new Date(entity.created_at * 1000)
+      : undefined;
+  if (status === "SUCCESS" && !paymentDate) {
+    const error = new Error("Razorpay capture event did not include a payment creation time.");
+    error.status = 400;
+    throw error;
+  }
+  await settlePayment(payment, status, entity.id, paymentDate);
   return { processed: true };
 }
 

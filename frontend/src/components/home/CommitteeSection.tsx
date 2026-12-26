@@ -8,11 +8,7 @@ import {
   useReducedMotion,
   type PanInfo,
 } from "framer-motion";
-import {
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { committeeMembers } from "@/data/committee";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -49,6 +45,7 @@ export function CommitteeSection() {
   const [isCompact, setIsCompact] = useState(false);
   const wheelLockUntilRef = useRef(0);
   const dragOffsetX = useMotionValue(0);
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
     const updateCompact = () => setIsCompact(window.innerWidth < 640);
@@ -64,6 +61,17 @@ export function CommitteeSection() {
   const goPrev = useCallback(() => {
     setActiveIndex((prev) => (prev - 1 + total) % total);
   }, [total]);
+
+  // Automatic scrolling with hover pause
+  useEffect(() => {
+    if (reducedMotion || total <= 1 || isHovered) return;
+
+    const interval = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % total);
+    }, 4000);
+
+    return () => window.clearInterval(interval);
+  }, [reducedMotion, total, isHovered]);
 
   const goToIndex = useCallback(
     (idx: number) => {
@@ -163,6 +171,8 @@ export function CommitteeSection() {
           tabIndex={0}
           onKeyDown={handleKeyDown}
           onWheel={handleWheel}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
           className="relative overflow-hidden rounded-3xl border border-[#101E32]/8 bg-gradient-to-b from-white/80 via-white/45 to-[#EAE6DC]/75 px-2 pt-8 pb-7 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] sm:pt-12 sm:pb-9"
         >
           {/* Soft Left/Right Edge Vignettes */}

@@ -4,6 +4,7 @@ const {
   areaExecutiveFilter,
   meetingIncludesMembers,
   matchingExecutiveAreas,
+  summarizeAttendanceCounts,
 } = require("../src/meetingEligibility");
 
 test("executive-only meeting audiences exclude member accounts", () => {
@@ -35,5 +36,30 @@ test("statewide meetings include every active area executive assignment", () => 
       status: "ACTIVE",
       assignedAreas: { $exists: true, $ne: [] },
     }
+  );
+});
+
+test("attendance overview counts expected and unique present eligible members", () => {
+  const eligibleMemberIds = ["member-1", "member-2", "member-3"];
+  assert.deepEqual(
+    summarizeAttendanceCounts(eligibleMemberIds, [
+      { member: "member-1", status: "PRESENT" },
+      { member: "member-2", status: "PRESENT" },
+      { member: "member-3", status: "PRESENT" },
+    ]),
+    { expectedCount: 3, attendedCount: 3 }
+  );
+  assert.deepEqual(
+    summarizeAttendanceCounts(eligibleMemberIds, []),
+    { expectedCount: 3, attendedCount: 0 }
+  );
+  assert.deepEqual(
+    summarizeAttendanceCounts(eligibleMemberIds, [
+      { member: "member-1", status: "PRESENT" },
+      { member: "member-1", status: "PRESENT" },
+      { member: "outside-area-member", status: "PRESENT" },
+      { member: "member-2", status: "EXPECTED" },
+    ]),
+    { expectedCount: 3, attendedCount: 1 }
   );
 });

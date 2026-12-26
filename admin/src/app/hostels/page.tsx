@@ -211,7 +211,7 @@ export default function AdminHostelsDirectoryPage() {
         </div>
 
         {/* Filters */}
-        <div className="grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
@@ -294,7 +294,7 @@ export default function AdminHostelsDirectoryPage() {
             {filteredEntries.map(({ hostel, member, district }) => (
               <article
                 key={hostel.id}
-                className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs space-y-4"
+                className="flex min-w-0 flex-col justify-between space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-6"
               >
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -302,9 +302,9 @@ export default function AdminHostelsDirectoryPage() {
                       <h2 className="font-heading text-base font-extrabold text-[#101E32]">
                         {hostel.name}
                       </h2>
-                      <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#147D78]">
+                      <p className="mt-0.5 inline-flex min-w-0 items-start gap-1.5 text-xs font-semibold text-[#147D78]">
                         <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span>
+                        <span className="break-words">
                           {district} • {hostel.area}
                         </span>
                       </p>
@@ -317,30 +317,30 @@ export default function AdminHostelsDirectoryPage() {
                   </div>
 
                   <div className="grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#101E32]">
+                    <div className="flex min-w-0 items-start gap-1.5 font-semibold text-[#101E32]">
                       <User className="h-3.5 w-3.5 text-[#147D78]" />
-                      <span className="truncate">
+                      <span className="break-words">
                         {member.ownerName} (
                         {member.membershipNumber ?? member.applicationRef})
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-start gap-1.5">
                       <Users className="h-3.5 w-3.5 text-[#147D78]" />
                       <span>{hostel.bedCapacity} beds</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-start gap-1.5">
                       <Phone className="h-3.5 w-3.5 text-[#147D78]" />
-                      <span>{hostel.contactNumber}</span>
+                      <span className="break-words">{hostel.contactNumber}</span>
                     </div>
                     {hostel.certificateNumber && (
-                      <div className="flex items-center gap-1.5 font-semibold text-[#101E32]">
+                      <div className="flex min-w-0 items-start gap-1.5 font-semibold text-[#101E32]">
                         <Award className="h-3.5 w-3.5 text-[#D6A94F]" />
-                        <span className="truncate">
+                        <span className="break-words">
                           {hostel.certificateNumber}
                         </span>
                       </div>
                     )}
-                    <p className="sm:col-span-2 text-[#172B43]">
+                    <p className="break-words sm:col-span-2 text-[#172B43]">
                       {hostel.address}, PIN {hostel.pinCode}
                     </p>
                   </div>
@@ -348,7 +348,7 @@ export default function AdminHostelsDirectoryPage() {
                   <HostelMediaGallery hostel={hostel} compact />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#E5E7EB] pt-3">
                   <div className="flex flex-col gap-1">
                     <span className="text-[11px] font-semibold text-[#687586]">
                       Reg: {hostel.registeredDate ?? hostel.createdAt.slice(0, 10)}

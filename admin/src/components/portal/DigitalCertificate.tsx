@@ -6,7 +6,10 @@ import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { Award, Download, Eye, Printer, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { associationConfig } from "@/data/association";
-import { generateMockQrData, getMembershipValidityLabel } from "@/lib/portalHelpers";
+import {
+  generateMockQrData,
+  getMembershipValidityLabel,
+} from "@/lib/portalHelpers";
 import type { AreaCredentialRecord, MemberAccount } from "@/types/portal";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/shared/SafeImage";
@@ -28,6 +31,47 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  maxWidth: number,
+): string[] {
+  const lines: string[] = [];
+  let line = "";
+
+  const appendWord = (word: string) => {
+    const candidate = line ? `${line} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      line = candidate;
+      return;
+    }
+
+    if (line) {
+      lines.push(line);
+      line = "";
+    }
+
+    if (ctx.measureText(word).width <= maxWidth) {
+      line = word;
+      return;
+    }
+
+    for (const character of Array.from(word)) {
+      if (line && ctx.measureText(line + character).width > maxWidth) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
+  };
+
+  for (const word of value.trim().split(/\s+/).filter(Boolean)) {
+    appendWord(word);
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 function CertificateSurface({
@@ -74,7 +118,7 @@ function CertificateSurface({
               Regd. Under TN Societies Registration Act, 1975 • Reg No:{" "}
               {associationConfig.registrationNumber}
             </p>
-            <h3 className="mt-0.5 font-heading text-base font-extrabold tracking-tight sm:text-xl">
+            <h3 className="mt-0.5 min-w-0 break-words font-heading text-sm font-extrabold leading-tight tracking-tight sm:text-xl">
               {associationConfig.fullName}
             </h3>
           </div>
@@ -86,8 +130,8 @@ function CertificateSurface({
 
         {/* Body */}
         <div className="p-4 sm:p-8">
-          <div className="grid gap-6 md:grid-cols-12 md:items-start">
-            <div className="md:col-span-9">
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+            <div className="min-w-0 lg:col-span-9">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#147D78]">
                 Certificate of Membership
               </p>
@@ -102,14 +146,14 @@ function CertificateSurface({
                 {hostelName}
               </p>
 
-              <dl className="mt-5 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs sm:grid-cols-2">
-                <div>
+              <dl className="mt-5 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs md:grid-cols-2">
+                <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
                     {certificateNo !== membershipNo
                       ? "Certificate / Membership No."
                       : "Membership Number"}
                   </dt>
-                  <dd className="mt-0.5 break-all font-heading text-sm font-extrabold text-[#147D78]">
+                  <dd className="mt-0.5 break-words font-heading text-sm font-extrabold text-[#147D78]">
                     {certificateNo}
                     {certificateNo !== membershipNo && (
                       <span className="ml-1.5 text-[11px] font-semibold text-[#687586]">
@@ -118,15 +162,15 @@ function CertificateSurface({
                     )}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
                     District &amp; Area
                   </dt>
-                  <dd className="mt-0.5 font-semibold text-[#101E32]">
+                  <dd className="mt-0.5 break-words font-semibold text-[#101E32]">
                     {district} — {area}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
                     Approval Date
                   </dt>
@@ -134,7 +178,7 @@ function CertificateSurface({
                     {approvalDate}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
                     Validity Date
                   </dt>
@@ -146,7 +190,7 @@ function CertificateSurface({
             </div>
 
             {/* Right: Owner Photo + QR */}
-            <div className="flex flex-row flex-wrap items-center justify-around gap-4 md:col-span-3 md:flex-col md:items-end">
+            <div className="flex flex-row flex-wrap items-center justify-around gap-4 lg:col-span-3 lg:flex-col lg:items-end">
               <div className="relative h-28 w-24 overflow-hidden rounded-xl border-2 border-[#D6A94F] bg-white shadow-sm">
                 <MemberProfilePhoto
                   member={member}
@@ -253,7 +297,67 @@ export function DigitalCertificate({
 
   const renderCertificateToPng = async (): Promise<string> => {
     const width = 1400;
-    const height = 990;
+    const measureCanvas = document.createElement("canvas");
+    const measureCtx = measureCanvas.getContext("2d");
+    if (!measureCtx) throw new Error("Canvas unavailable");
+
+    const certificateNumberText =
+      certificateNo !== membershipNo
+        ? `${certificateNo} (${membershipNo})`
+        : membershipNo;
+    const districtAreaText = `${displayDistrict} — ${displayArea}`;
+    const validityLabel =
+      member.subscriptionTier === "ELITE_LIFETIME" ? "Validity" : "Valid Until";
+
+    measureCtx.font = "bold 46px sans-serif";
+    const ownerLines = wrapCanvasText(measureCtx, member.ownerName, 930);
+    measureCtx.font = "24px sans-serif";
+    const introLines = wrapCanvasText(
+      measureCtx,
+      "is an officially recognized & approved member representing:",
+      930,
+    );
+    measureCtx.font = "bold 34px sans-serif";
+    const hostelLines = wrapCanvasText(measureCtx, displayHostelName, 930);
+    measureCtx.font = "bold 24px sans-serif";
+    const certificateNumberLines = wrapCanvasText(
+      measureCtx,
+      certificateNumberText,
+      410,
+    );
+    const districtAreaLines = wrapCanvasText(measureCtx, districtAreaText, 410);
+    const approvalDateLines = wrapCanvasText(measureCtx, approvalDate, 410);
+    const validityDateLines = wrapCanvasText(measureCtx, validityDate, 410);
+
+    const ownerY = 355;
+    const ownerBottom = ownerY + (ownerLines.length - 1) * 54;
+    const introY = ownerBottom + 45;
+    const introBottom = introY + (introLines.length - 1) * 32;
+    const hostelY = introBottom + 48;
+    const hostelBottom = hostelY + (hostelLines.length - 1) * 40;
+    const metadataTop = Math.max(510, hostelBottom + 45);
+    const firstValueY = metadataTop + 72;
+    const firstRowLines = Math.max(
+      certificateNumberLines.length,
+      districtAreaLines.length,
+    );
+    const secondLabelY = Math.max(
+      metadataTop + 170,
+      firstValueY + (firstRowLines - 1) * 28 + 48,
+    );
+    const secondValueY = secondLabelY + 34;
+    const secondRowLines = Math.max(
+      approvalDateLines.length,
+      validityDateLines.length,
+    );
+    const metadataBottom = Math.max(
+      metadataTop + 290,
+      secondValueY + (secondRowLines - 1) * 28 + 30,
+    );
+    const metadataHeight = metadataBottom - metadataTop;
+    const signatureNameY = Math.max(848, metadataBottom + 48);
+    const height = signatureNameY + 142;
+
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -289,18 +393,29 @@ export function DigitalCertificate({
     ctx.fillText(
       `REGD. UNDER TN SOCIETIES REGISTRATION ACT, 1975 • REG NO: ${associationConfig.registrationNumber}`,
       230,
-      106
+      106,
     );
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = "bold 36px sans-serif";
-    ctx.fillText(associationConfig.fullName.toUpperCase(), 230, 154);
+
+    const associationTitle = associationConfig.fullName.toUpperCase();
+    const titleMaxWidth = width - 230 - 85;
+
+    let titleFontSize = 36;
+
+    ctx.font = `bold ${titleFontSize}px sans-serif`;
+
+    while (
+      ctx.measureText(associationTitle).width > titleMaxWidth &&
+      titleFontSize > 22
+    ) {
+      titleFontSize -= 1;
+      ctx.font = `bold ${titleFontSize}px sans-serif`;
+    }
+
+    ctx.fillText(associationTitle, 230, 154);
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "20px sans-serif";
-    ctx.fillText(
-      "Official Digital Membership Certificate (Frontend Demo Verification)",
-      230,
-      192
-    );
+    ctx.fillText("Official Digital Membership Certificate", 230, 192);
 
     // Certificate Heading
     ctx.fillStyle = "#147D78";
@@ -309,19 +424,21 @@ export function DigitalCertificate({
 
     ctx.fillStyle = "#101E32";
     ctx.font = "bold 46px sans-serif";
-    ctx.fillText(member.ownerName, 86, 355);
+    ownerLines.forEach((line, index) => {
+      ctx.fillText(line, 86, ownerY + index * 54);
+    });
 
     ctx.fillStyle = "#475569";
     ctx.font = "24px sans-serif";
-    ctx.fillText(
-      "is an officially recognized & approved member representing:",
-      86,
-      400
-    );
+    introLines.forEach((line, index) => {
+      ctx.fillText(line, 86, introY + index * 32);
+    });
 
     ctx.fillStyle = "#101E32";
     ctx.font = "bold 34px sans-serif";
-    ctx.fillText(displayHostelName, 86, 452);
+    hostelLines.forEach((line, index) => {
+      ctx.fillText(line, 86, hostelY + index * 40);
+    });
 
     // Owner photo on top-right of body
     const ownerImg = member.ownerPhotoDocumentId
@@ -338,38 +455,40 @@ export function DigitalCertificate({
 
     // Metadata box
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(86, 510, 940, 200);
+    ctx.fillRect(86, metadataTop, 940, metadataHeight);
     ctx.strokeStyle = "#E5E7EB";
     ctx.lineWidth = 2;
-    ctx.strokeRect(86, 510, 940, 200);
+    ctx.strokeRect(86, metadataTop, 940, metadataHeight);
 
-    const drawMeta = (label: string, val: string, x: number, y: number) => {
+    const drawMeta = (
+      label: string,
+      val: string,
+      x: number,
+      y: number,
+      maxWidth: number,
+    ) => {
       ctx.fillStyle = "#687586";
       ctx.font = "bold 17px sans-serif";
       ctx.fillText(label.toUpperCase(), x, y);
       ctx.fillStyle = "#101E32";
       ctx.font = "bold 24px sans-serif";
-      ctx.fillText(val, x, y + 34);
+      wrapCanvasText(ctx, val, maxWidth).forEach((textLine, index) => {
+        ctx.fillText(textLine, x, y + 34 + index * 28);
+      });
     };
 
     drawMeta(
       certificateNo !== membershipNo
         ? "Certificate / Member ID"
         : "Membership Number",
-      certificateNo !== membershipNo
-        ? `${certificateNo} (${membershipNo})`
-        : membershipNo,
+      certificateNumberText,
       118,
-      558
+      metadataTop + 38,
+      410,
     );
-    drawMeta("District & Area", `${displayDistrict} — ${displayArea}`, 480, 558);
-    drawMeta("Approval Date", approvalDate, 118, 650);
-    drawMeta(
-      member.subscriptionTier === "ELITE_LIFETIME" ? "Validity" : "Valid Until",
-      validityDate,
-      480,
-      650
-    );
+    drawMeta("District & Area", districtAreaText, 570, metadataTop + 38, 410);
+    drawMeta("Approval Date", approvalDate, 118, secondLabelY, 410);
+    drawMeta(validityLabel, validityDate, 570, secondLabelY, 410);
 
     // QR Code on bottom-right
     const qrCanvas = qrCanvasWrapRef.current?.querySelector("canvas");
@@ -388,31 +507,31 @@ export function DigitalCertificate({
     // Signature Area (President, Secretary, Treasurer)
     ctx.fillStyle = "#101E32";
     ctx.font = "italic 24px Georgia, serif";
-    ctx.fillText("A. Seetharaman", 96, 848);
-    ctx.fillText("R. V. Subbaiah", 486, 848);
-    ctx.fillText("G. Karthick", 876, 848);
+    ctx.fillText("A. Seetharaman", 96, signatureNameY);
+    ctx.fillText("R. V. Subbaiah", 486, signatureNameY);
+    ctx.fillText("G. Karthick", 876, signatureNameY);
 
     ctx.strokeStyle = "#101E32";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(96, 862);
-    ctx.lineTo(376, 862);
-    ctx.moveTo(486, 862);
-    ctx.lineTo(766, 862);
-    ctx.moveTo(876, 862);
-    ctx.lineTo(1156, 862);
+    ctx.moveTo(96, signatureNameY + 14);
+    ctx.lineTo(376, signatureNameY + 14);
+    ctx.moveTo(486, signatureNameY + 14);
+    ctx.lineTo(766, signatureNameY + 14);
+    ctx.moveTo(876, signatureNameY + 14);
+    ctx.lineTo(1156, signatureNameY + 14);
     ctx.stroke();
 
     ctx.fillStyle = "#101E32";
     ctx.font = "bold 20px sans-serif";
-    ctx.fillText("State President", 96, 894);
-    ctx.fillText("State Secretary", 486, 894);
-    ctx.fillText("State Treasurer", 876, 894);
+    ctx.fillText("State President", 96, signatureNameY + 46);
+    ctx.fillText("State Secretary", 486, signatureNameY + 46);
+    ctx.fillText("State Treasurer", 876, signatureNameY + 46);
     ctx.fillStyle = "#687586";
     ctx.font = "15px sans-serif";
-    ctx.fillText("Authorized Signatory — TNHOA", 96, 920);
-    ctx.fillText("Verification Seal — TNHOA", 486, 920);
-    ctx.fillText("Digital Signature — TNHOA", 876, 920);
+    ctx.fillText("Authorized Signatory — TNHOA", 96, signatureNameY + 72);
+    ctx.fillText("Verification Seal — TNHOA", 486, signatureNameY + 72);
+    ctx.fillText("Digital Signature — TNHOA", 876, signatureNameY + 72);
 
     return canvas.toDataURL("image/png");
   };
@@ -443,7 +562,7 @@ export function DigitalCertificate({
         return;
       }
       win.document.write(
-        `<!doctype html><html><head><title>TNHOA Certificate - ${membershipNo}</title><style>@page{size:landscape;margin:10mm;}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-width:100%;max-height:95vh;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA Certificate" onload="window.print()" /></body></html>`
+        `<!doctype html><html><head><title>TNHOA Certificate - ${membershipNo}</title><style>@page{size:landscape;margin:10mm;}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-width:100%;max-height:95vh;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA Certificate" onload="window.print()" /></body></html>`,
       );
       win.document.close();
     } finally {
@@ -452,7 +571,13 @@ export function DigitalCertificate({
   };
 
   return (
-    <div className={actionMode === "row-actions" ? "inline-flex flex-wrap gap-1.5" : "space-y-4"}>
+    <div
+      className={
+        actionMode === "row-actions"
+          ? "inline-flex flex-wrap gap-1.5"
+          : "space-y-4"
+      }
+    >
       {/* Hidden QR canvas used for crisp PNG export */}
       <div ref={qrCanvasWrapRef} className="sr-only" aria-hidden="true">
         <QRCodeCanvas value={qrValue} size={180} level="M" fgColor="#101E32" />
@@ -474,7 +599,13 @@ export function DigitalCertificate({
         />
       )}
 
-      <div className={actionMode === "row-actions" ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2.5"}>
+      <div
+        className={
+          actionMode === "row-actions"
+            ? "flex flex-wrap gap-1.5"
+            : "flex flex-wrap gap-2.5"
+        }
+      >
         <Button
           type="button"
           variant="outline"
@@ -482,7 +613,9 @@ export function DigitalCertificate({
           onClick={() => setPreviewOpen(true)}
         >
           <Eye className="h-3.5 w-3.5" />
-          <span>{actionMode === "row-actions" ? "View Certificate" : "Full Preview"}</span>
+          <span>
+            {actionMode === "row-actions" ? "View Certificate" : "Full Preview"}
+          </span>
         </Button>
         <Button
           type="button"
@@ -492,7 +625,11 @@ export function DigitalCertificate({
           onClick={handleDownload}
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{actionMode === "row-actions" ? "Download Cert" : "Download Certificate"}</span>
+          <span>
+            {actionMode === "row-actions"
+              ? "Download Cert"
+              : "Download Certificate"}
+          </span>
         </Button>
         {actionMode === "full" && (
           <Button

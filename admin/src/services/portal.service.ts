@@ -1,6 +1,7 @@
 import { apiRequest, apiUrl } from "@/services/api-client";
 import { getOriginalFileFromIdb } from "@/lib/indexedDbFiles";
 import type { AuthUser } from "@/services/auth.service";
+import { attendanceService } from "@/services/attendance.service";
 import type { AreaAdminDocUploadInput } from "@/services/areaDocument.service";
 import { membershipService } from "@/services/membership.service";
 import { canManageMeetingAttendance } from "@/lib/portalHelpers";
@@ -25,6 +26,16 @@ interface PageResult<T> {
   total: number;
   page: number;
   limit: number;
+}
+
+interface MeetingAttendanceCounts {
+  expectedCount: number;
+  attendedCount: number;
+}
+
+interface MeetingAttendanceSnapshot {
+  records: AttendanceRecord[];
+  counts: Map<string, MeetingAttendanceCounts>;
 }
 
 interface ApiArea {
@@ -58,6 +69,7 @@ interface ApiAdministrator {
   memberIdNumber?: string;
   profilePhotoDocument?: string;
   profilePhotoUrl?: string;
+  createdAt?: string;
 }
 
 interface ApiHostel {
@@ -131,6 +143,8 @@ export interface ApiMeeting {
   attendanceStatus?: "NOT_STARTED" | "OPEN" | "CLOSED";
   attendanceStartedAt?: string;
   attendanceStoppedAt?: string;
+  expectedCount?: number;
+  attendedCount?: number;
   createdAt?: string;
 }
 
@@ -397,8 +411,8 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
       : item.imageUrl?.startsWith("data:")
         ? undefined
         : item.imageUrl,
-    expectedCount: 0,
-    attendedCount: 0,
+    expectedCount: item.expectedCount ?? 0,
+    attendedCount: item.attendedCount ?? 0,
     createdByRole: creatorRole ?? "UNKNOWN",
     createdById: item.createdById ?? creator?.id ?? creator?._id,
     createdByName: creatorName ?? "Organizer unavailable",
@@ -611,10 +625,12 @@ function mapAreaAdmin(item: {
   memberIdNumber?: string;
   profilePhotoDocument?: string;
   profilePhotoUrl?: string;
+  createdAt?: string;
 }): AreaAdminAssignment {
   const assignedAreas = item.assignedAreas ?? [];
   return {
     id: idOf(item),
+    createdAt: item.createdAt,
     name: item.ownerName,
     email: item.email,
     phone: item.phone,
@@ -689,10 +705,14 @@ export const portalService = {
       hostels,
       user
     );
-    const attendance =
+    const attendanceSnapshot =
       user.role === "MEMBER"
-        ? []
+        ? { records: [], counts: new Map<string, MeetingAttendanceCounts>() }
         : await this.listAttendance(meetings, licenseSnapshot.members, user);
+    const meetingsWithAttendance = meetings.map((meeting) => {
+      const counts = attendanceSnapshot.counts.get(meeting.id);
+      return counts ? { ...meeting, ...counts } : meeting;
+    });
     return {
       areas: areas.map((area) => ({
         ...area,
@@ -706,12 +726,12 @@ export const portalService = {
       districts,
       members: licenseSnapshot.members,
       hostels: licenseSnapshot.hostels,
-      meetings,
+      meetings: meetingsWithAttendance,
       notifications,
       areaAdmins,
       areaAdminDocuments,
       administrators,
-      attendance,
+      attendance: attendanceSnapshot.records,
     };
   },
 
@@ -800,6 +820,7 @@ export const portalService = {
     }>("/admin/administrators");
     return items.map((item) => ({
       id: idOf(item),
+      createdAt: item.createdAt,
       memberIdNumber: item.memberIdNumber,
       profilePhotoUrl: item.profilePhotoUrl
         ? apiUrl(item.profilePhotoUrl)
@@ -838,6 +859,7 @@ export const portalService = {
     const { items } = await apiRequest<{ items: ApiAdministrator[] }>("/admin/state-admins");
     return items.map((item) => ({
       id: idOf(item),
+      createdAt: item.createdAt,
       memberIdNumber: item.memberIdNumber,
       profilePhotoUrl: item.profilePhotoUrl
         ? apiUrl(item.profilePhotoUrl)
@@ -1012,23 +1034,47 @@ export const portalService = {
   async listAttendance(
     meetings: MeetingRecord[],
     members: MemberAccount[],
-    user: AuthUser
-  ): Promise<AttendanceRecord[]> {
+    user: Pick<AuthUser, "id" | "role">
+  ): Promise<MeetingAttendanceSnapshot> {
     const manageableMeetings = meetings.filter((meeting) =>
       canManageMeetingAttendance(meeting, user)
     );
     const results = await Promise.all(
       manageableMeetings.map(async (meeting) => {
-        const { items } = await apiRequest<{
-          items: Array<{
-            member: string | { id?: string; _id?: string; ownerName?: string };
-            status: AttendanceStatus;
-          }>;
-        }>(`/meetings/${encodeURIComponent(meeting.id)}/attendance`);
-        return items.map((item) => mapAttendance(meeting, item, members));
+        const report = await attendanceService.getReport(meeting.id);
+        return { meeting, report };
       })
     );
-    return results.flat();
+    const counts = new Map<string, MeetingAttendanceCounts>();
+    const records = results.flatMap(({ meeting, report }) => {
+      counts.set(meeting.id, {
+        expectedCount: report.counts.totalEligible,
+        attendedCount: report.counts.present,
+      });
+      return report.items
+        .filter((item) => item.attendanceId)
+        .map((item) => mapAttendance(meeting, item, members));
+    });
+    return { records, counts };
+  },
+
+  async refreshMeetings(
+    user: Pick<AuthUser, "id" | "role">,
+    meetingId?: string
+  ): Promise<MeetingRecord[]> {
+    const meetings = await this.listMeetings();
+    const meetingsToRefresh = meetingId
+      ? meetings.filter((meeting) => meeting.id === meetingId)
+      : meetings;
+    const attendanceSnapshot = await this.listAttendance(
+      meetingsToRefresh,
+      [],
+      user
+    );
+    return meetings.map((meeting) => {
+      const counts = attendanceSnapshot.counts.get(meeting.id);
+      return counts ? { ...meeting, ...counts } : meeting;
+    });
   },
 
   async createEnquiry(input: {

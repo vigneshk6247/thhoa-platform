@@ -232,7 +232,7 @@ export default function AdminExecutivesPage() {
       subtitle="Manage statewide designations and Area Admin assignments. State Admins have read-only access and can schedule meetings."
     >
       <div className="space-y-6">
-        <section className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+        <section className="rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-6 xl:p-8">
           <div className="flex items-center gap-3 border-b border-[#E5E7EB] pb-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
               <Shield className="h-5 w-5" />
@@ -322,8 +322,8 @@ export default function AdminExecutivesPage() {
               {stateAdmins.map((admin) => (
                 <article key={admin.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] p-4">
                   <div className="min-w-0">
-                    <p className="truncate font-bold text-[#101E32]">{admin.name}</p>
-                    <p className="truncate text-xs text-[#687586]">{admin.email}</p>
+                    <p className="break-words font-bold text-[#101E32]">{admin.name}</p>
+                    <p className="break-all text-xs text-[#687586]">{admin.email}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Badge variant="teal">
                         {STATE_ADMIN_DESIGNATIONS.find((item) => item.value === admin.designation)?.label ?? "Admin"}
@@ -370,7 +370,7 @@ export default function AdminExecutivesPage() {
         </section>
 
         {/* Select Area & Assign from Area Members */}
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-6 xl:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-4">
             <div className="flex items-center gap-2.5">
               <UserCog className="h-5 w-5 text-[#147D78]" />
@@ -505,7 +505,7 @@ export default function AdminExecutivesPage() {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F4F2ED]">
                           <MemberProfilePhoto
                             member={member}
@@ -516,12 +516,12 @@ export default function AdminExecutivesPage() {
                           />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="truncate font-heading text-sm font-extrabold text-[#101E32]">
+                          <h3 className="break-words font-heading text-sm font-extrabold text-[#101E32]">
                             {member.ownerName}
                           </h3>
-                          <p className="flex items-center gap-1 truncate text-xs font-semibold text-[#147D78]">
+                          <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-[#147D78]">
                             <Building2 className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{member.hostelName}</span>
+                            <span className="break-words">{member.hostelName}</span>
                           </p>
                           <p className="mt-0.5 font-mono text-[11px] text-[#687586]">
                             {member.membershipNumber ?? member.applicationRef}
@@ -535,7 +535,7 @@ export default function AdminExecutivesPage() {
                       <div className="space-y-0.5 text-xs text-[#687586]">
                         <p className="flex items-center gap-1.5">
                           <Mail className="h-3.5 w-3.5 text-[#147D78]" />
-                          <span className="truncate">{member.email}</span>
+                          <span className="break-all">{member.email}</span>
                         </p>
                         <p className="flex items-center gap-1.5">
                           <Phone className="h-3.5 w-3.5 text-[#147D78]" />
@@ -578,7 +578,7 @@ export default function AdminExecutivesPage() {
 
         {/* Manage Multiple Assigned Areas Inline Panel */}
         {managingAreasTarget && (
-          <div className="rounded-3xl border border-[#147D78]/40 bg-white p-6 shadow-md space-y-4">
+          <div className="space-y-4 rounded-3xl border border-[#147D78]/40 bg-white p-4 shadow-md sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
               <div>
                 <h3 className="font-heading text-base font-extrabold text-[#101E32]">
@@ -675,7 +675,7 @@ export default function AdminExecutivesPage() {
             return (
               <article
                 key={exec.id}
-                className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-2xs"
+                className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-6"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">

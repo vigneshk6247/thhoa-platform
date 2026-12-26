@@ -164,6 +164,7 @@ export interface BackendApplication {
     memberIdNumber?: string;
     role?: AuthUser["role"];
     profilePhotoDocument?: string;
+    createdAt?: string;
   } | null;
   applicationRef: string;
   ownerName: string;
@@ -303,7 +304,8 @@ export function mapBackendApplication(
     applicationStatus: application.applicationStatus,
     paymentStatus: application.paymentStatus,
     membershipStatus: application.membershipStatus,
-    registrationDate: submittedAt.slice(0, 10),
+    registrationDate:
+      (applicationUser?.createdAt ?? user?.createdAt)?.slice(0, 10) ?? "",
     submittedAt,
     paidAt: application.paidAt,
     approvedAt: application.reviewedAt,

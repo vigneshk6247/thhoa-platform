@@ -684,11 +684,10 @@ export default function MemberMeetingsPage() {
                       <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                       <div>
                         <p className="font-bold text-[#101E32]">
-                          Attendance Info
+                          Present / Total
                         </p>
                         <p className="mt-0.5 text-[#687586]">
-                          {meeting.attendedCount} attended /{" "}
-                          {meeting.expectedCount} expected
+                          {meeting.attendedCount}/{meeting.expectedCount}
                         </p>
                       </div>
                     </div>

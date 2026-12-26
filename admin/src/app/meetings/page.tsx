@@ -23,7 +23,8 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function AdminMeetingsPage() {
-  const { activeAdmin, areas, meetings, updateMeeting } = usePortal();
+  const { activeAdmin, areas, meetings, updateMeeting, refreshMeetings } =
+    usePortal();
   const meetingAreaOptions = getUniqueAreaRecords(areas);
   const [editingMeeting, setEditingMeeting] = useState<MeetingRecord | null>(
     null
@@ -48,6 +49,22 @@ export default function AdminMeetingsPage() {
   const [customLogoPreview, setCustomLogoPreview] = useState<string | null>(null);
   const [removeCustomLogo, setRemoveCustomLogo] = useState(false);
   const logoPreviewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void refreshMeetings().catch((error: unknown) => {
+      if (active) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh meeting attendance totals."
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshMeetings]);
 
   useEffect(() => {
     return () => {
@@ -472,7 +489,7 @@ export default function AdminMeetingsPage() {
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <Users className="h-3.5 w-3.5 text-[#147D78]" />
-                        {m.attendedCount}/{m.expectedCount} attended
+                        Present / Total: {m.attendedCount}/{m.expectedCount}
                       </span>
                     </div>
                   </div>

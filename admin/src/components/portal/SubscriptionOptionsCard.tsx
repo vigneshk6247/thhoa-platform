@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   CreditCard,
   Crown,
@@ -40,6 +41,9 @@ export function SubscriptionOptionsCard({
 
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
+  const [payingRegistration, setPayingRegistration] = useState(false);
+  const [registrationPaymentMessage, setRegistrationPaymentMessage] =
+    useState<string | null>(null);
   const [elitePlan, setElitePlan] = useState<{
     fee: number;
     paymentMode: "razorpay";
@@ -111,6 +115,105 @@ export function SubscriptionOptionsCard({
       setPurchasing(false);
     }
   };
+
+  const handleRegistrationPayment = async () => {
+    if (!activeMember?.backendApplicationId) {
+      const message =
+        "Your registration application could not be found. Please contact TNHOA support.";
+      setRegistrationPaymentMessage(message);
+      toast.error(message);
+      return;
+    }
+
+    setRegistrationPaymentMessage(null);
+    setPayingRegistration(true);
+    try {
+      const order = await paymentService.createApplicationOrder(
+        activeMember.backendApplicationId
+      );
+      await startRazorpayCheckout(
+        order,
+        async () => {
+          await refreshCurrentSession();
+          toast.success("Payment verified. Your application is awaiting approval.");
+        },
+        async () => {
+          await paymentService.cancelPayment(order.paymentId).catch(() => undefined);
+          toast.info("Payment cancelled.");
+        }
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not start registration payment.";
+      setRegistrationPaymentMessage(message);
+      toast.error(message);
+    } finally {
+      setPayingRegistration(false);
+    }
+  };
+
+  if (
+    mode === "member" &&
+    activeMember &&
+    activeMember.paymentStatus !== "SUCCESS"
+  ) {
+    return (
+      <section className="rounded-3xl border border-[#D6A94F]/50 bg-white p-5 shadow-2xs sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#D6A94F]/15 text-[#9B721D]">
+                <CreditCard className="h-5 w-5" />
+              </span>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Registration Payment Pending
+              </h2>
+              <Badge variant="gold">{activeMember.paymentStatus ?? "UNPAID"}</Badge>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[#687586]">
+              Complete your membership registration payment to continue with
+              document verification and approval.
+            </p>
+            <p className="mt-2 break-all text-xs font-semibold text-[#147D78]">
+              Application Ref: {activeMember.applicationRef}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="gold"
+            className="w-full sm:w-auto"
+            disabled={payingRegistration || elitePlan?.razorpayConfigured === false}
+            onClick={() => void handleRegistrationPayment()}
+          >
+            {payingRegistration ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Opening secure payment…</span>
+              </>
+            ) : (
+              <>
+                <CreditCard className="h-4 w-4" />
+                <span>Pay Now</span>
+              </>
+            )}
+          </Button>
+        </div>
+        {elitePlan?.razorpayConfigured === false && (
+          <p role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            Online payments are temporarily unavailable. Please contact the
+            association office.
+          </p>
+        )}
+        {registrationPaymentMessage && (
+          <p role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            {registrationPaymentMessage}
+          </p>
+        )}
+      </section>
+    );
+  }
 
   // All Admin / Area Admin / Super Admin & Promoted Area Admin views: Lifetime Subscription Member (no switch option)
   if (isOfficialLifetimeMember || currentTier === "ELITE_LIFETIME") {

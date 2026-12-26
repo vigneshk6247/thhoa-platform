@@ -20,8 +20,23 @@ function matchingExecutiveAreas(assignedAreas, areas) {
   )];
 }
 
+function summarizeAttendanceCounts(eligibleMemberIds, attendanceRecords) {
+  const eligibleIds = new Set(eligibleMemberIds.map(String));
+  const presentIds = new Set(
+    attendanceRecords
+      .filter((record) => record.status === "PRESENT")
+      .map((record) => String(record.member))
+      .filter((memberId) => eligibleIds.has(memberId))
+  );
+  return {
+    expectedCount: eligibleIds.size,
+    attendedCount: presentIds.size,
+  };
+}
+
 module.exports = {
   areaExecutiveFilter,
   meetingIncludesMembers,
   matchingExecutiveAreas,
+  summarizeAttendanceCounts,
 };

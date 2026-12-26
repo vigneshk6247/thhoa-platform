@@ -9,6 +9,7 @@ const {
   District,
   MembershipApplication,
   Membership,
+  Payment,
   Hostel,
   Document,
   User,
@@ -19,7 +20,11 @@ const {
 const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { dispatchNotifications } = require("../notificationDispatch");
 const { canAccessPrivateDocument } = require("../documentAccess");
-const { hydrateApplicationsPlan, reconcileApplicationPlan } = require("../membershipPlan");
+const {
+  getMembershipValidityDate,
+  hydrateApplicationsPlan,
+  reconcileApplicationPlan,
+} = require("../membershipPlan");
 const {
   singleUpload,
   createDocumentRecord,
@@ -136,7 +141,7 @@ router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, re
       hostelCategory: application.hostelCategory,
       area: application.area,
       district: application.district,
-      registrationDate: application.createdAt?.toISOString?.(),
+      registrationDate: req.user.createdAt?.toISOString?.(),
       membershipStatus: application.membershipStatus,
       status: application.applicationStatus,
     },
@@ -147,7 +152,7 @@ router.post("/", allowRoles("MEMBER", "AREA_ADMIN"), asyncHandler(async (req, re
 router.get("/mine", asyncHandler(async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const applications = await MembershipApplication.find({ user: req.user._id })
-    .populate("user", "memberIdNumber")
+    .populate("user", "memberIdNumber createdAt")
     .sort({ createdAt: -1 });
   await hydrateApplicationsPlan(applications);
   await reconcileApplicationPlan(req.user._id);
@@ -349,7 +354,7 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
   }
   const [applications, total] = await Promise.all([
     MembershipApplication.find(filter)
-      .populate("user", "memberIdNumber role profilePhotoDocument")
+      .populate("user", "memberIdNumber role profilePhotoDocument createdAt")
       .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(filter),
   ]);
@@ -359,10 +364,6 @@ router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHand
 }));
 
 router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, res) => {
-  const { validityDate: requestedValidity } = parse(
-    z.object({ validityDate: z.coerce.date().optional() }),
-    req.body
-  );
   const session = await mongoose.startSession();
   let application;
   try {
@@ -374,11 +375,31 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
         paymentStatus: "SUCCESS",
       }).session(session);
       if (!current) throw new HttpError(409, "Application is not eligible for approval.");
+      const registrationPayment =
+        current.subscriptionTier === "ELITE_LIFETIME"
+          ? null
+          : await Payment.findOne({
+              application: current._id,
+              purpose: "APPLICATION",
+              status: "SUCCESS",
+            })
+              .sort({ paidAt: -1, processedAt: -1 })
+              .session(session);
+      const paidAt =
+        current.paidAt ??
+        registrationPayment?.paidAt;
+      if (current.subscriptionTier !== "ELITE_LIFETIME" && !paidAt) {
+        throw new HttpError(409, "The registration payment date is missing.");
+      }
+      const profile = await User.findById(current.user)
+        .select("createdAt")
+        .session(session);
+      if (!profile) throw new HttpError(404, "Member profile not found.");
       const membershipNumber = `TNHOA-M-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-      const defaultValidity = new Date(now);
-      defaultValidity.setUTCFullYear(defaultValidity.getUTCFullYear() + 1);
-      const validityDate = requestedValidity ||
-        (current.subscriptionTier === "ELITE_LIFETIME" ? undefined : defaultValidity);
+      const validityDate = getMembershipValidityDate(
+        current.subscriptionTier,
+        paidAt,
+      );
       application = await MembershipApplication.findOneAndUpdate(
         { _id: req.params.applicationId, applicationStatus: "PENDING_APPROVAL", paymentStatus: "SUCCESS" },
         {
@@ -435,7 +456,7 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
         membershipNumber: application.membershipNumber,
         tier: application.subscriptionTier,
         status: "ACTIVE",
-        activatedAt: now,
+        activatedAt: paidAt ?? now,
         validityDate: application.validityDate,
         branchIds: [hostel._id],
       }], { session });
@@ -459,7 +480,7 @@ router.post("/admin/:applicationId/approve", allowRoles("SUPER_ADMIN"), asyncHan
           membershipStatus: application.membershipStatus,
           status: application.applicationStatus,
           validityDate: application.validityDate?.toISOString?.(),
-          registrationDate: application.createdAt?.toISOString?.(),
+          registrationDate: profile.createdAt?.toISOString?.(),
           area: application.area,
         },
         session,
@@ -480,6 +501,7 @@ router.post("/admin/:applicationId/reject", allowRoles("SUPER_ADMIN"), asyncHand
     { returnDocument: "after", runValidators: true }
   );
   if (!application) throw new HttpError(409, "Application is not awaiting review.");
+  const profile = await User.findById(application.user).select("createdAt");
   await dispatchNotifications({
     recipients: [{ _id: application.user, targetRole: "MEMBER" }],
     eventKey: `membership-rejected:${application.id}`,
@@ -498,7 +520,7 @@ router.post("/admin/:applicationId/reject", allowRoles("SUPER_ADMIN"), asyncHand
       membershipId: application.membershipNumber,
       membershipStatus: application.membershipStatus,
       status: application.applicationStatus,
-      registrationDate: application.createdAt?.toISOString?.(),
+      registrationDate: profile?.createdAt?.toISOString?.(),
       area: application.area,
     },
   });

@@ -201,6 +201,7 @@ interface PortalContextValue {
   markAllNotificationsReadForMember: (member: MemberAccount) => Promise<void>;
   markAllNotificationsReadForAdmin: (admin: AdminUser) => Promise<void>;
   refreshNotifications: () => Promise<void>;
+  refreshMeetings: (meetingId?: string) => Promise<void>;
   refreshCurrentSession: () => Promise<void>;
   submitMemberLicense: (
     memberId: string,
@@ -264,7 +265,6 @@ interface PortalContextValue {
 const PortalContext = createContext<PortalContextValue | null>(null);
 
 function createMemberFromUser(user: AuthUser): MemberAccount {
-  const today = new Date().toISOString();
   return {
     id: user.id,
     ownerName: user.ownerName,
@@ -280,7 +280,7 @@ function createMemberFromUser(user: AuthUser): MemberAccount {
     applicationStatus: "DRAFT",
     paymentStatus: "UNPAID",
     membershipStatus: "INACTIVE",
-    registrationDate: today.slice(0, 10),
+    registrationDate: user.createdAt?.slice(0, 10) ?? "",
     documents: {},
   };
 }
@@ -378,6 +378,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           setActiveAdmin({
             id: user.id,
             memberIdNumber: user.memberIdNumber,
+            createdAt: user.createdAt,
             name: user.ownerName,
             email: user.email,
             phone: user.phone,
@@ -479,6 +480,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hasPortalSession, refreshNotifications]);
 
+  const refreshMeetings = useCallback(async (meetingId?: string) => {
+    if (!activeAdmin) {
+      setMeetings(await portalService.listMeetings());
+      return;
+    }
+    setMeetings(await portalService.refreshMeetings(activeAdmin, meetingId));
+  }, [activeAdmin]);
+
   const getDocumentMetaWithMemoryPreview = useCallback(
     (member: MemberAccount) => {
       const previewMap = inMemoryPreviewsRef.current.get(member.id) ?? {};
@@ -538,6 +547,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setActiveAdmin({
       id: user.id,
       memberIdNumber: user.memberIdNumber,
+      createdAt: user.createdAt,
       name: user.ownerName,
       email: user.email,
       phone: user.phone,
@@ -890,6 +900,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         const admin: AdminUser = {
           id: user.id,
           memberIdNumber: user.memberIdNumber,
+          createdAt: user.createdAt,
           name: user.ownerName,
           email: user.email,
           phone: user.phone,
@@ -1718,6 +1729,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsReadForMember,
       markAllNotificationsReadForAdmin,
       refreshNotifications,
+      refreshMeetings,
       refreshCurrentSession,
       submitMemberLicense,
       approveFirstTimeLicense,
@@ -1777,6 +1789,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsReadForMember,
       markAllNotificationsReadForAdmin,
       refreshNotifications,
+      refreshMeetings,
       refreshCurrentSession,
       submitMemberLicense,
       approveFirstTimeLicense,

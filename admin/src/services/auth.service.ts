@@ -9,6 +9,7 @@ export interface AuthUser {
   role: "MEMBER" | "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
   designation?: string;
   memberIdNumber?: string;
+  createdAt?: string;
   profilePhotoUrl?: string;
   assignedAreas?: string[];
   scope?: AdminScope;

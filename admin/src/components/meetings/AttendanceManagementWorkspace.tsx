@@ -44,7 +44,7 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 export default function AttendanceManagementWorkspace() {
-  const { activeAdmin, meetings } = usePortal();
+  const { activeAdmin, meetings, refreshMeetings } = usePortal();
   const manageableMeetings = useMemo(
     () => meetings.filter((meeting) => canManageMeetingAttendance(meeting, activeAdmin)),
     [activeAdmin, meetings]
@@ -86,6 +86,21 @@ export default function AttendanceManagementWorkspace() {
       setReportError(messageOf(error, "Could not load this meeting's attendance."));
     }
   }, [activeMeetingId]);
+
+  const refreshMeetingSummary = async (): Promise<boolean> => {
+    try {
+      await refreshMeetings(activeMeetingId);
+      return true;
+    } catch (error) {
+      toast.error(
+        `Attendance was saved, but meeting totals could not refresh: ${messageOf(
+          error,
+          "please reload the Meetings Overview."
+        )}`
+      );
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!activeMeetingId) return;
@@ -177,7 +192,7 @@ export default function AttendanceManagementWorkspace() {
       setScannedMember(null);
       setConfirmIdentity(false);
       await refreshReport();
-      toast.success("Attendance recorded.");
+      if (await refreshMeetingSummary()) toast.success("Attendance recorded.");
     } catch (error) {
       toast.error(messageOf(error, "Could not record attendance."));
     }
@@ -192,7 +207,7 @@ export default function AttendanceManagementWorkspace() {
       setManualIdentifier("");
       setManualReason("");
       await refreshReport();
-      toast.success("Manual attendance recorded.");
+      if (await refreshMeetingSummary()) toast.success("Manual attendance recorded.");
     } catch (error) {
       toast.error(messageOf(error, "Could not record manual attendance."));
     }
@@ -211,7 +226,7 @@ export default function AttendanceManagementWorkspace() {
       setCorrectionTarget(null);
       setCorrectionReason("");
       await refreshReport();
-      toast.success("Attendance correction saved.");
+      if (await refreshMeetingSummary()) toast.success("Attendance correction saved.");
     } catch (error) {
       toast.error(messageOf(error, "Could not correct attendance."));
     }
@@ -339,8 +354,10 @@ export default function AttendanceManagementWorkspace() {
 
             <section aria-live="polite" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-2xl bg-[#147D78]/10 p-4">
-                <p className="text-xs font-bold uppercase text-[#147D78]">Present</p>
-                <p className="mt-1 text-2xl font-extrabold text-[#101E32]">{report?.counts.present ?? 0}</p>
+                <p className="text-xs font-bold uppercase text-[#147D78]">Present / Total</p>
+                <p className="mt-1 text-2xl font-extrabold text-[#101E32]">
+                  {report?.counts.present ?? 0}/{report?.counts.totalEligible ?? 0}
+                </p>
               </div>
               <div className="rounded-2xl bg-red-50 p-4">
                 <p className="text-xs font-bold uppercase text-red-700">Absent</p>

@@ -26,7 +26,7 @@ export function SiteChrome({
     return (
       <main
         id="main-content"
-        className="min-h-screen flex-1 bg-[#F4F2ED]"
+        className="min-h-screen w-full min-w-0 flex-1 bg-[#F4F2ED]"
       >
         {children}
       </main>

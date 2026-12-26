@@ -276,17 +276,10 @@ paths:
   /api/v1/applications/admin/{applicationId}/approve:
     post:
       tags: [Applications]
-      summary: Approve a paid membership application (Super Admin only)
+      summary: Approve a paid membership application using its verified payment date
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: applicationId, required: true, schema: { type: string } }
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                validityDate: { type: string, format: date-time }
       responses:
         "200": { description: Membership activated and primary hostel created }
         "403": { description: Super Admin required }
@@ -601,14 +594,14 @@ paths:
   /api/v1/meetings:
     get:
       tags: [Meetings]
-      summary: List meetings; Area Admin results are limited to assigned areas
+      summary: List meetings with eligible and present attendance counts; Area Admin results are limited to assigned areas
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: query, name: page, schema: { type: integer } }
         - { in: query, name: limit, schema: { type: integer, maximum: 100 } }
         - { in: query, name: status, schema: { type: string, enum: [UPCOMING, COMPLETED, CANCELLED] } }
       responses:
-        "200": { description: Meeting list }
+        "200": { description: Meeting list with expectedCount and attendedCount for each visible meeting }
     post:
       tags: [Meetings]
       summary: Schedule an area or statewide meeting

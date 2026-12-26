@@ -338,6 +338,7 @@ export interface AdminScope {
 export interface AdminUser {
   id: string;
   memberIdNumber?: string;
+  createdAt?: string;
   designation?: string;
   profilePhotoUrl?: string;
   name: string;
@@ -357,6 +358,7 @@ export interface AdminUser {
 
 export interface AreaAdminAssignment {
   id: string;
+  createdAt?: string;
   memberId?: string;
   name: string;
   email: string;

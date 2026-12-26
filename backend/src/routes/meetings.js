@@ -10,6 +10,7 @@ const {
   areaExecutiveFilter,
   meetingIncludesMembers,
   matchingExecutiveAreas,
+  summarizeAttendanceCounts,
 } = require("../meetingEligibility");
 const {
   singleUpload,
@@ -243,7 +244,7 @@ async function findEligibleAttendanceMember(identifier, meeting) {
   return getEligibleAttendanceMember(user, meeting);
 }
 
-async function findEligibleAttendanceMembers(meeting) {
+async function findEligibleAttendanceMembers(meeting, { includePhotos = true } = {}) {
   const now = new Date();
   const byUser = new Map();
   const applicationOwners = new Map();
@@ -276,7 +277,7 @@ async function findEligibleAttendanceMembers(meeting) {
         };
         current.areas.add(application.area);
         current.applicationIds.push(application._id);
-        applicationOwners.set(String(application._id), userId);
+        if (includePhotos) applicationOwners.set(String(application._id), userId);
         byUser.set(userId, current);
       }
     }
@@ -317,7 +318,7 @@ async function findEligibleAttendanceMembers(meeting) {
     });
   }
 
-  const photoDocuments = applicationOwners.size
+  const photoDocuments = includePhotos && applicationOwners.size
     ? await Document.find({
         application: { $in: [...applicationOwners.keys()] },
         kind: "passportPhoto",
@@ -460,11 +461,54 @@ router.get("/", asyncHandler(async (req, res) => {
     Meeting.find(filter).populate("createdBy", "ownerName role").populate("customLogoDocument", "originalName").populate("imageDocument", "originalName").sort({ date: 1 }).skip(skip).limit(limit),
     Meeting.countDocuments(filter),
   ]);
-  const items = meetings.map((meeting) => {
+  const eligibleByScope = new Map();
+  const meetingAttendees = await Promise.all(meetings.map(async (meeting) => {
+    const areas = [...new Set(meetingAreas(meeting))].sort();
+    const scopeKey = JSON.stringify([
+      meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES",
+      areas,
+    ]);
+    let eligiblePromise = eligibleByScope.get(scopeKey);
+    if (!eligiblePromise) {
+      eligiblePromise = findEligibleAttendanceMembers(meeting, {
+        includePhotos: false,
+      });
+      eligibleByScope.set(scopeKey, eligiblePromise);
+    }
+    const eligibleMembers = await eligiblePromise;
+    return {
+      meeting,
+      eligibleMemberIds: eligibleMembers.map((member) => member.id),
+    };
+  }));
+  const attendanceScopes = meetingAttendees
+    .filter(({ eligibleMemberIds }) => eligibleMemberIds.length > 0)
+    .map(({ meeting, eligibleMemberIds }) => ({
+      meeting: meeting._id,
+      member: { $in: eligibleMemberIds },
+    }));
+  const presentRecords = attendanceScopes.length
+    ? await Attendance.find({
+        status: "PRESENT",
+        $or: attendanceScopes,
+      }).select("meeting member").lean()
+    : [];
+  const presentByMeeting = new Map();
+  for (const record of presentRecords) {
+    const meetingId = String(record.meeting);
+    const records = presentByMeeting.get(meetingId) ?? [];
+    records.push(record);
+    presentByMeeting.set(meetingId, records);
+  }
+  const items = meetingAttendees.map(({ meeting, eligibleMemberIds }) => {
     const creatorId = meeting.populated("createdBy") ?? meeting.createdBy?._id ?? meeting.createdBy;
     return {
       ...meeting.toObject(),
       createdById: creatorId ? String(creatorId) : undefined,
+      ...summarizeAttendanceCounts(
+        eligibleMemberIds,
+        presentByMeeting.get(String(meeting._id)) ?? []
+      ),
     };
   });
   res.json(pageResult(items, total, page, limit));

@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import {
   AlertCircle,
   ArrowRight,
-  ArrowUpRight,
   Eye,
   EyeOff,
   Loader2,
@@ -19,11 +18,9 @@ import {
 import { associationConfig } from "@/data/association";
 import { adminLoginSchema, type AdminLoginInput } from "@/schemas/membership";
 import { usePortal } from "@/components/providers/PortalProvider";
-import { Container } from "@/components/shared/Container";
 import { BannerBackdrop } from "@/components/shared/BannerBackdrop";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -56,58 +53,62 @@ export default function AdminLoginPage() {
     router.push(
       res.admin.role === "SUPER_ADMIN" || res.admin.role === "ADMIN"
         ? "/dashboard"
-        : "/area/dashboard"
+        : "/area/dashboard",
     );
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#0B1728]">
-      <BannerBackdrop variant="comingSoon" />
+    <main className="grid min-h-screen bg-[#F4F2ED] lg:grid-cols-2">
+      {/* Left Branding Panel */}
+      <section className="relative flex min-h-[300px] flex-col items-center justify-center overflow-hidden bg-[#0B1728] px-6 py-12 text-center sm:min-h-[400px] lg:min-h-screen">
+        <BannerBackdrop variant="comingSoon" />
 
-      {/* Standalone Admin Header */}
-      <header className="relative z-10 border-b border-white/10 bg-[#0B1728]/80 backdrop-blur-sm">
-        <Container className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1">
-              <Image
-                src={associationConfig.logo.src}
-                alt={associationConfig.logo.alt}
-                width={32}
-                height={32}
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <span className="block font-heading text-sm font-extrabold text-white">
-                TNHOA Admin Console
-              </span>
-              <span className="block text-[11px] text-[#D6A94F]">
-                Standalone Administration Portal
-              </span>
-            </div>
+        <div className="relative z-10 flex max-w-lg flex-col items-center">
+          <div className="mb-8 flex h-44 w-44 items-center justify-center sm:h-60 sm:w-60 lg:h-72 lg:w-72">
+            <Image
+              src={associationConfig.logo.src}
+              alt={associationConfig.logo.alt}
+              width={280}
+              height={280}
+              priority
+              className="h-full w-full object-contain"
+            />
           </div>
 
-          <Link
-            href="/"
-            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/15"
-          >
-            <span>Public Website</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-        </Container>
-      </header>
+          <h1 className="font-heading text-2xl font-extrabold text-white sm:text-3xl lg:text-4xl">
+            Tamil Nadu IT Hostel & PG Owners Welfare Association
+          </h1>
 
-      <section className="relative z-10 py-12 sm:py-16">
-        <Container className="max-w-4xl">
-          <div className="mb-8 text-center text-white">
-            <Badge variant="goldSolid">Separated From Member Login</Badge>
-            <h1 className="mt-3 font-heading text-3xl font-extrabold sm:text-4xl">
-              TNHOA Admin Portal Sign In
-            </h1>
-            <p className="mt-2 text-sm text-slate-300">
-              Dedicated role-based administration access for Area Admins and Super Admins.
+          <div className="mt-5 h-1 w-20 rounded-full bg-[#D6A94F]" />
+
+          <p className="mt-5 max-w-md text-sm leading-7 text-slate-300 sm:text-base">
+            Empowering Hostel & PG Owners Through Unity, Representation and
+            Collective Strength.
+          </p>
+
+          <span className="mt-8 rounded-full border border-[#D6A94F]/40 bg-[#D6A94F]/10 px-5 py-2 text-xs font-bold uppercase tracking-[0.2em] text-[#D6A94F]">
+            Administration Portal
+          </span>
+        </div>
+
+        <p className="absolute bottom-5 text-xs text-slate-400">
+          © {new Date().getFullYear()} TNHOA. All rights reserved.
+        </p>
+      </section>
+      
+
+      {/* Right Login Panel */}
+      <section className="flex min-h-[600px] flex-col justify-center px-4 py-12 sm:px-8 lg:min-h-screen lg:px-12 xl:px-20">
+        <div className="mx-auto w-full max-w-lg">
+          <div className="mb-8 text-center">
+            <h2 className="font-heading text-2xl font-extrabold text-[#101E32] sm:text-3xl">
+              Welcome Back
+            </h2>
+            <p className="mt-2 text-sm text-[#687586]">
+              Sign in to access your TNHOA administration dashboard.
             </p>
           </div>
+
           {activeAdmin && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#147D78]/40 bg-white p-5">
               <div>
@@ -126,141 +127,132 @@ export default function AdminLoginPage() {
                       : "/dashboard"
                   }
                 >
-                  Open Admin Dashboard
+                  Open Dashboard
                 </Link>
               </Button>
             </div>
           )}
 
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <div className="rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-sm sm:p-9">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
-                    <Shield className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h2 className="font-heading text-xl font-extrabold text-[#101E32]">
-                      Role-Based Admin Sign In
-                    </h2>
-                    <p className="text-xs text-[#687586]">
-                      Sign in with an administrator account provisioned by TNHOA.
-                    </p>
-                  </div>
-                </div>
+          <div className="rounded-3xl border border-[#E5E7EB] bg-white p-5 shadow-xl shadow-[#101E32]/5 sm:p-9">
+            <div className="mb-7 flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101E32] text-[#D6A94F]">
+                <Shield className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="font-heading text-xl font-extrabold text-[#101E32]">
+                  Admin Sign In
+                </h3>
+                <p className="text-xs text-[#687586]">
+                  Enter your administrator credentials.
+                </p>
+              </div>
+            </div>
 
-                {errorMsg && (
-                  <div
-                    role="alert"
-                    className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-700"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
+            {errorMsg && (
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
-                <form
-                  onSubmit={handleSubmit(onSubmit)}
-                  noValidate
-                  className="mt-6 space-y-4"
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              noValidate
+              className="space-y-5"
+            >
+              <div>
+                <label
+                  htmlFor="admin-email"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
                 >
-                  <div>
-                    <label
-                      htmlFor="admin-email"
-                      className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
-                    >
-                      Admin Email
-                    </label>
-                    <Input
-                      id="admin-email"
-                      type="email"
-                      placeholder="treasurer@tnhoa.in"
-                      {...register("email")}
-                    />
-                    {errors.email && (
-                      <p className="mt-1 text-xs text-red-600">
-                        {errors.email.message}
-                      </p>
-                    )}
-                  </div>
+                  Admin Email
+                </label>
+                <Input
+                  id="admin-email"
+                  type="email"
+                  placeholder="treasurer@tnhoa.in"
+                  {...register("email")}
+                />
+                {errors.email && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {errors.email.message}
+                  </p>
+                )}
+              </div>
 
-                  <div>
-                    <label
-                      htmlFor="admin-password"
-                      className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
-                    >
-                      Password
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id="admin-password"
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Enter your admin password"
-                        className="pr-11"
-                        {...register("password")}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((p) => !p)}
-                        aria-label="Toggle password visibility"
-                        className="absolute top-1/2 right-3 -translate-y-1/2 p-1 text-[#687586] cursor-pointer"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-                    {errors.password && (
-                      <p className="mt-1 text-xs text-red-600">
-                        {errors.password.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <Button
-                    type="submit"
-                    variant="gold"
-                    size="lg"
-                    className="w-full"
-                    disabled={submitting}
+              <div>
+                <label
+                  htmlFor="admin-password"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#101E32]"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Input
+                    id="admin-password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Enter your admin password"
+                    className="pr-11"
+                    {...register("password")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((p) => !p)}
+                    aria-label="Toggle password visibility"
+                    className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer p-1 text-[#687586]"
                   >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Signing In...</span>
-                      </>
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
                     ) : (
-                      <>
-                        <span>Enter Admin Console</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </>
+                      <Eye className="h-4 w-4" />
                     )}
-                  </Button>
-                </form>
+                  </button>
+                </div>
+                {errors.password && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {errors.password.message}
+                  </p>
+                )}
               </div>
-            </div>
 
-            <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-3xl bg-[#101E32] p-6 text-white shadow-lg">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#D6A94F]">
-                  Secure administrator access
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                  Admin accounts are created by the association. Role-based
-                  permissions and area scope are loaded from the backend after
-                  sign-in. No demo credentials are provided in the frontend.
-                </p>
-              </div>
-            </div>
+              <Button
+                type="submit"
+                variant="gold"
+                size="lg"
+                className="w-full"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Signing In...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Enter Admin Console</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Button>
+            </form>
           </div>
-        </Container>
-      </section>
 
-      <footer className="relative z-10 border-t border-white/10 py-4 text-center text-xs text-slate-400">
-        TNHOA Administration Panel • Separated from Public Website
-      </footer>
-    </div>
+          <p className="mt-8 text-center text-xs text-[#687586]">
+            Powered by{" "}
+            <a
+              href="https://tnhoa.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#147D78] hover:underline"
+            >
+              TNHOA
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
   );
 }

@@ -52,7 +52,7 @@ export function AreaCredentialsSection({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 space-y-6">
       {/* 1. Common Digital Membership ID Card (Single Card Across All Areas) */}
       <div className="min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-8 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-4">
@@ -111,7 +111,79 @@ export function AreaCredentialsSection({
         </div>
 
         {/* Registered Area Certificates Table */}
-        <div className="overflow-x-auto overscroll-x-contain rounded-2xl border border-[#E5E7EB]">
+        <div className="space-y-3 xl:hidden">
+          {areaCertificates.map((cred) => {
+            const isSelected = activeCertificate?.id === cred.id;
+            return (
+              <article
+                key={cred.id}
+                className={`min-w-0 rounded-2xl border p-4 ${
+                  isSelected
+                    ? "border-[#147D78]/35 bg-[#147D78]/5"
+                    : "border-[#E5E7EB] bg-white"
+                }`}
+              >
+                <div className="flex min-w-0 items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedCertId(cred.id)}
+                    className="min-w-0 text-left"
+                  >
+                    <span className="block break-words font-bold text-[#101E32]">
+                      {cred.area}
+                    </span>
+                    <span className="block text-xs text-[#687586]">
+                      {cred.district}
+                    </span>
+                  </button>
+                  <Badge variant={cred.isPrimaryArea ? "gold" : "teal"}>
+                    {cred.isPrimaryArea ? "Primary Area" : "Approved"}
+                  </Badge>
+                </div>
+
+                <dl className="mt-4 grid min-w-0 grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <dt className="font-bold uppercase tracking-wider text-[#687586]">
+                      Hostel / Branches Covered
+                    </dt>
+                    <dd className="mt-1 break-words font-semibold text-[#101E32]">
+                      {cred.branchName}
+                      {cred.additionalBranchNames.length > 0 &&
+                        ` +${cred.additionalBranchNames.length}: ${cred.additionalBranchNames.join(", ")}`}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="font-bold uppercase tracking-wider text-[#687586]">
+                      Certificate No.
+                    </dt>
+                    <dd className="mt-1 break-all font-mono font-bold text-[#147D78]">
+                      {cred.certificateNumber}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="font-bold uppercase tracking-wider text-[#687586]">
+                      Issue Date
+                    </dt>
+                    <dd className="mt-1 font-semibold text-[#172B43]">
+                      {cred.issueDate}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-4 border-t border-[#E5E7EB] pt-3">
+                  <DigitalCertificate
+                    member={member}
+                    areaCredential={cred}
+                    actionMode="row-actions"
+                  />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="hidden overflow-x-auto overscroll-x-contain rounded-2xl border border-[#E5E7EB] xl:block">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-[#F4F2ED] text-[11px] font-bold uppercase tracking-wider text-[#101E32]">
               <tr>

@@ -168,6 +168,13 @@ export default function MemberProfilePage() {
               {isDirty && <Badge variant="gold">Unsaved Edits</Badge>}
             </div>
 
+            <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
+              <p className="text-xs font-bold uppercase text-[#687586]">Registration Date</p>
+              <p className="mt-1 text-sm font-semibold text-[#101E32]">
+                {profile?.createdAt?.slice(0, 10) ?? "Unavailable"}
+              </p>
+            </div>
+
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label

@@ -130,6 +130,14 @@ export default function AreaAdminProfilePage() {
                 {areaMemberCount} Area Members • {areaMeetingCount} Meetings
               </dd>
             </div>
+            <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
+              <dt className="text-xs font-bold uppercase text-[#687586]">
+                Registration Date
+              </dt>
+              <dd className="mt-1 font-bold text-[#101E32]">
+                {activeAdmin.createdAt?.slice(0, 10) ?? "Unavailable"}
+              </dd>
+            </div>
           </dl>
 
           <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/40 p-5 text-xs text-[#687586] space-y-1.5">

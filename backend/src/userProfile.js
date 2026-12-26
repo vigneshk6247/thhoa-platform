@@ -20,6 +20,7 @@ function buildUserProfile(user, statewideAreas = []) {
     role: user.role,
     designation: user.designation,
     memberIdNumber: user.memberIdNumber,
+    createdAt: user.createdAt?.toISOString?.(),
     profilePhotoUrl: user.profilePhotoDocument
       ? `/me/profile-photo?v=${encodeURIComponent(String(user.profilePhotoDocument))}`
       : undefined,

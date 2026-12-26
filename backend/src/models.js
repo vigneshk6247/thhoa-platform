@@ -372,6 +372,7 @@ const paymentSchema = new Schema(
     receipt: { type: String, required: true, unique: true },
     providerOrderId: { type: String, sparse: true, unique: true },
     providerPaymentId: { type: String, sparse: true, unique: true },
+    paidAt: Date,
     processedAt: Date,
     metadata: Schema.Types.Mixed,
   },

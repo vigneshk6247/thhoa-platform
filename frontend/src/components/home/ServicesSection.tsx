@@ -29,11 +29,11 @@ const serviceIcons: Record<string, LucideIcon> = {
 
 const SERVICE_IMAGES: Record<string, string> = {
   "membership-services": "/images/og/membership2.png",
-  "owner-support-welfare": "/images/welfare.jpg",
-  "compliance-legal-guidance": "/images/legal.jpg",
+  "owner-support-welfare": "/images/og/owner-support-welfare3.png",
+  "compliance-legal-guidance": "/images/og/compliance-legal-guidance3.png",
   "government-representation": "/images/govt.jpg",
-  "industry-awareness": "/images/industry.jpg",
-  "collective-protection": "/images/protection.jpg",
+  "industry-awareness": "/images/og/industry-awareness2.png",
+  "collective-protection": "/images/og/collective-protection2.png",
 };
 
 const AUTO_SCROLL_PX_PER_SEC = 34;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import {
   Bell,
   Building2,
   Calendar,
+  ChevronDown,
   CheckSquare,
   Crown,
   Eye,
@@ -65,6 +66,7 @@ export function AdminShell({
 }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const sidebarNavRef = useRef<HTMLDivElement>(null);
   const {
     activeAdmin,
     isRestoringSession,
@@ -75,7 +77,7 @@ export function AdminShell({
   } = usePortal();
 
   const pendingCount = members.filter(
-    (m) => m.applicationStatus === "PENDING_APPROVAL",
+    (member) => member.membershipStatus === "PENDING",
   ).length;
 
   const scopedNotifs = getScopedAdminNotifications(notifications, activeAdmin);
@@ -87,17 +89,6 @@ export function AdminShell({
   const pendingAreaDocsCount = areaAdminDocuments.filter(
     (d) => computeAreaDocEffectiveStatus(d) === "PENDING",
   ).length;
-  const myAreaDocsAttentionCount = activeAdmin
-    ? areaAdminDocuments.filter((d) => {
-        const isMine =
-          d.areaAdminId === activeAdmin.id ||
-          d.areaAdminEmail.trim().toLowerCase() ===
-            activeAdmin.email.trim().toLowerCase();
-        if (!isMine) return false;
-        const eff = computeAreaDocEffectiveStatus(d);
-        return eff === "EXPIRED" || eff === "REJECTED";
-      }).length
-    : 0;
   const areaLicenseStats = computeMemberLicenseStats(
     assignedAreas.length > 0
       ? filterMembersByAreas(members, assignedAreas)
@@ -109,7 +100,12 @@ export function AdminShell({
     href: string;
     icon: LucideIcon;
     badge?: number;
+    group?: "Self" | "Management Tools";
   };
+
+  const [expandedAreaGroups, setExpandedAreaGroups] = useState<
+    Record<"Self" | "Management Tools", boolean>
+  >({ Self: true, "Management Tools": true });
 
   const superAdminNav: NavEntry[] = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -166,39 +162,77 @@ export function AdminShell({
       label: "Dashboard",
       href: "/area/dashboard",
       icon: LayoutDashboard,
+      group: "Management Tools",
     },
-    { label: "Area Members", href: "/area/members", icon: Users },
-    { label: "My Hostels", href: "/area/hostels", icon: Building2 },
     {
-      label: "My Documents",
-      href: "/area/documents",
-      icon: FileText,
-      badge:
-        myAreaDocsAttentionCount > 0 ? myAreaDocsAttentionCount : undefined,
+      label: "Member Management",
+      href: "/area/members",
+      icon: Users,
+      group: "Management Tools",
     },
+    {
+      label: "My Hostels",
+      href: "/area/hostels",
+      icon: Building2,
+      group: "Self",
+    },
+    // {
+    //   label: "My Documents",
+    //   href: "/area/documents",
+    //   icon: FileText,
+    //   group: "Self",
+    //   badge:
+    //     myAreaDocsAttentionCount > 0 ? myAreaDocsAttentionCount : undefined,
+    // },
     {
       label: "License Management",
       href: "/area/licenses",
       icon: FileSpreadsheet,
+      group: "Management Tools",
       badge:
         areaLicenseStats.pendingRenewalApprovals > 0
           ? areaLicenseStats.pendingRenewalApprovals
           : undefined,
     },
-    { label: "Meetings", href: "/area/meetings", icon: Calendar },
+    {
+      label: "Meetings",
+      href: "/area/meetings",
+      icon: Calendar,
+      group: "Management Tools",
+    },
     {
       label: "Notifications",
       href: "/area/notifications",
       icon: Bell,
+      group: "Management Tools",
       badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
       label: "Certificate & ID Cards",
       href: "/certificates",
       icon: Award,
+      group: "Self",
     },
-    { label: "Subscription", href: "/area/subscription", icon: Crown },
-    { label: "Profile", href: "/area/profile", icon: User },
+    {
+      label: "Subscription",
+      href: "/area/subscription",
+      icon: Crown,
+      group: "Self",
+    },
+    {
+      label: "Profile",
+      href: "/area/profile",
+      icon: User,
+      group: "Self",
+    },
+  ];
+
+  const areaAdminNavGroups = [
+    { label: "Self" as const, items: areaAdminNav.filter((item) => item.group === "Self") },
+    {
+      label: "Management Tools" as const,
+      items: areaAdminNav.filter((item) => item.group === "Management Tools"),
+    },
   ];
 
   const handleLogout = () => {
@@ -210,6 +244,22 @@ export function AdminShell({
   useEffect(() => {
     if (!isRestoringSession && !activeAdmin) router.replace("/login");
   }, [activeAdmin, isRestoringSession, router]);
+
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav || !window.matchMedia("(max-width: 767px)").matches) return;
+
+    const activeLink = nav.querySelector<HTMLAnchorElement>('[data-active="true"]');
+    if (!activeLink) return;
+
+    const navBounds = nav.getBoundingClientRect();
+    const linkBounds = activeLink.getBoundingClientRect();
+    if (linkBounds.left < navBounds.left) {
+      nav.scrollLeft += linkBounds.left - navBounds.left;
+    } else if (linkBounds.right > navBounds.right) {
+      nav.scrollLeft += linkBounds.right - navBounds.right;
+    }
+  }, [pathname]);
 
   if (isRestoringSession) {
     return (
@@ -229,6 +279,47 @@ export function AdminShell({
   const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
   const isStatewide = isSuper || isReadOnlyAdmin;
   const navItems = isStatewide ? superAdminNav : areaAdminNav;
+  const renderNavLink = (item: NavEntry) => {
+    const Icon = item.icon;
+    const isActive = isRouteActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        data-active={isActive ? "true" : undefined}
+        href={item.href}
+        onClick={() => {
+          const group = item.group;
+          if (!group) return;
+          setExpandedAreaGroups((current) =>
+            current[group]
+              ? current
+              : { ...current, [group]: true },
+          );
+        }}
+        className={cn(
+          "flex min-h-11 shrink-0 snap-start items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors md:w-full",
+          isActive
+            ? "bg-[#101E32] text-white"
+            : "text-[#172B43] hover:bg-[#F4F2ED]",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2.5 md:flex-1">
+          <Icon
+            className={cn(
+              "h-4 w-4 shrink-0",
+              isActive ? "text-[#D6A94F]" : "text-[#147D78]",
+            )}
+          />
+          <span>{item.label}</span>
+        </span>
+        {item.badge !== undefined && (
+          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#D6A94F] px-1.5 text-[10px] font-bold tabular-nums text-[#101E32] md:ml-auto">
+            {item.badge}
+          </span>
+        )}
+      </Link>
+    );
+  };
 
   const allowedRoles = requiredRole
     ? Array.isArray(requiredRole)
@@ -357,13 +448,13 @@ export function AdminShell({
             </div>
           </div>
 
-          <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:gap-8">
-            <aside className="min-w-0 lg:col-span-3">
+          <div className="grid min-w-0 gap-5 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 xl:grid-cols-12 xl:gap-8">
+            <aside className="min-w-0 md:col-span-1 xl:col-span-3">
               <nav
                 aria-label="Admin Navigation"
                 className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
               >
-                <div className="mb-3 flex items-center gap-3 rounded-2xl bg-[#F4F2ED]/70 p-3">
+                <div className="mb-3 hidden items-center gap-3 rounded-2xl bg-[#F4F2ED]/70 p-3 md:flex">
                   <AdminProfileAvatar
                     name={activeAdmin.name}
                     photo={activeAdmin.photo}
@@ -378,52 +469,75 @@ export function AdminShell({
                     </p>
                   </div>
                 </div>
-                <div className="-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
-                  {navItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = isRouteActive(pathname, item.href);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={cn(
-                          "flex min-h-11 shrink-0 snap-start items-center justify-between gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
-                          isActive
-                            ? "bg-[#101E32] text-white"
-                            : "text-[#172B43] hover:bg-[#F4F2ED]",
-                        )}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon
-                            className={cn(
-                              "h-4 w-4 shrink-0",
-                              isActive ? "text-[#D6A94F]" : "text-[#147D78]",
-                            )}
-                          />
-                          <span>{item.label}</span>
-                        </span>
-                        {item.badge !== undefined && (
-                          <span className="rounded-full bg-[#D6A94F] px-2 py-0.5 text-[10px] font-bold text-[#101E32]">
-                            {item.badge}
-                          </span>
-                        )}
-                      </Link>
-                    );
-                  })}
+                <div
+                  ref={sidebarNavRef}
+                  className={cn(
+                    "-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0",
+                    !isStatewide && "md:hidden",
+                  )}
+                >
+                  {navItems.map(renderNavLink)}
 
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 lg:mt-2 lg:border-t lg:border-[#E5E7EB] lg:pt-3 cursor-pointer"
+                    className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 md:mt-2 md:w-full md:border-t md:border-[#E5E7EB] md:pt-3 cursor-pointer"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>Logout</span>
                   </button>
                 </div>
+                {!isStatewide && (
+                  <div className="hidden space-y-3 md:block">
+                    {areaAdminNavGroups.map((group) => {
+                      const expanded = expandedAreaGroups[group.label];
+                      const groupId = `area-admin-nav-${group.label
+                        .toLowerCase()
+                        .replace(/\s+/g, "-")}`;
+                      return (
+                        <section key={group.label}>
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={groupId}
+                            onClick={() =>
+                              setExpandedAreaGroups((current) => ({
+                                ...current,
+                                [group.label]: !current[group.label],
+                              }))
+                            }
+                            className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
+                          >
+                            <span>{group.label}</span>
+                            <ChevronDown
+                              className={cn(
+                                "h-4 w-4 transition-transform",
+                                expanded && "rotate-180",
+                              )}
+                            />
+                          </button>
+                          {expanded && (
+                            <div id={groupId} className="space-y-1">
+                              {group.items.map(renderNavLink)}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex min-h-11 w-full items-center gap-2.5 border-t border-[#E5E7EB] px-3.5 pt-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 cursor-pointer"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                )}
               </nav>
             </aside>
 
-            <div className="admin-content min-w-0 lg:col-span-9">
+            <div className="admin-content min-w-0 md:col-span-1 xl:col-span-9">
               {roleMismatch ? (
                 <div className="rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
                   <ShieldAlert className="mx-auto h-10 w-10 text-amber-600" />

@@ -30,6 +30,7 @@ test("Area Admin profile exposes only its assigned scope", () => {
 });
 
 test("Member profile exposes its sequential TNHOA ID", () => {
+  const createdAt = new Date("2026-03-15T12:30:00.000Z");
   const profile = buildUserProfile({
     id: "member-id",
     email: "member@example.com",
@@ -37,9 +38,11 @@ test("Member profile exposes its sequential TNHOA ID", () => {
     phone: "1234567890",
     role: "MEMBER",
     memberIdNumber: "TNHOA-001",
+    createdAt,
   });
 
   assert.equal(profile.memberIdNumber, "TNHOA-001");
+  assert.equal(profile.createdAt, createdAt.toISOString());
 });
 
 test("State Admin designation and persisted profile image URL are included in profile data", () => {

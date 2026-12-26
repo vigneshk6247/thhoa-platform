@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -11,6 +11,7 @@ import {
   Edit3,
   Lock,
   MapPin,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -43,6 +44,7 @@ export default function AreaAdminMeetingsPage() {
     createMeeting,
     updateMeeting,
     cancelMeeting,
+    refreshMeetings,
   } = usePortal();
 
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
@@ -88,6 +90,22 @@ export default function AreaAdminMeetingsPage() {
       >
     >
   >({});
+
+  useEffect(() => {
+    let active = true;
+    void refreshMeetings().catch((error: unknown) => {
+      if (active) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh meeting attendance totals."
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshMeetings]);
 
   const resolvedTargetArea =
     targetArea && assignedAreas.includes(targetArea)
@@ -607,7 +625,7 @@ export default function AreaAdminMeetingsPage() {
 
                   <p className="mt-3 text-sm text-[#687586]">{m.description}</p>
 
-                  <div className="mt-4 grid gap-3 rounded-2xl bg-[#F4F2ED]/60 p-4 text-xs sm:grid-cols-2">
+                  <div className="mt-4 grid gap-3 rounded-2xl bg-[#F4F2ED]/60 p-4 text-xs sm:grid-cols-3">
                     <div className="flex items-center gap-2 font-semibold text-[#101E32]">
                       <Calendar className="h-4 w-4 text-[#147D78]" />
                       <span>
@@ -620,6 +638,12 @@ export default function AreaAdminMeetingsPage() {
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
                       <span>
                         {m.venue} — {m.address}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2 font-semibold text-[#101E32]">
+                      <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#147D78]" />
+                      <span>
+                        Present / Total: {m.attendedCount}/{m.expectedCount}
                       </span>
                     </div>
                   </div>

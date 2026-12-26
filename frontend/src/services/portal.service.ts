@@ -131,6 +131,8 @@ export interface ApiMeeting {
   attendanceStatus?: "NOT_STARTED" | "OPEN" | "CLOSED";
   attendanceStartedAt?: string;
   attendanceStoppedAt?: string;
+  expectedCount?: number;
+  attendedCount?: number;
   createdAt?: string;
 }
 
@@ -397,8 +399,8 @@ export function mapMeeting(item: ApiMeeting): MeetingRecord {
       : item.imageUrl?.startsWith("data:")
         ? undefined
         : item.imageUrl,
-    expectedCount: 0,
-    attendedCount: 0,
+    expectedCount: item.expectedCount ?? 0,
+    attendedCount: item.attendedCount ?? 0,
     createdByRole: creatorRole ?? "UNKNOWN",
     createdById: item.createdById ?? creator?.id ?? creator?._id,
     createdByName: creatorName ?? "Organizer unavailable",

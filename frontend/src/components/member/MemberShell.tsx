@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -50,6 +51,7 @@ interface MemberShellProps {
 export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const sidebarNavRef = useRef<HTMLDivElement>(null);
   const {
     activeMember,
     activeAdmin,
@@ -91,6 +93,22 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const unreadCount = memberNotifications.filter((n) => !n.read).length;
 
   const approved = activeMember ? isMemberApproved(activeMember) : false;
+
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav || !window.matchMedia("(max-width: 767px)").matches) return;
+
+    const activeLink = nav.querySelector<HTMLAnchorElement>('[data-active="true"]');
+    if (!activeLink) return;
+
+    const navBounds = nav.getBoundingClientRect();
+    const linkBounds = activeLink.getBoundingClientRect();
+    if (linkBounds.left < navBounds.left) {
+      nav.scrollLeft += linkBounds.left - navBounds.left;
+    } else if (linkBounds.right > navBounds.right) {
+      nav.scrollLeft += linkBounds.right - navBounds.right;
+    }
+  }, [pathname]);
 
   const navItems = [
     { label: "Overview", href: "/member/dashboard", icon: LayoutDashboard },
@@ -151,10 +169,10 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
   const isApproved = activeMember.membershipStatus === "ACTIVE";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F4F2ED]">
+    <div className="min-h-screen w-full min-w-0 overflow-x-clip bg-[#F4F2ED]">
       {/* Standalone Hostel Owner Portal Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B1728] text-white">
-        <div className="mx-auto flex min-h-16 max-w-[1320px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-0 lg:px-8">
+      <header className="sticky top-0 z-30 w-full border-b border-white/10 bg-[#0B1728] text-white">
+        <div className="mx-auto flex min-h-16 w-full min-w-0 max-w-[1320px] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-0 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white p-1">
               <Image
@@ -207,11 +225,11 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
         </div>
       </header>
 
-      <section className="py-8 sm:py-10">
+      <section className="w-full min-w-0 py-4 sm:py-6 md:py-8">
         <Container>
         {/* Top Portal Identity Strip */}
-        <div className="mb-8 flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-[#101E32] p-6 text-white shadow-md sm:flex-row sm:items-center sm:px-8">
-          <div>
+        <div className="mb-5 flex w-full min-w-0 flex-col justify-between gap-3 rounded-3xl border border-[#E5E7EB] bg-[#101E32] p-4 text-white shadow-md sm:mb-6 sm:gap-4 sm:p-5 md:flex-row md:items-center md:px-6">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
                 Hostel Owner Portal (Demo)
@@ -225,13 +243,13 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
                 </Badge>
               )}
             </div>
-            <h1 className="mt-2 font-heading text-2xl font-extrabold sm:text-3xl">
+            <h1 className="mt-2 break-words font-heading text-2xl font-extrabold sm:text-3xl">
               {title}
             </h1>
             <p className="mt-1 break-words text-sm text-slate-300">{subtitle}</p>
           </div>
 
-          <div className="text-left sm:text-right text-xs text-slate-300">
+          <div className="min-w-0 break-words text-left text-xs text-slate-300 md:text-right">
             <p className="font-semibold text-white">{activeMember.ownerName}</p>
             <p className="break-all">{activeMember.applicationRef}</p>
             <p className="text-[#D6A94F]">{activeMember.area}</p>
@@ -265,29 +283,33 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
           );
         })()}
 
-        <div className="grid min-w-0 gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="grid w-full min-w-0 grid-cols-1 gap-4 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 xl:grid-cols-12 xl:gap-8">
           {/* Sidebar Navigation */}
-          <aside className="min-w-0 lg:col-span-3">
+          <aside className="w-full min-w-0 md:col-span-1 xl:col-span-3">
             <nav
               aria-label="Member Dashboard Navigation"
               className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
             >
-              <div className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
+              <div
+                ref={sidebarNavRef}
+                className="flex gap-2 overflow-x-auto pb-2 md:flex-col md:overflow-visible md:pb-0"
+              >
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = isRouteActive(pathname, item.href);
                   return (
                     <Link
                       key={item.href}
+                      data-active={isActive ? "true" : undefined}
                       href={item.href}
                       className={cn(
-                        "flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
+                        "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors md:w-full",
                         isActive
                           ? "bg-[#101E32] text-white"
                           : "text-[#172B43] hover:bg-[#F4F2ED]"
                       )}
                     >
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2.5 md:flex-1">
                         <Icon
                           className={cn(
                             "h-4 w-4",
@@ -300,7 +322,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
                         <Lock className="h-3.5 w-3.5 text-[#D6A94F]" />
                       )}
                       {item.badge !== undefined && (
-                        <span className="rounded-full bg-[#147D78] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#147D78] px-1.5 text-[10px] font-bold tabular-nums text-white md:ml-auto">
                           {item.badge}
                         </span>
                       )}
@@ -311,7 +333,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 lg:mt-2 lg:border-t lg:border-[#E5E7EB] lg:pt-3 cursor-pointer"
+                  className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 md:mt-2 md:w-full md:border-t md:border-[#E5E7EB] md:pt-3 cursor-pointer"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Logout</span>
@@ -321,7 +343,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
           </aside>
 
           {/* Main Workspace */}
-          <div className="min-w-0 lg:col-span-9">{children}</div>
+          <div className="w-full min-w-0 md:col-span-1 xl:col-span-9">{children}</div>
         </div>
       </Container>
     </section>

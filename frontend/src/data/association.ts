@@ -2,7 +2,7 @@ import { AchievementItem, ServiceItem, StatItem, ValueItem } from "@/types";
 
 export const associationConfig = {
   shortName: "TNHOA",
-  fullName: "Tamil Nadu IT Hostel & PG Owners Welfare Association",
+  fullName: "TamilNadu IT Hostel & PG Owners Welfare Association",
   tagline: "One Association. One Community. One Strong Voice.",
   heroHeadline: "A Stronger Voice for Every Hostel & PG Owner.",
   heroSubheadline:

@@ -89,14 +89,14 @@ export default function MemberMembershipPage() {
       subtitle="Review your lifecycle status, membership ID, area certificate, and common Digital ID Card."
     >
       {activeMember && (
-        <div className="min-w-0 space-y-6">
+        <div className="w-full min-w-0 space-y-4 sm:space-y-5">
           {/* Reference Banner */}
-          <div className="grid gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:grid-cols-3 sm:p-8">
-            <div>
+          <div className="grid w-full min-w-0 grid-cols-1 gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 sm:gap-4 sm:p-5 xl:grid-cols-3 xl:p-6">
+            <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                 Membership / Application Ref
               </p>
-              <p className="mt-1.5 break-all font-heading text-lg font-extrabold text-[#101E32]">
+              <p className="mt-1.5 break-words font-heading text-lg font-extrabold text-[#101E32]">
                 {activeMember.membershipNumber ?? activeMember.applicationRef}
               </p>
               {activeMember.membershipNumber && (
@@ -105,15 +105,15 @@ export default function MemberMembershipPage() {
                 </p>
               )}
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                 Payment Reference
               </p>
-              <p className="mt-1.5 break-all font-heading text-lg font-extrabold text-[#147D78]">
+              <p className="mt-1.5 break-words font-heading text-lg font-extrabold text-[#147D78]">
                 {activeMember.paymentRef ?? "Not yet recorded"}
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#687586]">
                 Current Membership Status
               </p>
@@ -131,22 +131,22 @@ export default function MemberMembershipPage() {
           {isApproved && <AreaCredentialsSection member={activeMember} />}
 
           {/* 5-Stage Lifecycle */}
-          <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+          <div className="w-full min-w-0 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-5 xl:p-6">
             <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
               Membership Approval Lifecycle
             </h2>
 
-            <div className="mt-6 space-y-4">
+            <div className="mt-4 space-y-3 sm:mt-5 sm:space-y-4">
               {lifecycle.map((item) => (
                 <div
                   key={item.step}
-                  className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center ${
+                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-3.5 lg:flex-row lg:items-center lg:gap-4 sm:p-4 ${
                     item.done
                       ? "border-[#147D78]/35 bg-[#147D78]/8"
                       : "border-[#E5E7EB] bg-[#F4F2ED]/50"
                   }`}
                 >
-                  <div className="flex items-start gap-4">
+                  <div className="flex min-w-0 items-start gap-3 sm:gap-4">
                     <span
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-heading text-xs font-extrabold ${
                         item.done
@@ -156,7 +156,7 @@ export default function MemberMembershipPage() {
                     >
                       {item.step}
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="font-heading text-base font-bold text-[#101E32]">
                         {item.title}
                       </h3>
@@ -166,7 +166,7 @@ export default function MemberMembershipPage() {
                     </div>
                   </div>
 
-                  <div className="shrink-0">
+                  <div className="shrink-0 self-start lg:self-center">
                     <Badge variant={item.done ? "teal" : "gold"}>
                       {item.done ? (
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -180,7 +180,7 @@ export default function MemberMembershipPage() {
               ))}
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-[#E5E7EB] pt-5 text-xs text-[#687586]">
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#E5E7EB] pt-4 text-xs text-[#687586] sm:mt-5">
               <span className="inline-flex items-center gap-1.5">
                 <CreditCard className="h-4 w-4 text-[#147D78]" />
                 Payment Mode: Secure Razorpay Checkout

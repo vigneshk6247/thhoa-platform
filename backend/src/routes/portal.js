@@ -190,7 +190,9 @@ router.get("/me/membership", asyncHandler(async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const [memberships, applications] = await Promise.all([
     Membership.find({ owner: req.user._id }).populate("branchIds", "name area district status").sort({ createdAt: -1 }),
-    MembershipApplication.find({ user: req.user._id }).sort({ createdAt: -1 }),
+    MembershipApplication.find({ user: req.user._id })
+      .populate("user", "createdAt")
+      .sort({ createdAt: -1 }),
   ]);
   await hydrateApplicationsPlan(applications);
   await reconcileApplicationPlan(req.user._id);
@@ -243,7 +245,9 @@ router.get("/admin/members", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), a
     appFilter.area = { $in: req.user.assignedAreas };
   }
   const [items, total] = await Promise.all([
-    MembershipApplication.find(appFilter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    MembershipApplication.find(appFilter)
+      .populate("user", "createdAt")
+      .sort({ createdAt: -1 }).skip(skip).limit(limit),
     MembershipApplication.countDocuments(appFilter),
   ]);
   await hydrateApplicationsPlan(items);

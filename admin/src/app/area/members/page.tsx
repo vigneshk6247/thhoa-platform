@@ -279,7 +279,7 @@ export default function AreaAdminMembersPage() {
                   <div>
                     <dt className="text-[#687586]">Registration Date</dt>
                     <dd className="mt-0.5 font-semibold text-[#101E32]">
-                      {inspectMember.registrationDate}
+                      {inspectMember.registrationDate || "Unavailable"}
                     </dd>
                   </div>
                   <div className="sm:col-span-2">

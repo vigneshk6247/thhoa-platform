@@ -12,7 +12,8 @@
     "check": "node --check src/server.js && node --check src/app.js",
     "admin:create": "node src/scripts/create-admin.js",
     "admins:seed": "node src/scripts/seed-admins.js",
-    "admin:password-reset": "node src/scripts/reset-admin-password.js"
+    "admin:password-reset": "node src/scripts/reset-admin-password.js",
+    "memberships:standardize-validity": "node src/scripts/standardize-membership-validity.js"
   },
   "engines": {
     "node": ">=20.19.0"

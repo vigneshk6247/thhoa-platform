@@ -257,7 +257,15 @@ router.post("/razorpay/verify", asyncHandler(async (req, res) => {
   if (providerPayment.status !== "captured") {
     throw new HttpError(409, "Payment is pending. Await the verified Razorpay webhook.");
   }
-  const settled = await settlePayment(payment, "SUCCESS", providerPayment.id);
+  if (!Number.isFinite(providerPayment.created_at)) {
+    throw new HttpError(502, "Razorpay did not return the payment creation time.");
+  }
+  const settled = await settlePayment(
+    payment,
+    "SUCCESS",
+    providerPayment.id,
+    new Date(providerPayment.created_at * 1000)
+  );
   res.json({
     paymentId: settled.id,
     status: settled.status,

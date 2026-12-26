@@ -57,7 +57,7 @@ function buildLicenseReminderNotification(
       membershipId: application?.membershipNumber ?? application?.applicationRef,
       membershipStatus: application?.membershipStatus,
       hostelName: application?.hostelName ?? hostel.name,
-      registrationDate: application?.createdAt?.toISOString?.(),
+      registrationDate: owner?.createdAt?.toISOString?.(),
     },
   };
 }
@@ -74,7 +74,7 @@ async function runLicenseExpiryReminders() {
     const hostel = await Hostel.findById(license.hostel).select("name area");
     if (!hostel) continue;
     const [owner, areaAdmins, application] = await Promise.all([
-      User.findById(license.owner).select("_id role ownerName email phone memberIdNumber"),
+      User.findById(license.owner).select("_id role ownerName email phone memberIdNumber createdAt"),
       User.find({
         role: "AREA_ADMIN",
         status: "ACTIVE",

@@ -303,7 +303,105 @@ export default function AdminApprovalsPage() {
             }}
           />
         ) : (
-          <div className="overflow-x-auto rounded-3xl border border-[#E5E7EB] bg-white shadow-2xs">
+          <>
+            <div className="space-y-3 2xl:hidden">
+            {filteredMembers.map((member) => {
+              const approved = isMemberApproved(member);
+              return (
+                <article
+                  key={member.id}
+                  className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xs"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F4F2ED]">
+                      <MemberProfilePhoto
+                        member={member}
+                        alt={member.ownerName}
+                        fill
+                        sizes="48px"
+                        className="object-cover object-top"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-heading text-sm font-bold text-[#101E32]">
+                        {member.ownerName}
+                      </p>
+                      <p className="break-all text-xs font-semibold text-[#147D78]">
+                        {member.membershipNumber ?? member.applicationRef}
+                      </p>
+                      <div className="mt-2">
+                        <MembershipStatusBadge status={member.membershipStatus} />
+                      </div>
+                    </div>
+                  </div>
+                  <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[#E5E7EB] pt-3 text-xs">
+                    <div className="min-w-0">
+                      <dt className="text-[#687586]">Hostel</dt>
+                      <dd className="break-words font-semibold text-[#101E32]">
+                        {member.hostelName}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[#687586]">District / Area</dt>
+                      <dd className="break-words font-semibold text-[#101E32]">
+                        {member.district} / {member.area}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[#687586]">Contact</dt>
+                      <dd className="break-all font-semibold text-[#101E32]">
+                        {member.phone}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[#687586]">Payment</dt>
+                      <dd className="font-semibold text-[#101E32]">
+                        {member.paymentStatus}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => setSelectedMember(member)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>View</span>
+                    </Button>
+                    {!isReadOnlyAdmin && !approved && (
+                      <Button
+                        type="button"
+                        variant="teal"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => setApproveTarget(member)}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Approve</span>
+                      </Button>
+                    )}
+                    {!isReadOnlyAdmin && member.membershipStatus === "PENDING" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 text-red-600 hover:bg-red-50"
+                        onClick={() => setRejectTarget(member)}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reject</span>
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-3xl border border-[#E5E7EB] bg-white shadow-2xs 2xl:block">
             <table className="w-full min-w-[960px] text-left text-xs">
               <thead>
                 <tr className="border-b border-[#E5E7EB] bg-[#101E32] text-white">
@@ -376,7 +474,7 @@ export default function AdminApprovalsPage() {
                         <p className="text-[#687586]">{member.area}</p>
                       </td>
                       <td className="px-4 py-3.5 text-[#687586]">
-                        {member.registrationDate}
+                        {member.registrationDate || "Unavailable"}
                       </td>
                       <td className="px-4 py-3.5">
                         <MembershipStatusBadge status={member.membershipStatus} />
@@ -422,7 +520,8 @@ export default function AdminApprovalsPage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -491,7 +590,7 @@ export default function AdminApprovalsPage() {
                   <div>
                     <dt className="text-xs text-[#687586]">Registration Date</dt>
                     <dd className="font-semibold text-[#101E32]">
-                      {selectedMember.registrationDate}
+                      {selectedMember.registrationDate || "Unavailable"}
                     </dd>
                   </div>
                   <div>

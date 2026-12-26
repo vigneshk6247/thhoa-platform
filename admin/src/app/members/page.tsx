@@ -85,7 +85,7 @@ export default function AdminAllMembersPage() {
       subtitle="Browse, search, and filter all hostel & PG owners across Tamil Nadu."
     >
       <div className="space-y-6">
-        <div className="grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
@@ -264,7 +264,7 @@ export default function AdminAllMembersPage() {
                   </div>
                   <div>
                     <dt className="text-[#687586]">Email</dt>
-                    <dd className="mt-0.5 truncate font-bold text-[#101E32]">{viewTarget.email}</dd>
+                    <dd className="mt-0.5 break-all font-bold text-[#101E32]">{viewTarget.email}</dd>
                   </div>
                   <div>
                     <dt className="text-[#687586]">Hostel Category</dt>
@@ -282,7 +282,7 @@ export default function AdminAllMembersPage() {
                   </div>
                   <div>
                     <dt className="text-[#687586]">Registration Date</dt>
-                    <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.registrationDate}</dd>
+                    <dd className="mt-0.5 font-bold text-[#101E32]">{viewTarget.registrationDate || "Unavailable"}</dd>
                   </div>
                   <div>
                     <dt className="text-[#687586]">Membership Plan</dt>

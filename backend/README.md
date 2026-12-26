@@ -150,7 +150,21 @@ Remove those bootstrap values afterwards. Assign Area Admin scope to an existing
 5. Configure the Razorpay webhook URL as `https://<api-origin>/api/v1/payments/razorpay/webhook`, subscribe to `payment.captured` and `payment.failed`, and set the matching `RAZORPAY_WEBHOOK_SECRET`. The API verifies the signature against the raw body and handles retries idempotently.
 6. Only a verified captured payment can transition the application to `PENDING_APPROVAL`. The browser redirect alone is not trusted.
 
-Existing Ordinary annual members can start renewal with `POST /api/v1/payments/membership/renewal-order`. A verified successful renewal extends membership validity by one year; Elite lifetime memberships do not renew.
+Ordinary annual membership validity starts on the verified payment date and aligns to the December 1 cycle: payments from January through October expire on December 1 of that year, while November and December payments expire on December 1 of the following year. Renewals preserve an unexpired term and extend it by one December 1 annual cycle; expired memberships restart using the same payment-date rule. Elite lifetime memberships do not expire or renew.
+
+To standardize existing Ordinary memberships from their successful initial and renewal payment history, first review the migration dry run:
+
+```powershell
+npm run memberships:standardize-validity
+```
+
+After confirming the intended MongoDB database and the proposed dates, apply it explicitly:
+
+```powershell
+npm run memberships:standardize-validity -- --apply
+```
+
+The migration updates only `Membership.validityDate` and its linked application date. It does not modify payment history and skips memberships without a single successful initial payment or verified `paidAt` timestamps; legacy `processedAt` values are not substituted for actual payment dates. An explicitly Dashboard-verified legacy date may be configured as an in-memory override after matching its payment ID, provider, status, amount, and membership. It requires MongoDB transactions.
 
 ### 5. Review and activate membership
 

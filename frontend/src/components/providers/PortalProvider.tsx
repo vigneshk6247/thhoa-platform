@@ -263,7 +263,6 @@ interface PortalContextValue {
 const PortalContext = createContext<PortalContextValue | null>(null);
 
 function createMemberFromUser(user: AuthUser): MemberAccount {
-  const today = new Date().toISOString();
   return {
     id: user.id,
     ownerName: user.ownerName,
@@ -279,7 +278,7 @@ function createMemberFromUser(user: AuthUser): MemberAccount {
     applicationStatus: "DRAFT",
     paymentStatus: "UNPAID",
     membershipStatus: "INACTIVE",
-    registrationDate: today.slice(0, 10),
+    registrationDate: user.createdAt?.slice(0, 10) ?? "",
     documents: {},
   };
 }

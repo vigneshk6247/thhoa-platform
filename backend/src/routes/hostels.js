@@ -233,7 +233,7 @@ router.post("/", asyncHandler(async (req, res) => {
       district: hostel.district,
       area: hostel.area,
       status: hostel.status,
-      registrationDate: hostel.createdAt?.toISOString?.(),
+      registrationDate: req.user.createdAt?.toISOString?.(),
     },
   });
   res.status(201).json({ hostel });
@@ -261,7 +261,7 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
   hostel.reviewedAt = new Date();
   await hostel.save();
   const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
-    User.findById(hostel.owner).select("_id role ownerName email phone memberIdNumber"),
+    User.findById(hostel.owner).select("_id role ownerName email phone memberIdNumber createdAt"),
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
     MembershipApplication.findOne({ user: hostel.owner })
@@ -292,7 +292,7 @@ router.post("/:hostelId/review", allowRoles("SUPER_ADMIN"), asyncHandler(async (
       district: hostel.district,
       area: hostel.area,
       status: hostel.status,
-      registrationDate: hostel.createdAt?.toISOString?.(),
+      registrationDate: owner?.createdAt?.toISOString?.(),
     },
   });
   await audit(req, `HOSTEL_BRANCH_${input.decision}`, "Hostel", hostel.id, {
@@ -496,7 +496,7 @@ router.post("/:hostelId/licenses", allowRoles("MEMBER", "AREA_ADMIN"), asyncHand
       hostelName: hostel.name,
       hostelCategory: hostel.category,
       district: hostel.district,
-      registrationDate: application?.createdAt?.toISOString?.(),
+      registrationDate: req.user.createdAt?.toISOString?.(),
       status: license.status,
       area: hostel.area,
     },
@@ -558,7 +558,7 @@ router.post("/:hostelId/licenses/:licenseId/renew", allowRoles("MEMBER", "AREA_A
       hostelName: hostel.name,
       hostelCategory: hostel.category,
       district: hostel.district,
-      registrationDate: application?.createdAt?.toISOString?.(),
+      registrationDate: req.user.createdAt?.toISOString?.(),
       status: license.status,
       area: hostel.area,
     },
@@ -587,7 +587,7 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
   license.history.push({ action: input.decision, licenseNumber: license.licenseNumber, issueDate: license.issueDate, expiryDate: license.expiryDate, document: license.document, actor: req.user._id, reason: input.reason });
   await license.save();
   const [owner, areaAdmins, statewideAdmins, application] = await Promise.all([
-    User.findById(license.owner).select("_id role ownerName email phone memberIdNumber"),
+    User.findById(license.owner).select("_id role ownerName email phone memberIdNumber createdAt"),
     User.find({ role: "AREA_ADMIN", status: "ACTIVE", assignedAreas: hostel.area }).select("_id role"),
     User.find({ role: { $in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" }).select("_id role"),
     MembershipApplication.findOne({ user: license.owner })
@@ -618,7 +618,7 @@ router.post("/:hostelId/licenses/:licenseId/review", allowRoles("SUPER_ADMIN", "
       licenseNumber: license.licenseNumber,
       issueDate: license.issueDate.toISOString(),
       expiryDate: license.expiryDate.toISOString(),
-      registrationDate: application?.createdAt?.toISOString?.(),
+      registrationDate: owner?.createdAt?.toISOString?.(),
       status: license.status,
       area: hostel.area,
     },
