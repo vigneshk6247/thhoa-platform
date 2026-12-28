@@ -10,6 +10,7 @@ import { associationConfig } from "@/data/association";
 import { BECOME_A_MEMBER_HREF, mainNavigation } from "@/data/navigation";
 import { cn, formatPhoneHref } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { LoginMenu } from "@/components/layout/LoginMenu";
 
 interface MobileNavigationProps {
   isOpen: boolean;
@@ -159,6 +160,7 @@ export function MobileNavigation({
             </div>
 
             <div className="border-t border-[#E5E7EB] bg-[#F4F2ED] p-5 space-y-3">
+              <LoginMenu mobile onNavigate={onClose} />
               <a
                 href={formatPhoneHref(associationConfig.contact.phone)}
                 className="flex items-center gap-3 rounded-xl bg-white p-3 text-sm font-semibold text-[#101E32] shadow-2xs"

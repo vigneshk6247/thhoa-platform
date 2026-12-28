@@ -16,9 +16,13 @@ import {
   Users,
 } from "lucide-react";
 import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
-import { isMemberApproved } from "@/lib/portalHelpers";
+import {
+  getScopedAdminNotifications,
+  isMemberApproved,
+} from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { AdminReadOnlyDashboard } from "@/components/admin/AdminReadOnlyDashboard";
 import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
@@ -42,15 +46,18 @@ export default function SuperAdminDashboardPage() {
   const approvedMembers = members.filter(isMemberApproved);
   const upcomingMeetings = meetings.filter((m) => m.status === "Upcoming");
   const licenseStats = computeMemberLicenseStats(members);
+  const recentActivity = getScopedAdminNotifications(notifications, activeAdmin)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .slice(0, 5);
+
+  if (isReadOnlyAdmin) {
+    return <AdminReadOnlyDashboard />;
+  }
 
   return (
     <AdminShell
-      requiredRole={["SUPER_ADMIN", "ADMIN"]}
-      title={
-        isReadOnlyAdmin
-          ? `${activeAdmin?.designation || "Admin"} — Statewide Overview`
-          : "Super Admin (Treasurer) — Statewide Overview"
-      }
+      requiredRole="SUPER_ADMIN"
+      title="Super Admin (Treasurer) — Statewide Overview"
       subtitle="Monitor membership records, districts, areas, Area Executive Admins, digital ID cards, and statewide meetings."
     >
       <div className="space-y-6">
@@ -111,6 +118,37 @@ export default function SuperAdminDashboardPage() {
               {notifications.length} notifications sent
             </p>
           </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Recent Association Activity
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Latest statewide notifications and management updates.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/notifications">View notifications</Link>
+            </Button>
+          </div>
+          {recentActivity.length ? (
+            <div className="mt-3 divide-y divide-[#E5E7EB]">
+              {recentActivity.map((item) => (
+                <article key={item.id} className="flex flex-wrap justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-bold text-[#101E32]">{item.title}</p>
+                    <p className="mt-1 text-xs text-[#687586]">{item.message}</p>
+                  </div>
+                  <time className="text-[11px] text-[#687586]">{item.notificationDate}</time>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="py-7 text-center text-sm text-[#687586]">No recent association activity.</p>
+          )}
         </div>
 
         {/* Pending Approvals Quick Queue */}

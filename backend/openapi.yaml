@@ -119,6 +119,41 @@ paths:
       responses:
         "200": { description: Account and membership application emails updated; session refreshed }
         "400": { description: Invalid or expired code }
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [Authentication]
+      summary: Send an email OTP to reset an active account password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "202": { description: Generic response that does not disclose whether the account exists }
+        "429": { description: Request rate limit reached }
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Authentication]
+      summary: Verify a password reset OTP and set a new password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp, password]
+              properties:
+                email: { type: string, format: email }
+                otp: { type: string, pattern: "^[0-9]{6}$" }
+                password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "200": { description: Password updated and all existing sessions revoked }
+        "400": { description: OTP is invalid, expired or attempts exhausted }
+        "429": { description: Request rate limit reached }
   /api/v1/auth/login:
     post:
       tags: [Authentication]
@@ -406,7 +441,7 @@ paths:
   /api/v1/hostels:
     get:
       tags: [Hostels and licenses]
-      summary: List hostels in the caller's permitted scope
+      summary: List hostels in the caller's permitted scope with owner identity and role
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: query, name: page, schema: { type: integer } }
@@ -417,7 +452,7 @@ paths:
         "200": { description: Paged, role-scoped hostel list }
     post:
       tags: [Hostels and licenses]
-      summary: Register a free branch in an eligible area for an active member
+      summary: Register a hostel as a member, Area Admin, Admin, or Super Admin
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -425,9 +460,9 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/HostelInput" }
       responses:
-        "201": { description: Free-area branch registered and active }
-        "402": { description: New-area branches require the branch payment flow }
-        "403": { description: Active membership required }
+        "201": { description: Admin-owned hostels are active immediately; member and Area Admin branches in eligible areas are also active }
+        "402": { description: New-area member and Area Admin branches require the branch payment flow }
+        "403": { description: Active membership required for members and Area Admins }
   /api/v1/hostels/{hostelId}/review:
     post:
       tags: [Hostels and licenses]
@@ -851,7 +886,7 @@ paths:
         "200": { description: Current profile including statewide or assigned-area scope }
     patch:
       tags: [Member portal]
-      summary: Update own name and phone
+      summary: Update own profile; Admins and Super Admins must provide an active registered area
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -862,6 +897,7 @@ paths:
               properties:
                 ownerName: { type: string }
                 phone: { type: string }
+                registeredArea: { type: string, description: Required for ADMIN and SUPER_ADMIN; must match an active area }
       responses:
         "200": { description: Profile updated }
   /api/v1/me/profile-photo:
@@ -1150,7 +1186,7 @@ paths:
       summary: List active statewide administrators
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       responses:
-        "200": { description: Active Super Admin and Admin accounts }
+        "200": { description: Active Super Admin and Admin accounts, including their registered area/zone }
   /api/v1/admin/state-admins:
     get:
       tags: [Administration]

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   Building2,
   Calendar,
   CheckCircle2,
@@ -28,6 +29,7 @@ import {
   formatDisplayDate,
   getAdminAssignedAreas,
   getMemberAllHostels,
+  getScopedAdminNotifications,
   isAreaCoveredByAdmin,
   isMemberApproved,
   resolveLinkedMemberForAdmin,
@@ -40,7 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export default function AreaAdminDashboardPage() {
-  const { activeAdmin, areaAdmins, members, hostels, meetings } = usePortal();
+  const { activeAdmin, areaAdmins, members, hostels, meetings, notifications } = usePortal();
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
   const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Unassigned";
   const linkedMember = resolveLinkedMemberForAdmin(
@@ -58,6 +60,9 @@ export default function AreaAdminDashboardPage() {
   const areaMeetings = meetings.filter((m) =>
     isAreaCoveredByAdmin(m.area, activeAdmin)
   );
+  const recentActivity = getScopedAdminNotifications(notifications, activeAdmin)
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .slice(0, 5);
   const upcomingMeetings = areaMeetings.filter((m) => m.status === "Upcoming");
   const completedMeetings = areaMeetings.filter(
     (m) => m.status === "Completed"
@@ -186,6 +191,40 @@ export default function AreaAdminDashboardPage() {
             </p>
             <p className="mt-1 text-xs text-[#687586]">Area archive</p>
           </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
+                Recent Area Activity
+              </h2>
+              <p className="text-xs text-[#687586]">
+                Updates and notices scoped to your assigned areas.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/area/notifications">View notifications</Link>
+            </Button>
+          </div>
+          {recentActivity.length ? (
+            <div className="mt-3 divide-y divide-[#E5E7EB]">
+              {recentActivity.map((item) => (
+                <article key={item.id} className="flex flex-wrap justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-bold text-[#101E32]">{item.title}</p>
+                    <p className="mt-1 text-xs text-[#687586]">{item.message}</p>
+                  </div>
+                  <time className="text-[11px] text-[#687586]">{item.notificationDate}</time>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="py-7 text-center text-sm text-[#687586]">
+              <Bell className="mx-auto mb-2 h-5 w-5 text-[#147D78]" />
+              No recent area activity.
+            </div>
+          )}
         </div>
 
         {/* Upcoming Area Meetings */}

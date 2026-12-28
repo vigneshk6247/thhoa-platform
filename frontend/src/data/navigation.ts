@@ -2,12 +2,12 @@ import { AnnouncementItem, NavItem } from "@/types";
 
 export const mainNavigation: NavItem[] = [
   { label: "Home", href: "/" },
-  { label: "About Us", href: "/about" },
+  { label: "About", href: "/about" },
   { label: "Events", href: "/events" },
   { label: "News", href: "/news" },
   { label: "Membership", href: "/membership" },
   { label: "Gallery", href: "/gallery" },
-  { label: "Contact Us", href: "/contact" },
+  { label: "Contact", href: "/contact" },
 ];
 
 export const footerQuickLinks: NavItem[] = [
@@ -56,4 +56,11 @@ export const announcements: AnnouncementItem[] = [
 ];
 
 export const BECOME_A_MEMBER_HREF = "/membership";
+export const MEMBER_LOGIN_HREF = "/membership#membership-portal";
+const adminPortalOrigin =
+  process.env.NEXT_PUBLIC_ADMIN_URL ||
+  (process.env.NODE_ENV === "development"
+    ? "http://localhost:3001"
+    : "https://admin.tnhoa.in");
+export const ADMIN_LOGIN_HREF = `${adminPortalOrigin.replace(/\/+$/, "")}/login`;
 export const MEMBERSHIP_COMING_SOON_HREF = "/membership-coming-soon";

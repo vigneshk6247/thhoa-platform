@@ -25,7 +25,7 @@ export const committeeMembers: CommitteeMember[] = [
     id: "g-karthick",
     name: "G. Karthick",
     designation: "State Treasurer",
-    image: "/images/karthick.jpeg",
+    image: "/images/Karthick.jpeg",
     fullImage: "/images/fullsize/Karthick.png",
     isFoundingMember: true,
     roleOrder: 3,

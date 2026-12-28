@@ -207,6 +207,10 @@ export interface HostelPhotoItem {
 export interface HostelRecord {
   id: string;
   ownerId: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  ownerRole?: "MEMBER" | "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
+  ownerMemberIdNumber?: string;
   name: string;
   category?: HostelCategory;
   bedCapacity: number;
@@ -338,6 +342,7 @@ export interface AdminScope {
 export interface AdminUser {
   id: string;
   memberIdNumber?: string;
+  registeredArea?: string;
   createdAt?: string;
   designation?: string;
   profilePhotoUrl?: string;

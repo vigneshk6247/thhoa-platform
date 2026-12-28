@@ -216,6 +216,14 @@ export default function AdminLoginPage() {
                     {errors.password.message}
                   </p>
                 )}
+                <div className="mt-2 text-right">
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-semibold text-[#147D78] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
               </div>
 
               <Button

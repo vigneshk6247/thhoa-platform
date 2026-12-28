@@ -35,4 +35,23 @@ async function sendRegistrationOtp(email, otp) {
   throw new Error("Email delivery is not configured. Configure SMTP before sending OTPs.");
 }
 
-module.exports = { sendRegistrationOtp };
+async function sendPasswordResetOtp(email, otp) {
+  const mailer = getTransporter();
+  if (mailer) {
+    await mailer.sendMail({
+      from: config.mailFrom,
+      to: email,
+      subject: "Reset your TNHOA password",
+      text: `Your TNHOA password reset code is ${otp}. It expires in ${config.otpTtlMinutes} minutes. Do not share this code. If you did not request a password reset, you can ignore this email.`,
+    });
+    return;
+  }
+
+  if (config.nodeEnv !== "production" && config.otpDeliveryMode === "console") {
+    console.info(`[development password reset OTP] recipient=${email} code=${otp}`);
+    return;
+  }
+  throw new Error("Email delivery is not configured. Configure SMTP before sending OTPs.");
+}
+
+module.exports = { sendRegistrationOtp, sendPasswordResetOtp };

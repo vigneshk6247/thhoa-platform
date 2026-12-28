@@ -16,7 +16,7 @@ const {
 } = require("../auth");
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getUserProfile } = require("../userProfile");
-const { sendRegistrationOtp } = require("../email");
+const { sendRegistrationOtp, sendPasswordResetOtp } = require("../email");
 const { createApiRateLimiter } = require("../rateLimit");
 
 const router = express.Router();
@@ -34,14 +34,19 @@ function hashOtp(email, otp) {
   return crypto.createHmac("sha256", config.otpSecret).update(`${email}:${otp}`).digest("hex");
 }
 
-async function sendOtpForPending(registration) {
+async function saveOtpForPending(registration) {
   const otp = crypto.randomInt(100000, 1000000).toString();
   registration.otpHash = hashOtp(registration.email, otp);
   registration.expiresAt = new Date(Date.now() + config.otpTtlMinutes * 60_000);
   registration.lastSentAt = new Date();
   registration.attempts = 0;
   await registration.save();
-  await sendRegistrationOtp(registration.email, otp);
+  return otp;
+}
+
+async function sendOtpForPending(registration, sendOtp = sendRegistrationOtp) {
+  const otp = await saveOtpForPending(registration);
+  await sendOtp(registration.email, otp);
 }
 
 async function verifyPendingOtp(pending, email, otp, expiredMessage, lockedMessage) {
@@ -146,6 +151,99 @@ router.post("/verify-otp", asyncHandler(async (req, res) => {
     message: "Email verified and account created.",
     user: await getUserProfile(user),
   });
+}));
+
+router.post("/forgot-password", asyncHandler(async (req, res) => {
+  const email = emailSchema.parse(req.body.email);
+  const message = "If an active account exists for this email, follow the reset instructions sent to your inbox.";
+  const user = await User.findOne({ email, status: "ACTIVE" }).select("_id");
+  if (user) {
+    let pending = await OtpRegistration.findOne({ email }).select("+otpHash");
+    if (pending?.purpose === "PASSWORD_RESET") {
+      if (
+        Date.now() - pending.lastSentAt.getTime() <
+          config.otpResendSeconds * 1000
+      ) {
+        return res.status(202).json({
+          message,
+          expiresInSeconds: config.otpTtlMinutes * 60,
+          resendAfterSeconds: config.otpResendSeconds,
+        });
+      }
+
+    }
+
+    pending ??= new OtpRegistration({
+        email,
+        purpose: "PASSWORD_RESET",
+        user: user._id,
+        otpHash: "pending",
+        expiresAt: new Date(),
+        lastSentAt: new Date(0),
+      });
+    pending.purpose = "PASSWORD_RESET";
+    pending.user = user._id;
+    pending.passwordHash = undefined;
+    pending.ownerName = undefined;
+    pending.phone = undefined;
+    const otp = await saveOtpForPending(pending);
+    try {
+      await sendPasswordResetOtp(email, otp);
+    } catch (error) {
+      console.error("[auth] Password reset email delivery failed:", error);
+    }
+  }
+
+  res.status(202).json({
+    message,
+    expiresInSeconds: config.otpTtlMinutes * 60,
+    resendAfterSeconds: config.otpResendSeconds,
+  });
+}));
+
+router.post("/reset-password", asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    email: emailSchema,
+    otp: z.string().regex(/^\d{6}$/),
+    password: z.string().min(8).max(128),
+  }), req.body);
+  const pending = await OtpRegistration.findOne({
+    email: input.email,
+    purpose: "PASSWORD_RESET",
+  }).select("+otpHash");
+  if (!pending) {
+    throw new HttpError(400, "Password reset code is invalid or expired.");
+  }
+  await verifyPendingOtp(
+    pending,
+    input.email,
+    input.otp,
+    "Password reset code is invalid or expired. Request a new code.",
+    "Too many incorrect codes. Request a new code."
+  );
+
+  const consumed = await OtpRegistration.findOneAndDelete({
+    _id: pending._id,
+    email: input.email,
+    purpose: "PASSWORD_RESET",
+    otpHash: pending.otpHash,
+  });
+  if (!consumed) {
+    throw new HttpError(400, "Password reset code is invalid or expired.");
+  }
+
+  const passwordHash = await bcrypt.hash(input.password, 12);
+  const user = await User.findOneAndUpdate(
+    { _id: pending.user, email: input.email, status: "ACTIVE" },
+    { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+    { returnDocument: "after" }
+  );
+  if (!user) {
+    throw new HttpError(400, "Password reset code is invalid or expired.");
+  }
+
+  clearSessionCookies(res);
+  res.json({ message: "Your password has been reset. Sign in with your new password." });
 }));
 
 router.post("/email-change/request", protect, allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {

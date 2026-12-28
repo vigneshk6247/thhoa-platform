@@ -332,7 +332,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
                 TNHOA Hostel Owner Panel
               </span>
               <span className="block truncate text-[11px] text-[#D6A94F]">
-                {activeMember.hostelName} • {activeMember.applicationRef}
+                {activeMember.hostelName}
               </span>
             </div>
           </div>
@@ -363,7 +363,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
               className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-500/80 cursor-pointer sm:px-3"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden min-[360px]:inline">Logout</span>
+              {/* <span className="hidden min-[360px]:inline">Logout</span> */}
             </button>
           </div>
         </div>

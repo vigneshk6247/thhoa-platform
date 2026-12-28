@@ -86,6 +86,22 @@ export function getUniqueAreaRecords(areas: AreaRecord[]): AreaRecord[] {
   return [...unique.values()];
 }
 
+export function getPrimaryHostelInArea(
+  hostels: HostelRecord[],
+  areaName: string,
+): HostelRecord | undefined {
+  const areaKey = normalizeAreaKey(areaName);
+  if (!areaKey) return undefined;
+
+  return hostels
+    .filter((hostel) => normalizeAreaKey(hostel.area) === areaKey)
+    .sort(
+      (left, right) =>
+        left.createdAt.localeCompare(right.createdAt) ||
+        left.id.localeCompare(right.id),
+    )[0];
+}
+
 /**
  * Returns the deduplicated list of assigned areas for an AdminUser or AreaAdminAssignment.
  */

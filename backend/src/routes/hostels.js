@@ -6,6 +6,10 @@ const { HttpError, asyncHandler, parse, pagination, pageResult, audit } = requir
 const { dispatchNotifications } = require("../notificationDispatch");
 const { canAccessPrivateDocument } = require("../documentAccess");
 const {
+  canManageHostel,
+  isDirectHostelAdmin,
+} = require("../hostelPermissions");
+const {
   singleUpload,
   createDocumentRecord,
   relocateUploadedFile,
@@ -31,9 +35,7 @@ const hostelInput = z.object({
 async function findHostelForMutation(req, hostelId) {
   const hostel = await Hostel.findById(hostelId);
   if (!hostel) return null;
-  const isOwner = ["MEMBER", "AREA_ADMIN"].includes(req.user.role) &&
-    String(hostel.owner) === String(req.user._id);
-  if (!isOwner && req.user.role !== "SUPER_ADMIN") {
+  if (!canManageHostel(req.user, hostel)) {
     throw new HttpError(403, "You cannot modify this hostel.");
   }
   return hostel;
@@ -174,6 +176,7 @@ router.get("/", asyncHandler(async (req, res) => {
   ]);
   await attachLegacyHostelMedia(items);
   await Hostel.populate(items, [
+    { path: "owner", select: "ownerName email role memberIdNumber" },
     { path: "logoDocument", select: "originalName mimeType size createdAt" },
     { path: "photos.document", select: "originalName mimeType size createdAt" },
   ]);
@@ -181,24 +184,31 @@ router.get("/", asyncHandler(async (req, res) => {
 }));
 
 router.post("/", asyncHandler(async (req, res) => {
-  if (!["MEMBER", "AREA_ADMIN"].includes(req.user.role)) {
-    throw new HttpError(403, "Only member and Area Admin accounts may register their own hostel branches.");
+  const directAdminRegistration = isDirectHostelAdmin(req.user.role);
+  if (!["MEMBER", "AREA_ADMIN"].includes(req.user.role) && !directAdminRegistration) {
+    throw new HttpError(403, "Only member, Area Admin, Admin, and Super Admin accounts may register their own hostels.");
   }
   const input = parse(hostelInput, req.body);
-  const membership = await MembershipApplication.findOne({
-    user: req.user._id,
-    membershipStatus: "ACTIVE",
-  }).select("area");
-  if (!membership) throw new HttpError(403, "An active membership is required to add another branch.");
+  const membership = directAdminRegistration
+    ? null
+    : await MembershipApplication.findOne({
+        user: req.user._id,
+        membershipStatus: "ACTIVE",
+      }).select("area");
+  if (!directAdminRegistration && !membership) {
+    throw new HttpError(403, "An active membership is required to add another branch.");
+  }
   const assignedAreas = req.user.assignedAreas ?? [];
-  const alreadyPaidInArea = await Hostel.exists({
-    owner: req.user._id,
-    area: input.area,
-    feePaid: { $gt: 0 },
-  });
-  const isFreeArea = req.user.role === "AREA_ADMIN"
+  const alreadyPaidInArea = directAdminRegistration
+    ? false
+    : await Hostel.exists({
+        owner: req.user._id,
+        area: input.area,
+        feePaid: { $gt: 0 },
+      });
+  const isFreeArea = directAdminRegistration || (req.user.role === "AREA_ADMIN"
     ? assignedAreas.includes(input.area) || Boolean(alreadyPaidInArea)
-    : membership.area === input.area || Boolean(alreadyPaidInArea);
+    : membership.area === input.area || Boolean(alreadyPaidInArea));
   if (!isFreeArea) {
     throw new HttpError(402, "A new-area branch must be registered through the branch payment flow and approved by a Super Admin.");
   }

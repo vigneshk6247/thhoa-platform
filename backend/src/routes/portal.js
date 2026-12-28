@@ -89,6 +89,7 @@ function validateNewsData(data) {
 
 router.patch("/me/profile", asyncHandler(async (req, res) => {
   const isAdministrator = ["SUPER_ADMIN", "ADMIN", "AREA_ADMIN"].includes(req.user.role);
+  const requiresRegisteredArea = ["SUPER_ADMIN", "ADMIN"].includes(req.user.role);
   const previousApplication = req.user.role === "MEMBER" && req.body.area
     ? await MembershipApplication.findOne({ user: req.user._id }).select("_id area")
     : null;
@@ -103,9 +104,28 @@ router.patch("/me/profile", asyncHandler(async (req, res) => {
     address: z.string().trim().min(10).max(500).optional(),
     pinCode: z.string().trim().regex(/^[1-9]\d{5}$/).optional(),
   });
+  const administratorProfileInput =
+    memberProfileInput.pick({ ownerName: true, phone: true }).strict();
   const input = isAdministrator
-    ? parse(memberProfileInput.pick({ ownerName: true, phone: true }).strict(), req.body)
+    ? parse(
+        requiresRegisteredArea
+          ? administratorProfileInput.extend({
+              registeredArea: z.string().trim().min(2).max(120),
+            })
+          : administratorProfileInput,
+        req.body
+      )
     : parse(memberProfileInput, req.body);
+  if (requiresRegisteredArea) {
+    const registeredArea = await Area.findOne({
+      name: input.registeredArea,
+      active: true,
+    }).select("name");
+    if (!registeredArea) {
+      throw new HttpError(400, "Select a valid active Registered Area/Zone.");
+    }
+    input.registeredArea = registeredArea.name;
+  }
   Object.assign(req.user, input);
   await req.user.save();
   const applicationFields = [
@@ -491,7 +511,7 @@ router.get("/admin/administrators", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHan
   const items = await User.find({
     role: { $in: ["ADMIN", "SUPER_ADMIN"] },
     status: "ACTIVE",
-  }).select("email ownerName phone role designation status assignedAreas memberIdNumber profilePhotoDocument createdAt").sort({ ownerName: 1 });
+  }).select("email ownerName phone role designation status assignedAreas memberIdNumber registeredArea profilePhotoDocument createdAt").sort({ ownerName: 1 });
   res.json({ items });
 }));
 

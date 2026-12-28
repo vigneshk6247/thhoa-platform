@@ -15,10 +15,16 @@ import { apiUrl } from "@/services/api-client";
 import { formatDisplayDate } from "@/lib/portalHelpers";
 
 export default function SuperAdminProfilePage() {
-  const { activeAdmin, updateAdminProfile, refreshCurrentSession } = usePortal();
+  const {
+    activeAdmin,
+    areas,
+    updateAdminProfile,
+    refreshCurrentSession,
+  } = usePortal();
   const [profile, setProfile] = useState<AuthUser | null>(null);
   const [ownerName, setOwnerName] = useState("");
   const [phone, setPhone] = useState("");
+  const [registeredArea, setRegisteredArea] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [emailToChange, setEmailToChange] = useState("");
@@ -26,6 +32,9 @@ export default function SuperAdminProfilePage() {
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpBusy, setEmailOtpBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const registeredAreaOptions = areas
+    .filter((area) => area.active !== false)
+    .map((area) => area.name);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +44,7 @@ export default function SuperAdminProfilePage() {
         setProfile(currentProfile);
         setOwnerName(currentProfile.ownerName);
         setPhone(currentProfile.phone ?? "");
+        setRegisteredArea(currentProfile.registeredArea ?? "");
       })
       .catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : "Could not load your profile.");
@@ -59,16 +69,31 @@ export default function SuperAdminProfilePage() {
       toast.error("Enter a valid phone number.");
       return;
     }
+    const requiresRegisteredArea =
+      activeAdmin?.role === "ADMIN" || activeAdmin?.role === "SUPER_ADMIN";
+    const availableRegisteredAreas = registeredAreaOptions;
+    const trimmedRegisteredArea = registeredArea.trim();
+    if (
+      requiresRegisteredArea &&
+      !availableRegisteredAreas.includes(trimmedRegisteredArea)
+    ) {
+      toast.error("Select a valid active Registered Area/Zone.");
+      return;
+    }
 
     setSaving(true);
     try {
       const updatedProfile = await updateAdminProfile({
         ownerName: trimmedName,
         phone: trimmedPhone,
+        ...(requiresRegisteredArea
+          ? { registeredArea: trimmedRegisteredArea }
+          : {}),
       });
       setProfile(updatedProfile);
       setOwnerName(updatedProfile.ownerName);
       setPhone(updatedProfile.phone ?? "");
+      setRegisteredArea(updatedProfile.registeredArea ?? "");
       toast.success("Profile updated.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update your profile.");
@@ -142,6 +167,8 @@ export default function SuperAdminProfilePage() {
 
   const scope = profile?.scope ?? activeAdmin?.scope;
   const scopeAreas = scope?.areas ?? [];
+  const requiresRegisteredArea =
+    activeAdmin?.role === "ADMIN" || activeAdmin?.role === "SUPER_ADMIN";
   const photoSrc =
     (profile?.profilePhotoUrl ? apiUrl(profile.profilePhotoUrl) : undefined) ??
     activeAdmin?.photo;
@@ -271,6 +298,41 @@ export default function SuperAdminProfilePage() {
                 disabled={loading || saving}
               />
             </div>
+            {requiresRegisteredArea && (
+              <div>
+                <label
+                  htmlFor="admin-profile-registered-area"
+                  className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]"
+                >
+                  Registered Area / Zone *
+                </label>
+                <select
+                  id="admin-profile-registered-area"
+                  required
+                  value={registeredArea}
+                  onChange={(event) => setRegisteredArea(event.target.value)}
+                  disabled={loading || saving || scopeAreas.length === 0}
+                  className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#101E32] disabled:bg-[#F4F2ED]"
+                >
+                  <option value="">Select an active area / zone</option>
+                  {registeredAreaOptions.map((area) => (
+                    <option key={area} value={area}>
+                      {area}
+                    </option>
+                  ))}
+                </select>
+                {!registeredArea && (
+                  <p className="mt-1 text-xs text-red-600">
+                    Select a Registered Area/Zone before generating a hostel certificate.
+                  </p>
+                )}
+                {!loading && registeredAreaOptions.length === 0 && (
+                  <p className="mt-1 text-xs text-red-600">
+                    No active areas are available. Add an active area before saving this profile.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="rounded-2xl bg-[#F4F2ED]/60 p-4">
               <p className="text-xs font-bold uppercase text-[#687586]">Registration Date</p>
               <p className="mt-1 text-sm font-semibold text-[#101E32]">

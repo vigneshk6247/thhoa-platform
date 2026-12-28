@@ -20,10 +20,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  filterMembersByAreas,
   formatAdminAssignedAreas,
   getAdminAssignedAreas,
   getMemberAllHostels,
+  getPrimaryHostelInArea,
   isAreaCoveredByAdmin,
   isMemberApproved,
   normalizeAreaKey,
@@ -51,14 +51,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 
 interface HostelManagementWorkspaceProps {
-  actor?: "MEMBER" | "AREA_ADMIN";
+  actor?: "MEMBER" | "AREA_ADMIN" | "ADMIN";
+  view?: "mine" | "directory";
 }
 
 export function HostelManagementWorkspace({
   actor = "MEMBER",
+  view = "mine",
 }: HostelManagementWorkspaceProps) {
   const {
     activeMember,
@@ -72,16 +73,19 @@ export function HostelManagementWorkspace({
     refreshCurrentSession,
   } = usePortal();
 
+  const isAdminActor = actor === "ADMIN";
   const isAreaAdminActor = actor === "AREA_ADMIN";
-  const linkedMember = isAreaAdminActor
+  const linkedMember = isAreaAdminActor || isAdminActor
     ? resolveLinkedMemberForAdmin(activeAdmin, areaAdmins, members)
     : activeMember;
 
-  const isApproved = isAreaAdminActor
-    ? activeAdmin?.role === "AREA_ADMIN"
-    : activeMember
-      ? isMemberApproved(activeMember)
-      : false;
+  const isApproved =
+    isAdminActor ||
+    (isAreaAdminActor
+      ? activeAdmin?.role === "AREA_ADMIN"
+      : activeMember
+        ? isMemberApproved(activeMember)
+        : false);
 
   const assignedAreas = isAreaAdminActor
     ? getAdminAssignedAreas(activeAdmin)
@@ -90,10 +94,16 @@ export function HostelManagementWorkspace({
     linkedMember?.area ?? assignedAreas[0] ?? areas[0]?.name ?? "";
   const defaultContact = linkedMember?.phone ?? activeAdmin?.phone ?? "";
 
-  const ownerId = linkedMember?.id ?? activeAdmin?.id ?? "";
-  const ownedHostels: HostelRecord[] = linkedMember
-    ? getMemberAllHostels(linkedMember, hostels)
-    : hostels.filter((h) => h.ownerId === ownerId);
+  const ownerId = isAdminActor
+    ? activeAdmin?.id ?? ""
+    : linkedMember?.backendUserId ?? linkedMember?.id ?? activeAdmin?.id ?? "";
+  const ownedHostels: HostelRecord[] =
+    isAdminActor || !linkedMember
+      ? hostels.filter((hostel) => hostel.ownerId === ownerId)
+      : getMemberAllHostels(linkedMember, hostels);
+  const adminPrimaryHostel = isAdminActor
+    ? getPrimaryHostelInArea(ownedHostels, activeAdmin?.registeredArea ?? "")
+    : undefined;
 
   const [showForm, setShowForm] = useState(
     () =>
@@ -106,11 +116,11 @@ export function HostelManagementWorkspace({
   const hostelAreaOptions = freshHostelAreas ?? areas;
   const [editingHostel, setEditingHostel] = useState<HostelRecord | null>(null);
   const [viewingHostelId, setViewingHostelId] = useState<string | null>(null);
-  const [areaTab, setAreaTab] = useState<"mine" | "area">("mine");
   const [logoValue, setLogoValue] = useState<HostelLogoValue | undefined>();
   const [photoItems, setPhotoItems] = useState<HostelPhotoItem[]>([]);
+  const [directoryAreaFilter, setDirectoryAreaFilter] = useState("ALL");
 
-  // An additional area branch must be paid through the backend payment flow.
+  // Member and Area Admin branches may require payment for a new area.
   const [pendingSubmitData, setPendingSubmitData] =
     useState<HostelFormInput | null>(null);
   const [paying, setPaying] = useState(false);
@@ -140,6 +150,7 @@ export function HostelManagementWorkspace({
   }, [showForm]);
 
   useEffect(() => {
+    if (isAdminActor) return;
     let active = true;
     void paymentService.getMembershipPlanPricing().then((pricing) => {
       if (active) setBranchFee(pricing.branchFee);
@@ -149,7 +160,7 @@ export function HostelManagementWorkspace({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdminActor]);
 
   const {
     register,
@@ -175,6 +186,7 @@ export function HostelManagementWorkspace({
 
   const isAreaUnlocked = (areaName: string): boolean => {
     if (!areaName.trim()) return false;
+    if (isAdminActor) return true;
     const key = normalizeAreaKey(areaName);
     if (linkedMember && normalizeAreaKey(linkedMember.area) === key) {
       return true;
@@ -396,6 +408,8 @@ export function HostelManagementWorkspace({
 
   return (
     <div className="space-y-6">
+      {view === "mine" && (
+        <>
       {/* Header Action Banner */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center">
         <div>
@@ -409,7 +423,9 @@ export function HostelManagementWorkspace({
             </Badge>
           </div>
           <p className="mt-1 text-xs text-[#687586]">
-            {isAreaAdminActor
+            {isAdminActor
+              ? "Register, edit, and manage your own hostels directly. No membership approval, branch fee, or additional review is required."
+              : isAreaAdminActor
               ? "As an Area Executive Admin, you can register and manage hostel branches freely within your assigned area(s), or expand into new zones."
               : `Branches added in your primary or previously paid area are complimentary; a new area requires ${branchFee === null ? "a configured zone fee" : `₹${branchFee.toLocaleString("en-IN")}`} per branch.`}
           </p>
@@ -458,13 +474,17 @@ export function HostelManagementWorkspace({
               <p className="text-xs text-[#687586]">
                 {editingHostel
                   ? "Update capacity, contact information, address, or branch photos."
-                  : "Complete the hostel details below. Area registration charges apply only to newly added external areas."}
+                  : isAdminActor
+                    ? "Complete the details below. Your hostel will be available immediately without an additional approval workflow."
+                    : "Complete the hostel details below. Area registration charges apply only to newly added external areas."}
               </p>
             </div>
             {!editingHostel && (
               <Badge variant={selectedAreaFree ? "teal" : "goldSolid"}>
                 {selectedAreaFree
-                  ? "₹0 — Free in Registered / Assigned Area"
+                  ? isAdminActor
+                    ? "Direct registration — no review"
+                    : "₹0 — Free in Registered / Assigned Area"
                   : branchFee === null
                     ? "New Area Fee"
                     : `₹${branchFee.toLocaleString("en-IN")} — New Area Fee`}
@@ -535,7 +555,9 @@ export function HostelManagementWorkspace({
                     <option key={a.id} value={a.name}>
                       {a.name}{" "}
                       {isAreaUnlocked(a.name)
-                        ? "(Free Zone)"
+                        ? isAdminActor
+                          ? "(Direct registration)"
+                          : "(Free Zone)"
                         : branchFee === null
                           ? "(Fee loading)"
                           : `(₹${branchFee.toLocaleString("en-IN")})`}
@@ -634,6 +656,8 @@ export function HostelManagementWorkspace({
               >
                 {editingHostel
                   ? "Save Branch Updates"
+                  : isAdminActor
+                    ? "Register Hostel"
                   : selectedAreaFree
                     ? "Register Branch (Free)"
                     : "Proceed to Secure Payment"}
@@ -642,9 +666,11 @@ export function HostelManagementWorkspace({
           </form>
         </div>
       )}
+        </>
+      )}
 
       {/* Backend branch-payment workflow */}
-      {pendingSubmitData && (
+      {view === "mine" && pendingSubmitData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/55 p-3 sm:p-4">
           <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
@@ -707,69 +733,45 @@ export function HostelManagementWorkspace({
         </div>
       )}
 
-      {/* Area Admin Tab Switcher: My Hostels vs Area Hostels Directory (Read-Only) */}
-      {isAreaAdminActor && (
-        <div className="flex flex-wrap gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-2">
-          <button
-            type="button"
-            onClick={() => setAreaTab("mine")}
-            className={cn(
-              "inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors",
-              areaTab === "mine"
-                ? "bg-[#101E32] text-white"
-                : "text-[#687586] hover:bg-[#F4F2ED] hover:text-[#101E32]"
-            )}
-          >
-            <Building2 className="h-4 w-4 text-[#D6A94F]" />
-            <span>My Hostels &amp; Branches ({ownedHostels.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAreaTab("area")}
-            className={cn(
-              "inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors",
-              areaTab === "area"
-                ? "bg-[#101E32] text-white"
-                : "text-[#687586] hover:bg-[#F4F2ED] hover:text-[#101E32]"
-            )}
-          >
-            <MapPin className="h-4 w-4 text-[#147D78]" />
-            <span>
-              Area Hostels Directory — Read-Only (
-              {formatAdminAssignedAreas(activeAdmin) || "Assigned Areas"})
-            </span>
-          </button>
-        </div>
-      )}
-
       {/* Area Hostels Directory (Read-Only) */}
-      {isAreaAdminActor && areaTab === "area" ? (
+      {isAreaAdminActor && view === "directory" ? (
         (() => {
-          const areaMembers = filterMembersByAreas(
-            members,
-            assignedAreas,
-            hostels
-          );
-          const areaHostelEntries = areaMembers.flatMap((m) =>
+          const memberEntries = members.flatMap((m) =>
             getMemberAllHostels(m, hostels)
               .filter((h) => isAreaCoveredByAdmin(h.area, activeAdmin))
               .map((h) => ({ member: m, hostel: h }))
           );
-
-          if (areaHostelEntries.length === 0) {
-            return (
-              <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
-                <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
-                <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
-                  No member hostels registered in {formatAdminAssignedAreas(activeAdmin)} yet
-                </p>
-                <p className="mt-1 text-xs text-[#687586]">
-                  Hostels belonging to members in your assigned area(s) will
-                  appear here with read-only gallery previews.
-                </p>
-              </div>
-            );
-          }
+          const listedIds = new Set(
+            memberEntries.map(({ hostel }) => hostel.id)
+          );
+          const areaHostelEntries = [
+            ...memberEntries,
+            ...hostels
+              .filter(
+                (hostel) =>
+                  isAreaCoveredByAdmin(hostel.area, activeAdmin) &&
+                  !listedIds.has(hostel.id)
+              )
+              .map((hostel) => ({
+                hostel,
+                member: members.find(
+                  (item) =>
+                    (item.backendUserId ?? item.id) === hostel.ownerId
+                ),
+              })),
+          ];
+          const isAllAreasFilter =
+            directoryAreaFilter === "ALL" ||
+            normalizeAreaKey(directoryAreaFilter) ===
+              normalizeAreaKey("All Tamil Nadu");
+          const filteredAreaHostelEntries =
+            isAllAreasFilter
+              ? areaHostelEntries
+              : areaHostelEntries.filter(
+                  ({ hostel }) =>
+                    normalizeAreaKey(hostel.area) ===
+                    normalizeAreaKey(directoryAreaFilter),
+                );
 
           return (
             <div className="space-y-4">
@@ -777,74 +779,141 @@ export function HostelManagementWorkspace({
                 <Lock className="h-4 w-4 shrink-0 text-[#147D78]" />
                 <span>
                   <strong className="text-[#101E32]">Read-Only View:</strong>{" "}
-                  Displaying {areaHostelEntries.length} hostel(s) inside{" "}
-                  <strong>{formatAdminAssignedAreas(activeAdmin)}</strong>. You
-                  can inspect details and preview gallery photos.
+                  Displaying {filteredAreaHostelEntries.length} hostel(s) inside{" "}
+                  <strong>
+                    {isAllAreasFilter
+                      ? formatAdminAssignedAreas(activeAdmin)
+                      : directoryAreaFilter}
+                  </strong>
+                  . You can inspect details and preview gallery photos.
                 </span>
               </div>
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {areaHostelEntries.map(({ member, hostel }) => {
-                  const district =
-                    hostel.district ??
-                    resolveDistrictForArea(
-                      hostel.area,
-                      areas,
-                      member.district
-                    );
-                  return (
-                    <article
-                      key={hostel.id}
-                      className="flex flex-col justify-between rounded-3xl border border-[#E5E7EB] bg-white p-6 space-y-4"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <h3 className="font-heading text-base font-extrabold text-[#101E32]">
-                              {hostel.name}
-                            </h3>
-                            <p className="mt-0.5 text-xs font-semibold text-[#147D78]">
-                              Owner: {member.ownerName} (
-                              {member.membershipNumber ?? member.applicationRef})
-                            </p>
-                            <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#687586]">
-                              <MapPin className="h-3.5 w-3.5 text-[#147D78]" />
-                              <span>
-                                {district} • {hostel.area}
-                              </span>
-                            </p>
-                          </div>
-                          <Badge variant={hostel.isPrimaryBranch ? "gold" : "teal"}>
-                            {hostel.isPrimaryBranch
-                              ? "Primary Hostel"
-                              : "Branch"}
-                          </Badge>
-                        </div>
-
-                        <div className="grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
-                          <div className="flex items-center gap-1.5">
-                            <Users className="h-3.5 w-3.5 text-[#101E32]" />
-                            <span>{hostel.bedCapacity} beds</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Phone className="h-3.5 w-3.5 text-[#101E32]" />
-                            <span>{hostel.contactNumber}</span>
-                          </div>
-                          <p className="sm:col-span-2">
-                            {hostel.address}, PIN {hostel.pinCode}
-                          </p>
-                        </div>
-
-                        <HostelMediaGallery hostel={hostel} compact />
-                      </div>
-                    </article>
-                  );
-                })}
+              <div className="max-w-md">
+                <label
+                  htmlFor="area-hostel-directory-filter"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#101E32]"
+                >
+                  Area / Zone
+                </label>
+                <select
+                  id="area-hostel-directory-filter"
+                  aria-label="Filter hostels by assigned area or zone"
+                  value={directoryAreaFilter}
+                  onChange={(event) =>
+                    setDirectoryAreaFilter(event.target.value)
+                  }
+                  className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+                >
+                  <option value="ALL">All Assigned Areas</option>
+                  {assignedAreas.map((area) => (
+                    <option key={area} value={area}>
+                      {area}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {filteredAreaHostelEntries.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
+                  <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
+                  <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
+                    No hostels registered in{" "}
+                    {isAllAreasFilter
+                      ? formatAdminAssignedAreas(activeAdmin)
+                      : directoryAreaFilter}
+                  </p>
+                  <p className="mt-1 text-xs text-[#687586]">
+                    Hostels in your assigned areas will appear here with
+                    read-only gallery previews.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-5 md:grid-cols-2">
+                  {filteredAreaHostelEntries.map(({ member, hostel }) => {
+                    const district =
+                      hostel.district ??
+                      resolveDistrictForArea(
+                        hostel.area,
+                        areas,
+                        member?.district,
+                      );
+                    const ownerRole =
+                      hostel.ownerRole ??
+                      (member
+                        ? member.role === "AREA_ADMIN"
+                          ? "AREA_ADMIN"
+                          : "MEMBER"
+                        : undefined);
+                    const ownerRoleLabel =
+                      ownerRole === "SUPER_ADMIN"
+                        ? "Super Admin"
+                        : ownerRole === "ADMIN"
+                          ? "Admin"
+                          : ownerRole === "AREA_ADMIN"
+                            ? "Area Admin"
+                            : ownerRole === "MEMBER"
+                              ? "Member"
+                              : "Unknown owner role";
+                    return (
+                      <article
+                        key={hostel.id}
+                        className="flex flex-col justify-between space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-6"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="font-heading text-base font-extrabold text-[#101E32]">
+                                {hostel.name}
+                              </h3>
+                              <p className="mt-0.5 text-xs font-semibold text-[#147D78]">
+                                Owner:{" "}
+                                {hostel.ownerName ??
+                                  member?.ownerName ??
+                                  "Hostel owner"}
+                              </p>
+                              <Badge variant="muted">{ownerRoleLabel}</Badge>
+                              <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#687586]">
+                                <MapPin className="h-3.5 w-3.5 text-[#147D78]" />
+                                <span>
+                                  {district} • {hostel.area}
+                                </span>
+                              </p>
+                            </div>
+                            <Badge
+                              variant={hostel.isPrimaryBranch ? "gold" : "teal"}
+                            >
+                              {hostel.isPrimaryBranch
+                                ? "Primary Hostel"
+                                : "Branch"}
+                            </Badge>
+                          </div>
+
+                          <div className="grid gap-2 rounded-2xl bg-[#F4F2ED]/60 p-3.5 text-xs text-[#596575] sm:grid-cols-2">
+                            <div className="flex items-center gap-1.5">
+                              <Users className="h-3.5 w-3.5 text-[#101E32]" />
+                              <span>{hostel.bedCapacity} beds</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Phone className="h-3.5 w-3.5 text-[#101E32]" />
+                              <span>{hostel.contactNumber}</span>
+                            </div>
+                            <p className="sm:col-span-2">
+                              {hostel.address}, PIN {hostel.pinCode}
+                            </p>
+                          </div>
+
+                          <HostelMediaGallery hostel={hostel} compact />
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })()
-      ) : ownedHostels.length === 0 ? (
+      ) : view === "mine" && ownedHostels.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
           <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
           <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
@@ -855,7 +924,7 @@ export function HostelManagementWorkspace({
             hostel or PG branch.
           </p>
         </div>
-      ) : (
+      ) : view === "mine" ? (
         <div className="grid gap-5 md:grid-cols-2">
           {ownedHostels.map((hostel) => {
             const district =
@@ -866,6 +935,9 @@ export function HostelManagementWorkspace({
                 linkedMember?.district ?? activeAdmin?.assignedDistrict ?? "Tamil Nadu"
               );
             const isSyntheticPrimary = hostel.id.startsWith("primary-");
+            const isPrimaryHostel = isAdminActor
+              ? adminPrimaryHostel?.id === hostel.id
+              : hostel.isPrimaryBranch;
 
             return (
               <article
@@ -887,16 +959,22 @@ export function HostelManagementWorkspace({
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       <Badge
-                        variant={hostel.isPrimaryBranch ? "gold" : "teal"}
+                        variant={isPrimaryHostel ? "gold" : "teal"}
                       >
-                        {hostel.isPrimaryBranch
-                          ? "Primary Branch"
-                          : "Additional Branch"}
+                        {isAdminActor
+                          ? isPrimaryHostel
+                            ? "Primary Hostel"
+                            : "Additional Branch"
+                          : hostel.isPrimaryBranch
+                            ? "Primary Branch"
+                            : "Additional Branch"}
                       </Badge>
                       <Badge variant="navyOutline">
-                        {(hostel.feePaid ?? 0) > 0
-                          ? `₹${hostel.feePaid} Paid`
-                          : "Free Zone"}
+                        {isAdminActor
+                          ? "Direct Registration"
+                          : (hostel.feePaid ?? 0) > 0
+                            ? `₹${hostel.feePaid} Paid`
+                            : "Free Zone"}
                       </Badge>
                     </div>
                   </div>
@@ -956,9 +1034,9 @@ export function HostelManagementWorkspace({
             );
           })}
         </div>
-      )}
+      ) : null}
 
-      {isAreaAdminActor && areaTab === "mine" && linkedMember && (
+      {isAreaAdminActor && view === "mine" && linkedMember && (
         <MemberLicenseSection member={linkedMember} />
       )}
 
@@ -967,7 +1045,7 @@ export function HostelManagementWorkspace({
         const viewingHostel = viewingHostelId
           ? ownedHostels.find((h) => h.id === viewingHostelId) ?? null
           : null;
-        if (!viewingHostel) return null;
+        if (view !== "mine" || !viewingHostel) return null;
         const canEditViewing = !viewingHostel.id.startsWith("primary-");
 
         const toHostelInput = (h: HostelRecord): HostelFormInput => ({

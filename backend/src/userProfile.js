@@ -18,6 +18,7 @@ function buildUserProfile(user, statewideAreas = []) {
     ownerName: user.ownerName,
     phone: user.phone,
     role: user.role,
+    registeredArea: user.registeredArea,
     designation: user.designation,
     memberIdNumber: user.memberIdNumber,
     createdAt: user.createdAt?.toISOString?.(),

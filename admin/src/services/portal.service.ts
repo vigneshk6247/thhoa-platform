@@ -67,6 +67,7 @@ interface ApiAdministrator {
   status?: AdminUser["status"];
   assignedAreas?: string[];
   memberIdNumber?: string;
+  registeredArea?: string;
   profilePhotoDocument?: string;
   profilePhotoUrl?: string;
   createdAt?: string;
@@ -75,7 +76,16 @@ interface ApiAdministrator {
 interface ApiHostel {
   id?: string;
   _id?: string;
-  owner: string | { id?: string; _id?: string };
+  owner:
+    | string
+    | {
+        id?: string;
+        _id?: string;
+        ownerName?: string;
+        email?: string;
+        role?: HostelRecord["ownerRole"];
+        memberIdNumber?: string;
+      };
   name: string;
   category?: "MENS" | "WOMENS";
   bedCapacity: number;
@@ -303,6 +313,7 @@ function mapDistrict(item: ApiDistrict): DistrictRecord {
 
 export function mapHostel(item: ApiHostel): HostelRecord {
   const hostelId = idOf(item);
+  const owner = typeof item.owner === "object" ? item.owner : undefined;
   const mediaUrl = (mediaId: string, version?: string) => {
     const url = apiUrl(
       `/public/hostels/${encodeURIComponent(hostelId)}/media/${encodeURIComponent(mediaId)}`
@@ -330,6 +341,10 @@ export function mapHostel(item: ApiHostel): HostelRecord {
   return {
     id: hostelId,
     ownerId: referenceId(item.owner),
+    ownerName: owner?.ownerName,
+    ownerEmail: owner?.email,
+    ownerRole: owner?.role,
+    ownerMemberIdNumber: owner?.memberIdNumber,
     name: item.name,
     category: item.category,
     bedCapacity: item.bedCapacity,
@@ -822,6 +837,7 @@ export const portalService = {
       id: idOf(item),
       createdAt: item.createdAt,
       memberIdNumber: item.memberIdNumber,
+      registeredArea: item.registeredArea,
       profilePhotoUrl: item.profilePhotoUrl
         ? apiUrl(item.profilePhotoUrl)
         : item.profilePhotoDocument

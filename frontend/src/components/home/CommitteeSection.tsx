@@ -42,6 +42,7 @@ export function CommitteeSection() {
   const reducedMotion = useReducedMotion();
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [inView, setInView] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const wheelLockUntilRef = useRef(0);
   const dragOffsetX = useMotionValue(0);
@@ -64,14 +65,14 @@ export function CommitteeSection() {
 
   // Automatic scrolling with hover pause
   useEffect(() => {
-    if (reducedMotion || total <= 1 || isHovered) return;
+    if (!inView || reducedMotion || total <= 1 || isHovered) return;
 
     const interval = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % total);
     }, 4000);
 
     return () => window.clearInterval(interval);
-  }, [reducedMotion, total, isHovered]);
+  }, [inView, reducedMotion, total, isHovered]);
 
   const goToIndex = useCallback(
     (idx: number) => {
@@ -136,7 +137,15 @@ export function CommitteeSection() {
   }, [dragOffsetX, reducedMotion]);
 
   return (
-    <section className="relative overflow-hidden bg-[#F4F2ED] py-14 sm:py-20">
+    <motion.section
+      onViewportEnter={() => {
+        setActiveIndex(0);
+        setInView(true);
+      }}
+      onViewportLeave={() => setInView(false)}
+      viewport={{ amount: 0.05 }}
+      className="relative overflow-hidden bg-[#F4F2ED] py-14 sm:py-20"
+    >
       {/* Subtle luxury editorial ambient backdrop */}
       <div
         aria-hidden="true"
@@ -313,27 +322,6 @@ export function CommitteeSection() {
                         className="h-[2.5px] w-full bg-gradient-to-r from-[#D6A94F] via-[#F4D58D] to-[#147D78]"
                       />
                       <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-                        <div className="flex items-center justify-between gap-2">
-                          {/* <span className="inline-flex items-center gap-1 rounded-full border border-[#D6A94F]/40 bg-[#D6A94F]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2D184]">
-                            {member.isFoundingMember ? (
-                              <>
-                                <Award className="h-3 w-3 shrink-0" />
-                                <span>
-                                  {member.verifiedNotes || "Founding Member"}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <ShieldCheck className="h-3 w-3 shrink-0" />
-                                <span>Executive Committee</span>
-                              </>
-                            )}
-                          </span> */}
-                          {/* <span className="font-mono text-[10px] font-bold tracking-widest text-slate-300">
-                            {String(activeIndex + 1).padStart(2, "0")}/
-                            {String(total).padStart(2, "0")}
-                          </span> */}
-                        </div>
 
                         <h3 className="mt-2 truncate font-heading text-lg font-extrabold tracking-tight text-white sm:text-xl">
                           {member.name}
@@ -400,9 +388,6 @@ export function CommitteeSection() {
                       : "border border-[#E5E7EB] bg-white/85 text-[#172B43] hover:border-[#147D78] hover:text-[#147D78]"
                   }`}
                 >
-                  {/* <span className="font-mono text-[10px] opacity-75">
-                    {String(idx + 1).padStart(2, "0")}
-                  </span> */}
                   <span>{m.name}</span>
                 </button>
               );
@@ -439,6 +424,6 @@ export function CommitteeSection() {
           </MagneticWrap>
         </motion.div>
       </Container>
-    </section>
+    </motion.section>
   );
 }

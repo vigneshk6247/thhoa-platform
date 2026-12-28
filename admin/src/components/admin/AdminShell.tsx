@@ -47,9 +47,10 @@ import { cn } from "@/lib/utils";
 import { associationConfig } from "@/data/association";
 import Image from "next/image";
 
-function isRouteActive(pathname: string, href: string) {
+function isRouteActive(pathname: string, href: string, exact = false) {
   const currentPath = pathname.replace(/\/+$/, "") || "/";
   const targetPath = href.replace(/\/+$/, "") || "/";
+  if (exact) return currentPath === targetPath;
   return currentPath === targetPath || currentPath.startsWith(`${targetPath}/`);
 }
 
@@ -102,27 +103,77 @@ export function AdminShell({
     icon: LucideIcon;
     badge?: number;
     group?: "Self" | "Management Tools";
+    exact?: boolean;
   };
 
-  const [expandedAreaGroups, setExpandedAreaGroups] = useState<
+  const [expandedNavGroups, setExpandedNavGroups] = useState<
     Record<"Self" | "Management Tools", boolean>
   >({ Self: true, "Management Tools": true });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const superAdminNav: NavEntry[] = [
-    { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+    {
+      label: "Dashboard",
+      href: "/self/dashboard",
+      icon: User,
+      group: "Self",
+    },
+    { label: "My Profile", href: "/profile", icon: User, group: "Self" },
+    {
+      label: "My Hostels",
+      href: "/my-hostels",
+      icon: Building2,
+      group: "Self",
+    },
+    {
+      label: "Meetings",
+      href: "/meetings",
+      icon: Calendar,
+      group: "Self",
+    },
+    {
+      label: "Notifications",
+      href: "/notifications",
+      icon: Bell,
+      group: "Self",
+      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+    },
+    {
+      label: "Subscription",
+      href: "/subscription",
+      icon: Crown,
+      group: "Self",
+    },
+    {
+      label: "Dashboard",
+      href: "/dashboard",
+      icon: LayoutDashboard,
+      group: "Management Tools",
+    },
     {
       label: "Membership Approvals",
       href: "/approvals",
       icon: CheckSquare,
       badge: pendingCount > 0 ? pendingCount : undefined,
+      group: "Management Tools",
     },
-    { label: "All Members", href: "/members", icon: Users },
-    { label: "Hostels Directory", href: "/hostels", icon: Building2 },
+    {
+      label: "All Members",
+      href: "/members",
+      icon: Users,
+      group: "Management Tools",
+    },
+    {
+      label: "Hostels Directory",
+      href: "/hostels",
+      icon: Building2,
+      group: "Management Tools",
+    },
     {
       label: "License Management",
       href: "/licenses",
       icon: FileSpreadsheet,
+      group: "Management Tools",
       badge:
         statewideLicenseStats.pendingFirstTimeApprovals + pendingAreaDocsCount >
         0
@@ -130,36 +181,45 @@ export function AdminShell({
             pendingAreaDocsCount
           : undefined,
     },
-    { label: "Area Management", href: "/areas", icon: MapPin },
+    {
+      label: "Area Management",
+      href: "/areas",
+      icon: MapPin,
+      group: "Management Tools",
+    },
     {
       label: "Admin Management",
       href: "/executives",
       icon: UserCog,
-    },
-    { label: "Meetings", href: "/meetings", icon: Calendar },
-    {
-      label: "Notifications",
-      href: "/notifications",
-      icon: Bell,
-      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
+      group: "Management Tools",
     },
     {
       label: "Public Content",
       href: "/content",
       icon: FileText,
+      group: "Management Tools",
     },
     {
       label: "Certificates & ID Cards",
       href: "/certificates",
       icon: Award,
+      group: "Management Tools",
     },
-    ...(activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN"
-      ? [{ label: "My Profile", href: "/profile", icon: User }]
-      : []),
-    { label: "Subscription", href: "/subscription", icon: Crown },
   ];
 
   const areaAdminNav: NavEntry[] = [
+    {
+      label: "Dashboard",
+      href: "/self/dashboard",
+      icon: User,
+      group: "Self",
+    },
+        {
+      label: "Profile",
+      href: "/area/profile",
+      icon: User,
+      group: "Self",
+    },
     {
       label: "Dashboard",
       href: "/area/dashboard",
@@ -173,19 +233,19 @@ export function AdminShell({
       group: "Management Tools",
     },
     {
+      label: "Hostel Directory",
+      href: "/area/hostels/directory",
+      icon: Building2,
+      group: "Management Tools",
+      exact: true,
+    },
+    {
       label: "My Hostels",
       href: "/area/hostels",
       icon: Building2,
       group: "Self",
+      exact: true,
     },
-    // {
-    //   label: "My Documents",
-    //   href: "/area/documents",
-    //   icon: FileText,
-    //   group: "Self",
-    //   badge:
-    //     myAreaDocsAttentionCount > 0 ? myAreaDocsAttentionCount : undefined,
-    // },
     {
       label: "License Management",
       href: "/area/licenses",
@@ -197,23 +257,23 @@ export function AdminShell({
           : undefined,
     },
     {
+      label: "Certificate & ID Cards",
+      href: "/certificates",
+      icon: Award,
+      group: "Management Tools",
+    },
+        {
       label: "Meetings",
       href: "/area/meetings",
       icon: Calendar,
-      group: "Management Tools",
+      group: "Self",
     },
     {
       label: "Notifications",
       href: "/area/notifications",
       icon: Bell,
-      group: "Management Tools",
-      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
-    },
-    {
-      label: "Certificate & ID Cards",
-      href: "/certificates",
-      icon: Award,
       group: "Self",
+      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
     {
       label: "Subscription",
@@ -221,19 +281,27 @@ export function AdminShell({
       icon: Crown,
       group: "Self",
     },
-    {
-      label: "Profile",
-      href: "/area/profile",
-      icon: User,
-      group: "Self",
-    },
   ];
 
   const areaAdminNavGroups = [
-    { label: "Self" as const, items: areaAdminNav.filter((item) => item.group === "Self") },
+    {
+      label: "Self" as const,
+      items: areaAdminNav.filter((item) => item.group === "Self"),
+    },
     {
       label: "Management Tools" as const,
       items: areaAdminNav.filter((item) => item.group === "Management Tools"),
+    },
+  ];
+
+  const statewideNavGroups = [
+    {
+      label: "Self" as const,
+      items: superAdminNav.filter((item) => item.group === "Self"),
+    },
+    {
+      label: "Management Tools" as const,
+      items: superAdminNav.filter((item) => item.group === "Management Tools"),
     },
   ];
 
@@ -278,7 +346,9 @@ export function AdminShell({
         <Container className="max-w-xl">
           <div className="rounded-3xl border border-white/15 bg-white p-8 text-center shadow-2xl sm:p-10">
             <Lock className="mx-auto h-6 w-6 text-[#147D78]" />
-            <p className="mt-4 text-sm font-semibold text-[#101E32]">Restoring administrator session...</p>
+            <p className="mt-4 text-sm font-semibold text-[#101E32]">
+              Restoring administrator session...
+            </p>
           </div>
         </Container>
       </section>
@@ -289,10 +359,10 @@ export function AdminShell({
   const isSuper = activeAdmin.role === "SUPER_ADMIN";
   const isReadOnlyAdmin = activeAdmin.role === "ADMIN";
   const isStatewide = isSuper || isReadOnlyAdmin;
-  const navItems = isStatewide ? superAdminNav : areaAdminNav;
+  const navGroups = isStatewide ? statewideNavGroups : areaAdminNavGroups;
   const renderNavLink = (item: NavEntry, fullWidth = false) => {
     const Icon = item.icon;
-    const isActive = isRouteActive(pathname, item.href);
+    const isActive = isRouteActive(pathname, item.href, item.exact);
     return (
       <Link
         key={item.href}
@@ -302,10 +372,8 @@ export function AdminShell({
           setMobileSidebarOpen(false);
           const group = item.group;
           if (!group) return;
-          setExpandedAreaGroups((current) =>
-            current[group]
-              ? current
-              : { ...current, [group]: true },
+          setExpandedNavGroups((current) =>
+            current[group] ? current : { ...current, [group]: true },
           );
         }}
         className={cn(
@@ -399,48 +467,44 @@ export function AdminShell({
               className="flex-1 overflow-y-auto p-4"
               data-lenis-prevent
             >
-              {isStatewide
-                ? superAdminNav.map((item) => renderNavLink(item, true))
-                : areaAdminNavGroups.map((group) => {
-                    const expanded = expandedAreaGroups[group.label];
-                    const groupId = `mobile-area-admin-nav-${group.label
-                      .toLowerCase()
-                      .replace(/\s+/g, "-")}`;
-                    return (
-                      <section
-                        key={group.label}
-                        className="border-t border-[#E5E7EB] py-3 first:border-t-0 first:pt-0"
-                      >
-                        <button
-                          type="button"
-                          aria-expanded={expanded}
-                          aria-controls={groupId}
-                          onClick={() =>
-                            setExpandedAreaGroups((current) => ({
-                              ...current,
-                              [group.label]: !current[group.label],
-                            }))
-                          }
-                          className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
-                        >
-                          <span>{group.label}</span>
-                          <ChevronDown
-                            className={cn(
-                              "h-4 w-4 transition-transform",
-                              expanded && "rotate-180",
-                            )}
-                          />
-                        </button>
-                        {expanded && (
-                          <div id={groupId} className="space-y-1">
-                            {group.items.map((item) =>
-                              renderNavLink(item, true),
-                            )}
-                          </div>
+              {navGroups.map((group) => {
+                const expanded = expandedNavGroups[group.label];
+                const groupId = `mobile-admin-nav-${group.label
+                  .toLowerCase()
+                  .replace(/\s+/g, "-")}`;
+                return (
+                  <section
+                    key={group.label}
+                    className="border-t border-[#E5E7EB] py-3 first:border-t-0 first:pt-0"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={groupId}
+                      onClick={() =>
+                        setExpandedNavGroups((current) => ({
+                          ...current,
+                          [group.label]: !current[group.label],
+                        }))
+                      }
+                      className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
+                    >
+                      <span>{group.label}</span>
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 transition-transform",
+                          expanded && "rotate-180",
                         )}
-                      </section>
-                    );
-                  })}
+                      />
+                    </button>
+                    {expanded && (
+                      <div id={groupId} className="space-y-1">
+                        {group.items.map((item) => renderNavLink(item, true))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </nav>
             <div className="border-t border-[#E5E7EB] p-4">
               <button
@@ -501,7 +565,7 @@ export function AdminShell({
                   ? "Statewide Super Admin"
                   : isReadOnlyAdmin
                     ? `${activeAdmin.designation || "Admin"} — Read-Only`
-                    : `Area Executive — ${assignedAreaLabel || activeAdmin.assignedArea}`}
+                    : `Area Executive`}
               </span>
             </div>
           </div>
@@ -509,11 +573,7 @@ export function AdminShell({
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-2.5">
             {/* Admin Notification Bell */}
             <Link
-              href={
-                isStatewide
-                  ? "/notifications"
-                  : "/area/notifications"
-              }
+              href={isStatewide ? "/notifications" : "/area/notifications"}
               aria-label="Admin notifications"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors hover:bg-white/15"
             >
@@ -582,9 +642,7 @@ export function AdminShell({
           </div>
 
           <div className="grid min-w-0 gap-5 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-6 xl:grid-cols-12 xl:gap-8">
-            <aside
-              className="hidden min-w-0 md:col-span-1 md:block xl:col-span-3"
-            >
+            <aside className="hidden min-w-0 md:col-span-1 md:block xl:col-span-3">
               <nav
                 aria-label="Admin Navigation"
                 className="rounded-3xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs"
@@ -604,73 +662,51 @@ export function AdminShell({
                     </p>
                   </div>
                 </div>
-                <div
-                  className={cn(
-                    "-mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-2 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0",
-                    !isStatewide && "hidden",
-                  )}
-                >
-                  {isStatewide &&
-                    navItems.map((item) => renderNavLink(item))}
-
-                  {isStatewide && (
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 md:mt-2 md:w-full md:border-t md:border-[#E5E7EB] md:pt-3 cursor-pointer"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      <span>Logout</span>
-                    </button>
-                  )}
+                <div className="hidden space-y-3 md:block">
+                  {navGroups.map((group) => {
+                    const expanded = expandedNavGroups[group.label];
+                    const groupId = `admin-nav-${group.label
+                      .toLowerCase()
+                      .replace(/\s+/g, "-")}`;
+                    return (
+                      <section key={group.label}>
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-controls={groupId}
+                          onClick={() =>
+                            setExpandedNavGroups((current) => ({
+                              ...current,
+                              [group.label]: !current[group.label],
+                            }))
+                          }
+                          className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
+                        >
+                          <span>{group.label}</span>
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 transition-transform",
+                              expanded && "rotate-180",
+                            )}
+                          />
+                        </button>
+                        {expanded && (
+                          <div id={groupId} className="space-y-1">
+                            {group.items.map((item) => renderNavLink(item))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex min-h-11 w-full items-center gap-2.5 border-t border-[#E5E7EB] px-3.5 pt-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Logout</span>
+                  </button>
                 </div>
-                {!isStatewide && (
-                  <div className="hidden space-y-3 md:block">
-                    {areaAdminNavGroups.map((group) => {
-                      const expanded = expandedAreaGroups[group.label];
-                      const groupId = `area-admin-nav-${group.label
-                        .toLowerCase()
-                        .replace(/\s+/g, "-")}`;
-                      return (
-                        <section key={group.label}>
-                          <button
-                            type="button"
-                            aria-expanded={expanded}
-                            aria-controls={groupId}
-                            onClick={() =>
-                              setExpandedAreaGroups((current) => ({
-                                ...current,
-                                [group.label]: !current[group.label],
-                              }))
-                            }
-                            className="flex min-h-10 w-full items-center justify-between rounded-xl px-3.5 text-left text-xs font-bold uppercase tracking-wider text-[#687586] hover:bg-[#F4F2ED]"
-                          >
-                            <span>{group.label}</span>
-                            <ChevronDown
-                              className={cn(
-                                "h-4 w-4 transition-transform",
-                                expanded && "rotate-180",
-                              )}
-                            />
-                          </button>
-                          {expanded && (
-                            <div id={groupId} className="space-y-1">
-                              {group.items.map((item) => renderNavLink(item))}
-                            </div>
-                          )}
-                        </section>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="flex min-h-11 w-full items-center gap-2.5 border-t border-[#E5E7EB] px-3.5 pt-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 cursor-pointer"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      <span>Logout</span>
-                    </button>
-                  </div>
-                )}
               </nav>
             </aside>
 
@@ -689,11 +725,7 @@ export function AdminShell({
                   <div className="mt-6">
                     <Button asChild variant="gold">
                       <Link
-                        href={
-                          isStatewide
-                            ? "/dashboard"
-                            : "/area/dashboard"
-                        }
+                        href={isStatewide ? "/dashboard" : "/area/dashboard"}
                       >
                         Return to {isStatewide ? "Admin" : "Area Admin"}{" "}
                         Dashboard

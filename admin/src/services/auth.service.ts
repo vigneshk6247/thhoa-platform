@@ -9,6 +9,7 @@ export interface AuthUser {
   role: "MEMBER" | "AREA_ADMIN" | "ADMIN" | "SUPER_ADMIN";
   designation?: string;
   memberIdNumber?: string;
+  registeredArea?: string;
   createdAt?: string;
   profilePhotoUrl?: string;
   assignedAreas?: string[];
@@ -22,6 +23,20 @@ interface AuthResponse {
 let currentUserRequest: Promise<AuthUser> | null = null;
 
 export const authService = {
+  requestPasswordReset(email: string) {
+    return apiRequest<{ message: string; expiresInSeconds: number; resendAfterSeconds: number }>(
+      "/auth/forgot-password",
+      { method: "POST", body: JSON.stringify({ email }) }
+    );
+  },
+
+  resetPassword(input: { email: string; otp: string; password: string }) {
+    return apiRequest<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
   requestRegistrationOtp(data: {
     email: string;
     password: string;

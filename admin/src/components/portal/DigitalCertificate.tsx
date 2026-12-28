@@ -21,6 +21,7 @@ interface DigitalCertificateProps {
   member: MemberAccount;
   compact?: boolean;
   areaCredential?: AreaCredentialRecord;
+  certificateType?: "membership" | "hostel";
   actionMode?: "full" | "row-actions";
 }
 
@@ -87,6 +88,7 @@ function CertificateSurface({
   validityDate,
   qrValue,
   compact,
+  certificateType,
 }: {
   member: MemberAccount;
   membershipNo: string;
@@ -99,6 +101,7 @@ function CertificateSurface({
   validityDate: string;
   qrValue: string;
   compact: boolean;
+  certificateType: "membership" | "hostel";
 }) {
   return (
     <div className="relative overflow-hidden rounded-2xl border-4 border-[#101E32] bg-[#FAF8F4] p-2 shadow-xl">
@@ -134,14 +137,17 @@ function CertificateSurface({
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="min-w-0 lg:col-span-9">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#147D78]">
-                Certificate of Membership
+                {certificateType === "hostel"
+                  ? "Certificate of Hostel Registration"
+                  : "Certificate of Membership"}
               </p>
               <h4 className="mt-2 break-words font-heading text-2xl font-extrabold text-[#101E32] sm:text-3xl">
                 {member.ownerName}
               </h4>
               <p className="mt-1.5 text-xs text-[#687586] sm:text-sm">
-                is hereby recognized as an approved &amp; active member
-                representing:
+                {certificateType === "hostel"
+                  ? "is registered with TNHOA for the following hostel:"
+                  : "is hereby recognized as an approved & active member representing:"}
               </p>
               <p className="mt-1.5 break-words font-heading text-lg font-extrabold text-[#101E32] sm:text-xl">
                 {hostelName}
@@ -150,15 +156,18 @@ function CertificateSurface({
               <dl className="mt-5 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs md:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
-                    {certificateNo !== membershipNo
-                      ? "Certificate / Membership No."
-                      : "Membership Number"}
+                    {certificateType === "hostel"
+                      ? "Hostel Certificate Number"
+                      : certificateNo !== membershipNo
+                        ? "Certificate / Membership No."
+                        : "Membership Number"}
                   </dt>
                   <dd className="mt-0.5 break-words font-heading text-sm font-extrabold text-[#147D78]">
                     {certificateNo}
                     {certificateNo !== membershipNo && (
                       <span className="ml-1.5 text-[11px] font-semibold text-[#687586]">
-                        (ID: {membershipNo})
+                        ({certificateType === "hostel" ? "Admin ID" : "ID"}:{" "}
+                        {membershipNo})
                       </span>
                     )}
                   </dd>
@@ -173,7 +182,9 @@ function CertificateSurface({
                 </div>
                 <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
-                    Approval Date
+                    {certificateType === "hostel"
+                      ? "Registration Date"
+                      : "Approval Date"}
                   </dt>
                   <dd className="mt-0.5 font-semibold text-[#101E32]">
                     {approvalDate}
@@ -181,7 +192,7 @@ function CertificateSurface({
                 </div>
                 <div className="min-w-0">
                   <dt className="font-bold uppercase tracking-wider text-[#687586]">
-                    Validity Date
+                    {certificateType === "hostel" ? "Status" : "Validity Date"}
                   </dt>
                   <dd className="mt-0.5 font-semibold text-[#101E32]">
                     {validityDate}
@@ -270,6 +281,7 @@ export function DigitalCertificate({
   compact = false,
   areaCredential,
   actionMode = "full",
+  certificateType = "membership",
 }: DigitalCertificateProps) {
   const qrCanvasWrapRef = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -284,7 +296,9 @@ export function DigitalCertificate({
     ? areaCredential.isPrimaryArea
       ? "Primary Area Registration"
       : "Additional Area Branch"
-    : "Official Member";
+    : certificateType === "hostel"
+      ? "Registered Hostel"
+      : "Official Member";
   const approvalDate =
     formatDisplayDate(
       areaCredential?.issueDate ??
@@ -292,14 +306,16 @@ export function DigitalCertificate({
         new Date().toISOString()
     ) || "Unavailable";
   const validityDate =
-    (areaCredential?.validityDate
-      ? formatDisplayDate(areaCredential.validityDate) ||
-        areaCredential.validityDate
-      : getMembershipValidityLabel(
-          member.subscriptionTier,
-          member.validityDate,
-          member.role
-        ));
+    certificateType === "hostel"
+      ? "Active registration"
+      : areaCredential?.validityDate
+        ? formatDisplayDate(areaCredential.validityDate) ||
+          areaCredential.validityDate
+        : getMembershipValidityLabel(
+            member.subscriptionTier,
+            member.validityDate,
+            member.role,
+          );
   const qrValue = generateMockQrData(member, areaCredential);
   const ownerPhotoSrc = member.ownerPhoto || "/images/user-icon.webp";
 
@@ -310,19 +326,27 @@ export function DigitalCertificate({
     if (!measureCtx) throw new Error("Canvas unavailable");
 
     const certificateNumberText =
-      certificateNo !== membershipNo
-        ? `${certificateNo} (${membershipNo})`
-        : membershipNo;
+      certificateType === "hostel"
+        ? certificateNo
+        : certificateNo !== membershipNo
+          ? `${certificateNo} (${membershipNo})`
+          : membershipNo;
     const districtAreaText = `${displayDistrict} — ${displayArea}`;
     const validityLabel =
-      member.subscriptionTier === "ELITE_LIFETIME" ? "Validity" : "Valid Until";
+      certificateType === "hostel"
+        ? "Status"
+        : member.subscriptionTier === "ELITE_LIFETIME"
+          ? "Validity"
+          : "Valid Until";
 
     measureCtx.font = "bold 46px sans-serif";
     const ownerLines = wrapCanvasText(measureCtx, member.ownerName, 930);
     measureCtx.font = "24px sans-serif";
     const introLines = wrapCanvasText(
       measureCtx,
-      "is an officially recognized & approved member representing:",
+      certificateType === "hostel"
+        ? "is registered with TNHOA for the following hostel:"
+        : "is an officially recognized & approved member representing:",
       930,
     );
     measureCtx.font = "bold 34px sans-serif";
@@ -423,12 +447,24 @@ export function DigitalCertificate({
     ctx.fillText(associationTitle, 230, 154);
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "20px sans-serif";
-    ctx.fillText("Official Digital Membership Certificate", 230, 192);
+    ctx.fillText(
+      certificateType === "hostel"
+        ? "Official Digital Hostel Certificate"
+        : "Official Digital Membership Certificate",
+      230,
+      192,
+    );
 
     // Certificate Heading
     ctx.fillStyle = "#147D78";
     ctx.font = "bold 22px sans-serif";
-    ctx.fillText("CERTIFICATE OF MEMBERSHIP", 86, 290);
+    ctx.fillText(
+      certificateType === "hostel"
+        ? "CERTIFICATE OF HOSTEL REGISTRATION"
+        : "CERTIFICATE OF MEMBERSHIP",
+      86,
+      290,
+    );
 
     ctx.fillStyle = "#101E32";
     ctx.font = "bold 46px sans-serif";
@@ -486,16 +522,24 @@ export function DigitalCertificate({
     };
 
     drawMeta(
-      certificateNo !== membershipNo
-        ? "Certificate / Member ID"
-        : "Membership Number",
+      certificateType === "hostel"
+        ? "Hostel Certificate Number"
+        : certificateNo !== membershipNo
+          ? "Certificate / Member ID"
+          : "Membership Number",
       certificateNumberText,
       118,
       metadataTop + 38,
       410,
     );
     drawMeta("District & Area", districtAreaText, 570, metadataTop + 38, 410);
-    drawMeta("Approval Date", approvalDate, 118, secondLabelY, 410);
+    drawMeta(
+      certificateType === "hostel" ? "Registration Date" : "Approval Date",
+      approvalDate,
+      118,
+      secondLabelY,
+      410,
+    );
     drawMeta(validityLabel, validityDate, 570, secondLabelY, 410);
 
     // QR Code on bottom-right
@@ -549,7 +593,7 @@ export function DigitalCertificate({
       setExporting(true);
       const dataUrl = await renderCertificateToPng();
       const link = document.createElement("a");
-      link.download = `TNHOA-Certificate-${certificateNo}.png`;
+      link.download = `TNHOA-${certificateType === "hostel" ? "Hostel-Certificate" : "Certificate"}-${certificateNo}.png`;
       link.href = dataUrl;
       link.click();
       toast.success(`Certificate downloaded (${certificateNo}).`);
@@ -570,7 +614,7 @@ export function DigitalCertificate({
         return;
       }
       win.document.write(
-        `<!doctype html><html><head><title>TNHOA Certificate - ${membershipNo}</title><style>@page{size:landscape;margin:10mm;}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-width:100%;max-height:95vh;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA Certificate" onload="window.print()" /></body></html>`,
+        `<!doctype html><html><head><title>TNHOA Certificate - ${certificateNo}</title><style>@page{size:landscape;margin:10mm;}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}img{max-width:100%;max-height:95vh;object-fit:contain;}</style></head><body><img src="${dataUrl}" alt="TNHOA Certificate" onload="window.print()" /></body></html>`,
       );
       win.document.close();
     } finally {
@@ -604,6 +648,7 @@ export function DigitalCertificate({
           validityDate={validityDate}
           qrValue={qrValue}
           compact={compact}
+          certificateType={certificateType}
         />
       )}
 
@@ -659,7 +704,10 @@ export function DigitalCertificate({
           <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[92vh] w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-3 shadow-2xl sm:w-[95vw] sm:rounded-3xl sm:p-7">
             <div className="mb-3 flex min-w-0 items-start justify-between gap-2">
               <Dialog.Title className="min-w-0 break-words font-heading text-sm font-extrabold text-[#101E32] sm:text-lg">
-                Membership Certificate Preview — {certificateNo}
+                {certificateType === "hostel"
+                  ? "Hostel Certificate Preview"
+                  : "Membership Certificate Preview"}{" "}
+                — {certificateNo}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button
@@ -683,6 +731,7 @@ export function DigitalCertificate({
               validityDate={validityDate}
               qrValue={qrValue}
               compact={compact}
+              certificateType={certificateType}
             />
             <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button

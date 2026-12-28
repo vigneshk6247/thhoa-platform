@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   formatDisplayDate,
+  getPrimaryHostelInArea,
   getMemberAllHostels,
   normalizeAreaKey,
   resolveDistrictForArea,
@@ -42,13 +43,36 @@ import { Input } from "@/components/ui/input";
 
 interface HostelDirectoryItem {
   hostel: HostelRecord;
-  member: MemberAccount;
+  member?: MemberAccount;
+  isPrimaryHostel: boolean;
+  ownerName: string;
+  ownerEmail?: string;
+  ownerIdentifier?: string;
+  ownerRole?: HostelRecord["ownerRole"];
   district: string;
+}
+
+type OwnerRoleFilter = "ALL" | "MEMBER" | "AREA_ADMIN" | "ADMIN";
+
+function ownerRoleLabel(role?: HostelRecord["ownerRole"]) {
+  switch (role) {
+    case "SUPER_ADMIN":
+      return "Super Admin";
+    case "ADMIN":
+      return "Admin";
+    case "AREA_ADMIN":
+      return "Area Admin";
+    case "MEMBER":
+      return "Member";
+    default:
+      return "Unknown owner role";
+  }
 }
 
 export default function AdminHostelsDirectoryPage() {
   const {
     activeAdmin,
+    administrators,
     members,
     hostels,
     districts,
@@ -65,6 +89,8 @@ export default function AdminHostelsDirectoryPage() {
   const [branchFilter, setBranchFilter] = useState<
     "ALL" | "PRIMARY" | "ADDITIONAL"
   >("ALL");
+  const [ownerRoleFilter, setOwnerRoleFilter] =
+    useState<OwnerRoleFilter>("ALL");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [reviewingHostelId, setReviewingHostelId] = useState<string | null>(null);
   const [rejectingHostel, setRejectingHostel] = useState<HostelRecord | null>(null);
@@ -85,18 +111,92 @@ export default function AdminHostelsDirectoryPage() {
   };
 
   const allHostelEntries = useMemo<HostelDirectoryItem[]>(() => {
-    const list: HostelDirectoryItem[] = [];
-    for (const member of members) {
-      const owned = getMemberAllHostels(member, hostels);
-      for (const hostel of owned) {
-        const district =
+    const administratorsById = new Map(
+      [...administrators, ...(activeAdmin ? [activeAdmin] : [])].map(
+        (admin) => [admin.id, admin] as const,
+      ),
+    );
+    const hostelsByAdminId = new Map<string, HostelRecord[]>();
+    for (const hostel of hostels) {
+      const owner = administratorsById.get(hostel.ownerId);
+      if (
+        !owner ||
+        (owner.role !== "ADMIN" && owner.role !== "SUPER_ADMIN")
+      ) {
+        continue;
+      }
+      const ownerHostels = hostelsByAdminId.get(owner.id) ?? [];
+      ownerHostels.push(hostel);
+      hostelsByAdminId.set(owner.id, ownerHostels);
+    }
+    const primaryAdminHostelIds = new Set<string>();
+    for (const [ownerId, ownerHostels] of hostelsByAdminId) {
+      const admin = administratorsById.get(ownerId);
+      const primaryHostel = getPrimaryHostelInArea(
+        ownerHostels,
+        admin?.registeredArea ?? "",
+      );
+      if (primaryHostel) primaryAdminHostelIds.add(primaryHostel.id);
+    }
+
+    const membersByOwnerId = new Map(
+      members.map((member) => [
+        member.backendUserId ?? member.id,
+        member,
+      ])
+    );
+    const list = hostels.map((hostel) => {
+      const member = membersByOwnerId.get(hostel.ownerId);
+      const admin = administratorsById.get(hostel.ownerId);
+      const ownerRole =
+        hostel.ownerRole ??
+        admin?.role ??
+        (member
+          ? member.role === "AREA_ADMIN"
+            ? "AREA_ADMIN"
+            : "MEMBER"
+          : undefined);
+      return {
+        hostel,
+        member,
+        isPrimaryHostel:
+          ownerRole === "ADMIN" || ownerRole === "SUPER_ADMIN"
+            ? primaryAdminHostelIds.has(hostel.id)
+            : Boolean(hostel.isPrimaryBranch),
+        ownerName: hostel.ownerName ?? member?.ownerName ?? "Unknown owner",
+        ownerEmail: hostel.ownerEmail ?? member?.email,
+        ownerIdentifier:
+          hostel.ownerMemberIdNumber ??
+          member?.membershipNumber ??
+          member?.applicationRef,
+        ownerRole,
+        district:
           hostel.district ??
-          resolveDistrictForArea(hostel.area, areas, member.district);
-        list.push({ hostel, member, district });
+          resolveDistrictForArea(hostel.area, areas, member?.district),
+      };
+    });
+    const listedHostelIds = new Set(hostels.map((hostel) => hostel.id));
+    for (const member of members) {
+      for (const hostel of getMemberAllHostels(member, hostels)) {
+        if (!hostel.id.startsWith("primary-") || listedHostelIds.has(hostel.id)) {
+          continue;
+        }
+        list.push({
+          hostel,
+          member,
+          isPrimaryHostel: Boolean(hostel.isPrimaryBranch),
+          ownerName: hostel.ownerName ?? member.ownerName,
+          ownerEmail: hostel.ownerEmail ?? member.email,
+          ownerIdentifier: member.membershipNumber ?? member.applicationRef,
+          ownerRole: member.role === "AREA_ADMIN" ? "AREA_ADMIN" : "MEMBER",
+          district:
+            hostel.district ??
+            resolveDistrictForArea(hostel.area, areas, member.district),
+        });
       }
     }
     return list;
-  }, [members, hostels, areas]);
+  }, [activeAdmin, administrators, members, hostels, areas]);
 
   const availableAreas = useMemo(() => {
     if (districtFilter === "All") return areas;
@@ -107,7 +207,8 @@ export default function AdminHostelsDirectoryPage() {
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allHostelEntries.filter(({ hostel, member, district }) => {
+    return allHostelEntries.filter(
+      ({ hostel, ownerName, ownerEmail, ownerIdentifier, ownerRole, district, isPrimaryHostel }) => {
       if (districtFilter !== "All" && district !== districtFilter) {
         return false;
       }
@@ -117,26 +218,48 @@ export default function AdminHostelsDirectoryPage() {
       ) {
         return false;
       }
-      if (branchFilter === "PRIMARY" && !hostel.isPrimaryBranch) {
+      if (branchFilter === "PRIMARY" && !isPrimaryHostel) {
         return false;
       }
-      if (branchFilter === "ADDITIONAL" && hostel.isPrimaryBranch) {
+      if (branchFilter === "ADDITIONAL" && isPrimaryHostel) {
+        return false;
+      }
+      if (
+        ownerRoleFilter === "AREA_ADMIN" &&
+        ownerRole !== "AREA_ADMIN"
+      ) {
+        return false;
+      }
+      if (ownerRoleFilter === "MEMBER" && ownerRole !== "MEMBER") {
+        return false;
+      }
+      if (
+        ownerRoleFilter === "ADMIN" &&
+        ownerRole !== "ADMIN" &&
+        ownerRole !== "SUPER_ADMIN"
+      ) {
         return false;
       }
       if (!q) return true;
-      const memId = (
-        member.membershipNumber ?? member.applicationRef
-      ).toLowerCase();
       return (
         hostel.name.toLowerCase().includes(q) ||
         hostel.area.toLowerCase().includes(q) ||
         district.toLowerCase().includes(q) ||
-        member.ownerName.toLowerCase().includes(q) ||
-        memId.includes(q) ||
+        ownerName.toLowerCase().includes(q) ||
+        (ownerEmail ?? "").toLowerCase().includes(q) ||
+        (ownerIdentifier ?? "").toLowerCase().includes(q) ||
         hostel.contactNumber.toLowerCase().includes(q)
       );
-    });
-  }, [allHostelEntries, districtFilter, areaFilter, branchFilter, search]);
+      }
+    );
+  }, [
+    allHostelEntries,
+    districtFilter,
+    areaFilter,
+    branchFilter,
+    ownerRoleFilter,
+    search,
+  ]);
 
   const selectedEntry = useMemo(
     () =>
@@ -212,7 +335,7 @@ export default function AdminHostelsDirectoryPage() {
         </div>
 
         {/* Filters */}
-        <div className="grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
+        <div className={`grid gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 sm:p-5 ${isSuperAdmin ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
@@ -268,6 +391,20 @@ export default function AdminHostelsDirectoryPage() {
             <option value="PRIMARY">Primary Registered Hostels</option>
             <option value="ADDITIONAL">Additional Branches</option>
           </select>
+
+          <select
+            value={ownerRoleFilter}
+            onChange={(event) =>
+              setOwnerRoleFilter(event.target.value as OwnerRoleFilter)
+            }
+            aria-label="Filter hostels by owner role"
+            className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+          >
+            <option value="ALL">All Owner Roles</option>
+            <option value="MEMBER">Members</option>
+            <option value="AREA_ADMIN">Area Admins</option>
+            <option value="ADMIN">Admins</option>
+          </select>
         </div>
 
         {/* Hostels Grid */}
@@ -279,7 +416,8 @@ export default function AdminHostelsDirectoryPage() {
               search ||
               districtFilter !== "All" ||
               areaFilter !== "All" ||
-              branchFilter !== "ALL"
+              branchFilter !== "ALL" ||
+              ownerRoleFilter !== "ALL"
                 ? "Reset Filters"
                 : undefined
             }
@@ -288,11 +426,13 @@ export default function AdminHostelsDirectoryPage() {
               setDistrictFilter("All");
               setAreaFilter("All");
               setBranchFilter("ALL");
+              setOwnerRoleFilter("ALL");
             }}
           />
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {filteredEntries.map(({ hostel, member, district }) => (
+            {filteredEntries.map(
+              ({ hostel, ownerName, ownerEmail, ownerIdentifier, ownerRole, district, isPrimaryHostel }) => (
               <article
                 key={hostel.id}
                 className="flex min-w-0 flex-col justify-between space-y-4 rounded-3xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:p-6"
@@ -310,8 +450,8 @@ export default function AdminHostelsDirectoryPage() {
                         </span>
                       </p>
                     </div>
-                    <Badge variant={hostel.isPrimaryBranch ? "gold" : "teal"}>
-                      {hostel.isPrimaryBranch
+                    <Badge variant={isPrimaryHostel ? "gold" : "teal"}>
+                      {isPrimaryHostel
                         ? "Primary Hostel"
                         : "Additional Branch"}
                     </Badge>
@@ -321,10 +461,16 @@ export default function AdminHostelsDirectoryPage() {
                     <div className="flex min-w-0 items-start gap-1.5 font-semibold text-[#101E32]">
                       <User className="h-3.5 w-3.5 text-[#147D78]" />
                       <span className="break-words">
-                        {member.ownerName} (
-                        {member.membershipNumber ?? member.applicationRef})
+                        {ownerName}
+                        {ownerIdentifier ? ` (${ownerIdentifier})` : ""}
                       </span>
                     </div>
+                    {ownerEmail && (
+                      <p className="break-all text-[#687586] sm:col-span-2">
+                        {ownerEmail}
+                      </p>
+                    )}
+                    <Badge variant="muted">{ownerRoleLabel(ownerRole)}</Badge>
                     <div className="flex min-w-0 items-start gap-1.5">
                       <Users className="h-3.5 w-3.5 text-[#147D78]" />
                       <span>{hostel.bedCapacity} beds</span>
@@ -410,7 +556,8 @@ export default function AdminHostelsDirectoryPage() {
                   </div>
                 </div>
               </article>
-            ))}
+              )
+            )}
           </div>
         )}
       </div>
@@ -425,7 +572,14 @@ export default function AdminHostelsDirectoryPage() {
           <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[94vw] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
             {selectedEntry &&
               (() => {
-                const { hostel, member, district } = selectedEntry;
+                const {
+                  hostel,
+                  ownerName,
+                  ownerEmail,
+                  ownerIdentifier,
+                  ownerRole,
+                  district,
+                } = selectedEntry;
                 const canManageMedia =
                   isSuperAdmin && !hostel.id.startsWith("primary-");
 
@@ -437,8 +591,10 @@ export default function AdminHostelsDirectoryPage() {
                           {hostel.name}
                         </Dialog.Title>
                         <p className="mt-0.5 text-xs font-semibold text-[#147D78]">
-                          {district} • {hostel.area} • Owner: {member.ownerName} (
-                          {member.membershipNumber ?? member.applicationRef})
+                          {district} • {hostel.area} • Owner: {ownerName}
+                          {ownerEmail ? ` (${ownerEmail})` : ""}
+                          {ownerIdentifier ? ` (${ownerIdentifier})` : ""} •{" "}
+                          {ownerRoleLabel(ownerRole)}
                         </p>
                       </div>
                       <Dialog.Close asChild>

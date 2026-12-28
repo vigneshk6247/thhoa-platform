@@ -9,11 +9,13 @@ test("Super Admin profile exposes statewide scope and every active area", () => 
     ownerName: "Association Admin",
     phone: "1234567890",
     role: "SUPER_ADMIN",
+    registeredArea: "Chennai",
     assignedAreas: [],
   }, ["Chennai", "Madurai"]);
 
   assert.deepEqual(profile.scope, { type: "STATEWIDE", areas: ["Chennai", "Madurai"] });
   assert.deepEqual(profile.assignedAreas, []);
+  assert.equal(profile.registeredArea, "Chennai");
 });
 
 test("Area Admin profile exposes only its assigned scope", () => {
@@ -45,17 +47,19 @@ test("Member profile exposes its sequential TNHOA ID", () => {
   assert.equal(profile.createdAt, createdAt.toISOString());
 });
 
-test("State Admin designation and persisted profile image URL are included in profile data", () => {
+test("Admin Registered Area, designation, and profile image URL are included in profile data", () => {
   const profile = buildUserProfile({
     id: "state-admin-id",
     email: "president@example.com",
     ownerName: "State President",
     phone: "1234567890",
     role: "ADMIN",
+    registeredArea: "Perungudi",
     designation: "STATE_PRESIDENT",
     profilePhotoDocument: "profile-photo-document-id",
   });
 
+  assert.equal(profile.registeredArea, "Perungudi");
   assert.equal(profile.designation, "STATE_PRESIDENT");
   assert.equal(profile.profilePhotoUrl, "/me/profile-photo?v=profile-photo-document-id");
   assert.deepEqual(profile.scope, { type: "STATEWIDE", areas: [] });

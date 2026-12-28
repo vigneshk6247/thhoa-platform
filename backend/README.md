@@ -177,7 +177,7 @@ The migration updates only `Membership.validityDate` and its linked application 
 
 - Member and administrator profile: `GET/PATCH /api/v1/me/profile`. The profile response includes effective scope; statewide administrators receive the active area list.
 - Administrator profile image: `POST/DELETE /api/v1/me/profile-photo`; the private image is streamed from `GET /api/v1/me/profile-photo`. Email changes use `POST /api/v1/auth/email-change/request` and `/verify`, reusing the registration OTP delivery, expiry, attempt, and hashing rules.
-- Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members can add branches after an active membership.
+- Hostels: `GET/POST /api/v1/hostels`, `PATCH /api/v1/hostels/{hostelId}`; members and Area Admins follow their existing membership and branch-payment rules. Admins and Super Admins can directly register and manage their own hostels without membership or branch-approval workflows.
 - Hostel documents and licenses: upload with `POST /api/v1/hostels/{hostelId}/documents`; submit first-time licenses with `POST /api/v1/hostels/{hostelId}/licenses`; submit renewals with `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/renew`.
 - License review: `POST /api/v1/hostels/{hostelId}/licenses/{licenseId}/review`; Super Admin handles first-time review, assigned Area Admin handles renewals.
 - Meetings and attendance: `/api/v1/meetings` endpoints create, list, update, cancel, notify the audience, and store attendance. Meeting logo and poster images are uploaded as private documents, then public image routes expose only images referenced by a meeting. State Admins can schedule for one or more selected areas or all Tamil Nadu; they cannot edit, cancel, or update attendance.

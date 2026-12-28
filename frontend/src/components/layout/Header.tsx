@@ -10,6 +10,7 @@ import { associationConfig } from "@/data/association";
 import { BECOME_A_MEMBER_HREF, mainNavigation } from "@/data/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { LoginMenu } from "@/components/layout/LoginMenu";
 import { MagneticWrap } from "@/components/home/HomeMotion";
 import { AnnouncementBar } from "./AnnouncementBar";
 import { MobileNavigation } from "./MobileNavigation";
@@ -189,6 +190,9 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <div className="hidden sm:inline-block">
+              <LoginMenu transparent={isTransparentHero} />
+            </div>
             <MagneticWrap strength={5} className="hidden sm:inline-block">
               <Button
                 asChild

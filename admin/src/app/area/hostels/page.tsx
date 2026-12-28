@@ -10,7 +10,7 @@ export default function AreaAdminHostelsPage() {
       title="My Hostels & PG Branches"
       subtitle="Register and manage your hostel branches within your assigned areas or expand into new zones."
     >
-      <HostelManagementWorkspace actor="AREA_ADMIN" />
+      <HostelManagementWorkspace actor="AREA_ADMIN" view="mine" />
     </AdminShell>
   );
 }

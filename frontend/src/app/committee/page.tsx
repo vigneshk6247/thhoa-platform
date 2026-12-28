@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { Award, ShieldCheck } from "lucide-react";
 import { committeeMembers } from "@/data/committee";
 import { associationConfig } from "@/data/association";
 import { Container } from "@/components/shared/Container";
 import { PageHero } from "@/components/shared/PageHero";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SafeImage } from "@/components/shared/SafeImage";
-import { Badge } from "@/components/ui/badge";
 import { CTASection } from "@/components/home/CTASection";
 
 export const metadata: Metadata = {
@@ -57,19 +55,6 @@ export default function CommitteePage() {
                     className="absolute inset-0 bg-gradient-to-t from-[#101E32]/75 via-transparent to-transparent"
                     aria-hidden="true"
                   />
-                  <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-                    {member.isFoundingMember ? (
-                      <Badge variant="goldSolid" className="text-[10px]">
-                        <Award className="h-3 w-3" />
-                        <span>Founding Member</span>
-                      </Badge>
-                    ) : (
-                      <Badge variant="lightOutline" className="text-[10px]">
-                        <ShieldCheck className="h-3 w-3" />
-                        <span>Executive Committee</span>
-                      </Badge>
-                    )}
-                  </div>
                 </div>
 
                 <div className="p-6">

@@ -126,7 +126,11 @@ interface PortalContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: true; admin: AdminUser } | { ok: false; error: string }>;
-  updateAdminProfile: (input: { ownerName: string; phone: string }) => Promise<AuthUser>;
+  updateAdminProfile: (input: {
+    ownerName: string;
+    phone: string;
+    registeredArea?: string;
+  }) => Promise<AuthUser>;
   signOutAdmin: () => void;
   approveMemberApplication: (memberId: string) => Promise<void>;
   rejectMemberApplication: (memberId: string, reason?: string) => Promise<void>;
@@ -378,6 +382,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           setActiveAdmin({
             id: user.id,
             memberIdNumber: user.memberIdNumber,
+            registeredArea: user.registeredArea,
             createdAt: user.createdAt,
             name: user.ownerName,
             email: user.email,
@@ -547,6 +552,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setActiveAdmin({
       id: user.id,
       memberIdNumber: user.memberIdNumber,
+      registeredArea: user.registeredArea,
       createdAt: user.createdAt,
       name: user.ownerName,
       email: user.email,
@@ -567,7 +573,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateAdminProfile = useCallback(
-    async (input: { ownerName: string; phone: string }) => {
+    async (input: {
+      ownerName: string;
+      phone: string;
+      registeredArea?: string;
+    }) => {
       if (!activeAdmin) throw new Error("Administrator profile not loaded.");
       const { user } = await apiRequest<{ user: AuthUser }>("/me/profile", {
         method: "PATCH",
@@ -747,7 +757,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     ) => {
       void payment;
       const isAreaAdmin = activeAdmin?.role === "AREA_ADMIN";
-      if ((!activeMember || !isMemberApproved(activeMember)) && !isAreaAdmin) {
+      const isStatewideAdmin = ["ADMIN", "SUPER_ADMIN"].includes(
+        activeAdmin?.role ?? ""
+      );
+      if (
+        (!activeMember || !isMemberApproved(activeMember)) &&
+        !isAreaAdmin &&
+        !isStatewideAdmin
+      ) {
         throw new Error("An active member account is required to add a branch.");
       }
       if (isAreaAdmin && !activeAdmin?.assignedAreas?.includes(data.area)) {
@@ -900,6 +917,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         const admin: AdminUser = {
           id: user.id,
           memberIdNumber: user.memberIdNumber,
+          registeredArea: user.registeredArea,
           createdAt: user.createdAt,
           name: user.ownerName,
           email: user.email,

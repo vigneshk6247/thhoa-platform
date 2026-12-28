@@ -44,6 +44,7 @@ const userSchema = new Schema(
     emailVerifiedAt: { type: Date, required: true },
     ownerName: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
+    registeredArea: { type: String, trim: true },
     assignedAreas: [{ type: String }],
     tokenVersion: { type: Number, default: 0 },
   },
@@ -83,7 +84,7 @@ const otpRegistrationSchema = new Schema(
     phone: String,
     purpose: {
       type: String,
-      enum: ["REGISTRATION", "EMAIL_CHANGE"],
+      enum: ["REGISTRATION", "EMAIL_CHANGE", "PASSWORD_RESET"],
       default: "REGISTRATION",
       required: true,
     },
