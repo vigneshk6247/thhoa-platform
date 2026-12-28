@@ -20,4 +20,8 @@ The app runs at `http://localhost:3001` and uses the shared backend API configur
 | `NEXT_PUBLIC_PUBLIC_SITE_URL` | Public TNHOA website origin |
 | `NEXT_PUBLIC_ADMIN_URL` | This admin application's public origin |
 
-Production builds use static export output in `out/`. Deploy `out/` to `admin.tnhoa.in` and configure the backend `ADMIN_ORIGIN` with the exact HTTPS origin.
+Production builds use static export output in `out/`. The build also creates the
+flat React Server Component payload aliases required for client-side navigation
+on static hosts. Deploy the complete contents of `out/` to `admin.tnhoa.in`,
+preserving the route directories and `_next/` assets, and configure the backend
+`ADMIN_ORIGIN` with the exact HTTPS origin.

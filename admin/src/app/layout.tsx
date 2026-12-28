@@ -7,6 +7,7 @@ const manrope = Manrope({
   subsets: ["latin"],
   variable: "--font-manrope",
   display: "swap",
+  preload: false,
   weight: ["500", "600", "700", "800"],
 });
 
@@ -14,12 +15,17 @@ const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
+  preload: false,
   weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "TNHOA Admin Panel",
   description: "TNHOA statewide and area administration portal",
+  icons: {
+    icon: "/images/tamilNadu_Hostel.png",
+    apple: "/images/tamilNadu_Hostel.png",
+  },
   robots: {
     index: false,
     follow: false,
