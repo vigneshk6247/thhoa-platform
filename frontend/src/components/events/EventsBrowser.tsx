@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Calendar, CheckCircle2, Clock, MapPin, Search } from "lucide-react";
 import type { EventItem } from "@/types";
 import { cn } from "@/lib/utils";
@@ -154,16 +155,15 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover"
                 />
-                {/* <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-                  <Badge variant="default">{event.category}</Badge>
-                  <Badge
-                    variant={
-                      event.status.includes("Upcoming") ? "goldSolid" : "lightOutline"
-                    }
+                {event.gallerySlug && (
+                  <Link
+                    href={`/gallery/${encodeURIComponent(event.gallerySlug)}`}
+                    className="absolute bottom-4 right-4 rounded-full border border-white/30 bg-[#101E32]/90 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-[#147D78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
-                    {event.status}
-                  </Badge>
-                </div> */}
+                    View Event Photos
+                  </Link>
+                )}
+
               </div>
 
               <div className="flex flex-1 flex-col justify-between p-7">

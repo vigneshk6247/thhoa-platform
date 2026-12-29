@@ -377,7 +377,7 @@ export function MemberShell({ title, subtitle, children }: MemberShellProps) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#D6A94F]">
-                Hostel Owner Portal (Demo)
+                Hostel Owner Portal
               </span>
               <Badge variant={isApproved ? "teal" : "goldSolid"}>
                 {isApproved ? "Active Member" : "Pending Approval"}

@@ -23,6 +23,29 @@ function inferDistrict(area: string): string {
   return "Chennai";
 }
 
+export function meetingTimeForInput(value: string): string {
+  const match = /^(\d{1,2}):([0-5]\d)(?:\s*(AM|PM))?$/i.exec(value.trim());
+  if (!match) return "";
+
+  let hours = Number(match[1]);
+  if (match[3]) {
+    if (hours < 1 || hours > 12) return "";
+    hours = (hours % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
+  } else if (hours > 23) {
+    return "";
+  }
+
+  return `${String(hours).padStart(2, "0")}:${match[2]}`;
+}
+
+export function meetingTimeLabel(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) throw new Error("Select a valid meeting time.");
+
+  const hours = Number(match[1]);
+  return `${hours % 12 || 12}:${match[2]} ${hours < 12 ? "AM" : "PM"}`;
+}
+
 export const meetingService = {
   async uploadLogoFile(file: File): Promise<string> {
     const body = new FormData();

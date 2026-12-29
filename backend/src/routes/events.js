@@ -4,6 +4,7 @@ const { z } = require("zod");
 const { protect, allowRoles } = require("../auth");
 const { Event, Document, Content } = require("../models");
 const { HttpError, asyncHandler, parse, audit } = require("../http");
+const { eventGalleryFields, publicGalleryPopulateOptions } = require("../eventGallery");
 const {
   singleUpload,
   createDocumentRecord,
@@ -31,6 +32,7 @@ function eventDto(event) {
     description: event.description,
     agenda: event.agenda ?? [],
     coverDocumentId: event.coverDocument ? String(event.coverDocument._id ?? event.coverDocument) : undefined,
+    ...eventGalleryFields(event),
     publishAt: event.publishAt,
     showOnHomepage: event.showOnHomepage,
     createdAt: event.createdAt,
@@ -53,12 +55,16 @@ const eventInput = z.object({
   description: z.string().trim().max(3000).optional(),
   agenda: z.array(z.string().trim().min(1).max(300)).max(30).default([]),
   coverDocumentId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
+  galleryId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
   publishAt: z.coerce.date().nullable().optional(),
   showOnHomepage: z.boolean().default(false),
 });
 
-async function validateCoverDocument(req, documentId) {
+async function validateCoverDocument(req, documentId, currentDocument) {
   if (!documentId) return null;
+  if (currentDocument && String(documentId) === String(currentDocument._id ?? currentDocument)) {
+    return currentDocument._id ?? currentDocument;
+  }
   const document = await Document.findOne({
     _id: documentId,
     owner: req.user._id,
@@ -69,12 +75,23 @@ async function validateCoverDocument(req, documentId) {
   return document._id;
 }
 
+async function validateGalleryReference(galleryId) {
+  if (!galleryId) return null;
+  const gallery = await Content.findOne({ _id: galleryId, type: "GALLERY" }).select("_id");
+  if (!gallery) throw new HttpError(400, "Select an existing gallery.");
+  return gallery._id;
+}
+
 router.get("/", asyncHandler(async (req, res) => {
   const now = new Date();
   const items = await Event.find({
     publicationStatus: "PUBLISHED",
     $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }],
-  }).populate("coverDocument", "_id").sort({ eventDate: 1, publishAt: -1, createdAt: -1 }).limit(100);
+  })
+    .populate("coverDocument", "_id")
+    .populate(publicGalleryPopulateOptions(now))
+    .sort({ eventDate: 1, publishAt: -1, createdAt: -1 })
+    .limit(100);
   res.json({ items: items.map(eventDto) });
 }));
 
@@ -119,7 +136,11 @@ router.get("/admin/cover/:documentId", allowRoles("SUPER_ADMIN", "ADMIN"), async
 }));
 
 router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
-  const items = await Event.find().populate("coverDocument", "_id").sort({ updatedAt: -1 }).limit(200);
+  const items = await Event.find()
+    .populate("coverDocument", "_id")
+    .populate("gallery", "_id title slug type status")
+    .sort({ updatedAt: -1 })
+    .limit(200);
   res.json({ items: items.map(eventDto) });
 }));
 
@@ -159,10 +180,15 @@ router.post("/", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, re
   }
   if (await Event.exists({ slug: input.slug })) throw new HttpError(409, "This event slug is already in use.");
   const coverDocument = await validateCoverDocument(req, input.coverDocumentId);
+  const galleryId = input.galleryId;
+  const eventFields = { ...input };
+  delete eventFields.galleryId;
+  delete eventFields.coverDocumentId;
+  const gallery = await validateGalleryReference(galleryId);
   const event = await Event.create({
-    ...input,
+    ...eventFields,
+    gallery,
     coverDocument,
-    coverDocumentId: undefined,
     createdBy: req.user._id,
   });
   await audit(req, "EVENT_CREATED", "Event", event.id, { category: event.category });
@@ -171,16 +197,21 @@ router.post("/", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, re
 
 router.patch("/:eventId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
   const input = parse(eventInput.partial(), req.body);
+  const galleryId = input.galleryId;
   if (input.slug) {
     const duplicate = await Event.findOne({ slug: input.slug, _id: { $ne: req.params.eventId } }).select("_id");
     if (duplicate) throw new HttpError(409, "This event slug is already in use.");
   }
-  let coverDocument;
-  if (Object.prototype.hasOwnProperty.call(input, "coverDocumentId")) {
-    coverDocument = await validateCoverDocument(req, input.coverDocumentId);
-  }
   const event = await Event.findById(req.params.eventId);
   if (!event) throw new HttpError(404, "Event not found.");
+  let coverDocument;
+  if (Object.prototype.hasOwnProperty.call(input, "coverDocumentId")) {
+    coverDocument = await validateCoverDocument(req, input.coverDocumentId, event.coverDocument);
+  }
+  let gallery;
+  if (Object.prototype.hasOwnProperty.call(input, "galleryId")) {
+    gallery = await validateGalleryReference(galleryId);
+  }
   const nextStatus = input.eventStatus ?? event.eventStatus;
   if (nextStatus === "DATES_TBA") {
     input.eventDate = null;
@@ -189,11 +220,14 @@ router.patch("/:eventId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async
     input.dateLabel = undefined;
     input.timeLabel = "Schedule TBA";
   }
+  const nextCoverDocument = Object.prototype.hasOwnProperty.call(input, "coverDocumentId")
+    ? coverDocument
+    : event.coverDocument;
   if (
     (nextStatus !== "DATES_TBA" && !(input.eventDate ?? event.eventDate)) ||
     !(input.location ?? event.location)?.trim() ||
     !(input.description ?? event.description)?.trim() ||
-    !(input.coverDocumentId ?? event.coverDocument)
+    !nextCoverDocument
   ) {
     throw new HttpError(400, "Event date, location, description, and cover image are required.");
   }
@@ -201,8 +235,15 @@ router.patch("/:eventId", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async
   if (nextHomepage && !event.showOnHomepage && await Event.countDocuments({ showOnHomepage: true }) >= 3) {
     throw new HttpError(409, "Only 3 events can be displayed on the homepage.");
   }
-  Object.assign(event, input, coverDocument !== undefined ? { coverDocument } : {});
-  event.coverDocumentId = undefined;
+  const eventFields = { ...input };
+  delete eventFields.galleryId;
+  delete eventFields.coverDocumentId;
+  Object.assign(
+    event,
+    eventFields,
+    coverDocument !== undefined ? { coverDocument } : {},
+    gallery !== undefined ? { gallery } : {},
+  );
   await event.save();
   await audit(req, "EVENT_UPDATED", "Event", event.id);
   res.json({ item: eventDto(event) });

@@ -491,7 +491,7 @@ router.get("/", asyncHandler(async (req, res) => {
     ? await Attendance.find({
         status: "PRESENT",
         $or: attendanceScopes,
-      }).select("meeting member").lean()
+      }).select("meeting member status").lean()
     : [];
   const presentByMeeting = new Map();
   for (const record of presentRecords) {

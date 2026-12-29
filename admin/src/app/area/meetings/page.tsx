@@ -16,13 +16,16 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  DEFAULT_MEETING_LIST_FILTERS,
   filterMembersByAreas,
+  filterMeetingsByFilters,
   formatAdminAssignedAreas,
   getAdminAssignedAreas,
   canManageMeetingAttendance,
   isAreaCoveredByAdmin,
   isMeetingLockedFromEdits,
   isMemberApproved,
+  type MeetingListFilters,
 } from "@/lib/portalHelpers";
 import type { MeetingRecord, UploadedDocumentMeta } from "@/types/portal";
 import { usePortal } from "@/components/providers/PortalProvider";
@@ -30,7 +33,12 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
-import { meetingService } from "@/services/meeting.service";
+import { MeetingFilters } from "@/components/meetings/MeetingFilters";
+import {
+  meetingService,
+  meetingTimeForInput,
+  meetingTimeLabel,
+} from "@/services/meeting.service";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -47,11 +55,18 @@ export default function AreaAdminMeetingsPage() {
     refreshMeetings,
   } = usePortal();
 
+  const [meetingFilters, setMeetingFilters] = useState<MeetingListFilters>(
+    DEFAULT_MEETING_LIST_FILTERS
+  );
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
   const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Unassigned";
   const areaMeetings = meetings.filter(
-    (m) => isAreaCoveredByAdmin(m.area, activeAdmin) || m.area === "All Tamil Nadu"
+    (meeting) =>
+      (meeting.areas?.length ? meeting.areas : [meeting.area]).some((area) =>
+        isAreaCoveredByAdmin(area, activeAdmin)
+      )
   );
+  const filteredAreaMeetings = filterMeetingsByFilters(areaMeetings, meetingFilters);
   const approvedAreaCount = filterMembersByAreas(members, assignedAreas).filter(
     isMemberApproved
   ).length;
@@ -70,8 +85,8 @@ export default function AreaAdminMeetingsPage() {
     "Compliance & safety review\nLocal civic coordination\nMember Q&A"
   );
   const [date, setDate] = useState("");
-  const [startTime, setStartTime] = useState("10:30 AM");
-  const [endTime, setEndTime] = useState("01:00 PM");
+  const [startTime, setStartTime] = useState("10:30");
+  const [endTime, setEndTime] = useState("13:00");
   const [venue, setVenue] = useState("");
   const [address, setAddress] = useState("");
   const [imageDoc, setImageDoc] = useState<UploadedDocumentMeta | undefined>();
@@ -121,8 +136,8 @@ export default function AreaAdminMeetingsPage() {
       "Compliance & safety review\nLocal civic coordination\nMember Q&A"
     );
     setDate("");
-    setStartTime("10:30 AM");
-    setEndTime("01:00 PM");
+    setStartTime("10:30");
+    setEndTime("13:00");
     setVenue("");
     setAddress("");
     setImageDoc(undefined);
@@ -142,8 +157,8 @@ export default function AreaAdminMeetingsPage() {
     setDescription(m.description);
     setAgendaText(m.agenda.join("\n"));
     setDate(m.date);
-    setStartTime(m.startTime);
-    setEndTime(m.endTime);
+    setStartTime(meetingTimeForInput(m.startTime));
+    setEndTime(meetingTimeForInput(m.endTime));
     setVenue(m.venue);
     setAddress(m.address);
     setImageDoc(undefined);
@@ -189,7 +204,9 @@ export default function AreaAdminMeetingsPage() {
 
     setFieldErrors({});
 
-    const timeRange = `${startTime.trim()} – ${endTime.trim()}`;
+    const meetingStartTime = meetingTimeLabel(startTime);
+    const meetingEndTime = meetingTimeLabel(endTime);
+    const timeRange = `${meetingStartTime} – ${meetingEndTime}`;
     const payload = {
       title: title.trim(),
       date: date.trim(),
@@ -214,16 +231,16 @@ export default function AreaAdminMeetingsPage() {
           editingMeeting.posterTemplate,
           undefined,
           {
-            startTime: startTime.trim(),
-            endTime: endTime.trim(),
+            startTime: meetingStartTime,
+            endTime: meetingEndTime,
             ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
           }
         );
         toast.success(`Meeting updated for ${resolvedTargetArea}.`);
       } else {
         await createMeeting(payload, "teal-community", undefined, {
-          startTime: startTime.trim(),
-          endTime: endTime.trim(),
+          startTime: meetingStartTime,
+          endTime: meetingEndTime,
           ...(posterDocumentId ? { imageDocumentId: posterDocumentId } : {}),
         });
         toast.success(`Meeting created for ${resolvedTargetArea}.`);
@@ -254,7 +271,7 @@ export default function AreaAdminMeetingsPage() {
         <div className="flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:p-6">
           <div>
             <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-              Scheduled Area Meetings ({areaMeetings.length})
+              Scheduled Area Meetings ({filteredAreaMeetings.length} of {areaMeetings.length})
             </h2>
             <p className="text-xs text-[#687586]">
               {approvedAreaCount} approved member(s) in {assignedArea} receive
@@ -279,6 +296,12 @@ export default function AreaAdminMeetingsPage() {
             )}
           </Button>
         </div>
+
+        <MeetingFilters
+          meetings={areaMeetings}
+          filters={meetingFilters}
+          onChange={setMeetingFilters}
+        />
 
         {/* Create / Edit Meeting Form */}
         {formOpen && (
@@ -367,6 +390,7 @@ export default function AreaAdminMeetingsPage() {
                     Start Time *
                   </label>
                   <Input
+                    type="time"
                     value={startTime}
                     onChange={(e) => {
                       setStartTime(e.target.value);
@@ -377,7 +401,6 @@ export default function AreaAdminMeetingsPage() {
                         }));
                       }
                     }}
-                    placeholder="10:30 AM"
                     aria-invalid={Boolean(fieldErrors.startTime)}
                     required
                   />
@@ -392,6 +415,7 @@ export default function AreaAdminMeetingsPage() {
                     End Time *
                   </label>
                   <Input
+                    type="time"
                     value={endTime}
                     onChange={(e) => {
                       setEndTime(e.target.value);
@@ -402,7 +426,6 @@ export default function AreaAdminMeetingsPage() {
                         }));
                       }
                     }}
-                    placeholder="01:00 PM"
                     aria-invalid={Boolean(fieldErrors.endTime)}
                     required
                   />
@@ -538,14 +561,16 @@ export default function AreaAdminMeetingsPage() {
         )}
 
         {/* Meetings List */}
-        {areaMeetings.length === 0 ? (
+        {filteredAreaMeetings.length === 0 ? (
           <EmptyState
-            title="No meetings scheduled for this area"
-            description="Click Create Meeting above to schedule a meeting and notify approved members in your area."
+            title={areaMeetings.length ? "No meetings match these filters" : "No meetings scheduled for this area"}
+            description={areaMeetings.length
+              ? "Adjust or clear the filters to see more meetings."
+              : "Click Create Meeting above to schedule a meeting and notify approved members in your area."}
           />
         ) : (
           <div className="space-y-5">
-            {areaMeetings.map((m) => {
+            {filteredAreaMeetings.map((m) => {
               const showPoster = posterId === m.id;
               return (
                 <article

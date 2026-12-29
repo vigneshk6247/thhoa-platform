@@ -6,6 +6,7 @@ const { Area, ContactEnquiry, Content, Category, ensureContentCategories, Distri
 const { HttpError, asyncHandler, parse } = require("../http");
 const { getAmountForTier } = require("../payments");
 const { getDocumentFilePath } = require("../uploadStorage");
+const { eventGalleryFields, publicGalleryPopulateOptions } = require("../eventGallery");
 
 const router = express.Router();
 
@@ -125,7 +126,11 @@ router.get("/events", asyncHandler(async (req, res) => {
   if (req.query.homepage === "true") {
     filter.showOnHomepage = true;
   }
-  const items = await Event.find(filter).populate("coverDocument", "_id").sort({ eventDate: 1, publishAt: -1, createdAt: -1 }).limit(req.query.homepage === "true" ? 3 : 100);
+  const items = await Event.find(filter)
+    .populate("coverDocument", "_id")
+    .populate(publicGalleryPopulateOptions(now))
+    .sort({ eventDate: 1, publishAt: -1, createdAt: -1 })
+    .limit(req.query.homepage === "true" ? 3 : 100);
   res.json({
     items: items.map((item) => ({
       id: item.id,
@@ -143,6 +148,7 @@ router.get("/events", asyncHandler(async (req, res) => {
       description: item.description,
       agenda: item.agenda ?? [],
       coverDocumentId: item.coverDocument ? String(item.coverDocument._id) : undefined,
+      ...eventGalleryFields(item),
       publishAt: item.publishAt,
       showOnHomepage: item.showOnHomepage,
     })),
@@ -173,7 +179,9 @@ router.get("/events/:slug", asyncHandler(async (req, res) => {
     slug: req.params.slug,
     publicationStatus: "PUBLISHED",
     $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: new Date() } }],
-  }).populate("coverDocument", "_id");
+  })
+    .populate("coverDocument", "_id")
+    .populate(publicGalleryPopulateOptions());
   if (!item) throw new HttpError(404, "Published event not found.");
   res.json({
     item: {
@@ -192,6 +200,7 @@ router.get("/events/:slug", asyncHandler(async (req, res) => {
       description: item.description,
       agenda: item.agenda ?? [],
       coverDocumentId: item.coverDocument ? String(item.coverDocument._id) : undefined,
+      ...eventGalleryFields(item),
       publishAt: item.publishAt,
     },
   });

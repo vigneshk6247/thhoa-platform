@@ -36,6 +36,12 @@ interface GalleryImage {
   previewUrl?: string;
 }
 
+interface GalleryOption {
+  id: string;
+  title: string;
+  status: ContentStatus;
+}
+
 const MAX_GALLERY_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_GALLERY_IMAGE_DIMENSION = 2560;
 
@@ -69,7 +75,7 @@ async function optimizeGalleryImage(file: File): Promise<File> {
 
 const TYPE_LABELS: Record<ContentType, string> = {
   NEWS: "News",
-  EVENT: "Meetings & Events",
+  EVENT: "Events",
   GALLERY: "Gallery",
 };
 
@@ -100,6 +106,7 @@ const EMPTY_DATA: Record<ContentType, Record<string, unknown>> = {
     description: "",
     agenda: "",
     coverDocumentId: "",
+    galleryId: "",
   },
   GALLERY: {
     caption: "",
@@ -199,6 +206,7 @@ export function ContentManagementWorkspace() {
   const canManage = activeAdmin?.role === "SUPER_ADMIN" || activeAdmin?.role === "ADMIN";
   const [activeType, setActiveType] = useState<ContentType>("NEWS");
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [galleryOptions, setGalleryOptions] = useState<GalleryOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [viewItem, setViewItem] = useState<ContentItem | null>(null);
@@ -220,6 +228,7 @@ export function ContentManagementWorkspace() {
   const [categoryError, setCategoryError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [primaryImageKey, setPrimaryImageKey] = useState("");
+  const [gallerySearch, setGallerySearch] = useState("");
   const [showOnHomepage, setShowOnHomepage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [galleryProcessing, setGalleryProcessing] = useState(false);
@@ -227,8 +236,8 @@ export function ContentManagementWorkspace() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const response = activeType === "EVENT"
-        ? await apiRequest<{ items: Array<{
+      if (activeType === "EVENT") {
+        const response = await apiRequest<{ items: Array<{
             id: string;
             slug: string;
             title: string;
@@ -244,18 +253,29 @@ export function ContentManagementWorkspace() {
             description?: string;
             agenda?: string[];
             coverDocumentId?: string;
+            galleryId?: string;
+            galleryTitle?: string;
             publishAt?: string;
-          }> }>("/events/admin")
-        : await apiRequest<{ items: ContentItem[] }>(`/admin/content/type/${activeType}`);
-      if (activeType === "EVENT") {
-        const eventResponse = response as { items: Array<Record<string, unknown>> };
-        setItems(eventResponse.items.map((item, index) => ({
+            showOnHomepage?: boolean;
+          }> }>("/events/admin");
+        try {
+          const galleryResponse = await apiRequest<{ items: GalleryOption[] }>("/admin/content/type/GALLERY");
+          setGalleryOptions(galleryResponse.items.map((item) => ({
+            id: String(item.id),
+            title: item.title,
+            status: item.status,
+          })));
+        } catch (error) {
+          setGalleryOptions([]);
+          toast.error(error instanceof Error ? error.message : "Could not load gallery entries.");
+        }
+        setItems(response.items.map((item, index) => ({
           id: String(item.id || `event-${index}`),
-          slug: typeof item.slug === "string" ? item.slug : "",
-          title: String(item.title),
+          slug: item.slug,
+          title: item.title,
           type: "EVENT",
-          status: (item.publicationStatus as ContentStatus) || "DRAFT",
-          publishAt: typeof item.publishAt === "string" ? item.publishAt : undefined,
+          status: item.publicationStatus || "DRAFT",
+          publishAt: item.publishAt,
           data: {
             category: item.category,
             eventStatus: item.eventStatus,
@@ -268,21 +288,25 @@ export function ContentManagementWorkspace() {
             description: item.description,
             agenda: Array.isArray(item.agenda) ? (item.agenda as string[]).join("\n") : "",
             coverDocumentId: item.coverDocumentId,
+            galleryId: item.galleryId ?? "",
+            galleryTitle: item.galleryTitle ?? "",
             showOnHomepage: Boolean(item.showOnHomepage),
           },
           showOnHomepage: Boolean(item.showOnHomepage),
         })));
       } else {
-      setItems(
-        (response as { items: ContentItem[] }).items.map((item, index) => ({
-          ...item,
-          id: String(
-            item.id ||
-            item._id ||
-            `content-${item.type}-${item.slug || item.title}-${index}`
-          ),
-        }))
-      );
+        setGalleryOptions([]);
+        const response = await apiRequest<{ items: ContentItem[] }>(`/admin/content/type/${activeType}`);
+        setItems(
+          response.items.map((item, index) => ({
+            ...item,
+            id: String(
+              item.id ||
+              item._id ||
+              `content-${item.type}-${item.slug || item.title}-${index}`
+            ),
+          }))
+        );
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load content.");
@@ -344,6 +368,7 @@ export function ContentManagementWorkspace() {
     setStatus("DRAFT");
     setPublishAt("");
     setData(cloneData(activeType));
+    setGallerySearch("");
     setSelectedFile(null);
     setGalleryImages([]);
     setPrimaryImageKey("");
@@ -364,6 +389,7 @@ export function ContentManagementWorkspace() {
     setStatus(item.status);
     setPublishAt(item.publishAt ? item.publishAt.slice(0, 16) : "");
     setData(cloneData(item.type, item.data));
+    setGallerySearch("");
     setSelectedFile(null);
     const imageIds = item.type === "GALLERY" ? galleryImageDocumentIds(item.data) : [];
     const images = imageIds.map((documentId, index) => ({
@@ -637,6 +663,7 @@ export function ContentManagementWorkspace() {
           description: lines("description") || undefined,
           agenda: lines("agenda").split("\n").map((line) => line.trim()).filter(Boolean),
           coverDocumentId: typeof nextData.coverDocumentId === "string" ? nextData.coverDocumentId : undefined,
+          galleryId: String(data.galleryId ?? "") || null,
           publishAt: publishAt ? new Date(publishAt).toISOString() : null,
           showOnHomepage,
         };
@@ -736,6 +763,10 @@ export function ContentManagementWorkspace() {
       return matchesStatus && matchesSearch;
     });
   }, [items, search, statusFilter]);
+  const selectedGalleryId = String(data.galleryId ?? "");
+  const filteredGalleryOptions = galleryOptions.filter((gallery) =>
+    gallery.title.toLowerCase().includes(gallerySearch.trim().toLowerCase())
+  );
 
   if (!canManage) {
     return (
@@ -1020,6 +1051,40 @@ export function ContentManagementWorkspace() {
                     </div>
                     {categoryError && activeType === "EVENT" && <span className="mt-1 block text-xs text-red-600" role="alert">{categoryError}</span>}
                   </div>
+                  <label className="text-xs font-bold text-[#101E32] sm:col-span-2">
+                    Select Gallery
+                    <Input
+                      type="search"
+                      value={gallerySearch}
+                      onChange={(event) => setGallerySearch(event.target.value)}
+                      placeholder="Search galleries..."
+                      aria-label="Search galleries"
+                      className="mt-1.5"
+                    />
+                    <select
+                      value={selectedGalleryId}
+                      onChange={(event) => setField("galleryId", event.target.value)}
+                      className="mt-2 h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm"
+                    >
+                      <option value="">No gallery selected</option>
+                      {selectedGalleryId &&
+                        !filteredGalleryOptions.some((gallery) => gallery.id === selectedGalleryId) && (
+                          <option value={selectedGalleryId}>
+                            {String(data.galleryTitle || "Unavailable gallery")}
+                          </option>
+                        )}
+                      {filteredGalleryOptions.map((gallery) => (
+                        <option key={gallery.id} value={gallery.id}>
+                          {gallery.title} ({gallery.status.toLowerCase()})
+                        </option>
+                      ))}
+                    </select>
+                    {galleryOptions.length === 0 && (
+                      <span className="mt-1 block font-normal text-[#687586]">
+                        No gallery entries are available.
+                      </span>
+                    )}
+                  </label>
                   <label className="text-xs font-bold text-[#101E32]">Event Status
                     <select value={String(data.eventStatus)} onChange={(event) => setField("eventStatus", event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-[#E5E7EB] px-3 text-sm">
                       <option value="UPCOMING">Upcoming</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option><option value="DATES_TBA">Dates to be announced</option>

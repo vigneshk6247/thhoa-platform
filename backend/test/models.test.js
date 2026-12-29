@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   Area,
   Attendance,
+  Event,
   Notification,
   User,
   formatMemberIdNumber,
@@ -42,6 +43,30 @@ test("attendance records enforce one entry per meeting and member in MongoDB", (
   );
   assert.ok(attendanceIndex);
   assert.deepEqual(attendanceIndex[1], { unique: true });
+});
+
+test("events optionally reference gallery content while legacy events remain valid", async () => {
+  const mongoose = require("mongoose");
+  const galleryPath = Event.schema.path("gallery");
+  assert.equal(galleryPath.options.ref, "Content");
+
+  const legacyEvent = new Event({
+    slug: "legacy-event",
+    title: "Legacy Event",
+    createdBy: new mongoose.Types.ObjectId(),
+  });
+  await legacyEvent.validate();
+  assert.equal(legacyEvent.gallery, undefined);
+
+  const galleryId = new mongoose.Types.ObjectId();
+  const linkedEvent = new Event({
+    slug: "linked-event",
+    title: "Linked Event",
+    createdBy: new mongoose.Types.ObjectId(),
+    gallery: galleryId,
+  });
+  await linkedEvent.validate();
+  assert.equal(String(linkedEvent.gallery), String(galleryId));
 });
 
 test("area records maintain a case-insensitive unique name key", async () => {

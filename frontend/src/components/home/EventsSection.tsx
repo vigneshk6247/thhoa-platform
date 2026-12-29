@@ -91,6 +91,14 @@ export function EventsSection() {
                           className="object-cover"
                         />
                       </InteractiveMediaFrame>
+                      {event.gallerySlug && (
+                        <Link
+                          href={`/gallery/${encodeURIComponent(event.gallerySlug)}`}
+                          className="absolute bottom-4 right-4 z-10 rounded-full border border-white/30 bg-[#101E32]/90 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-[#147D78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          View Event Photos
+                        </Link>
+                      )}
                     </div>
                   </ClipReveal>
 

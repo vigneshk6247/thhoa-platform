@@ -5,9 +5,12 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Calendar, CalendarPlus, Edit3, Lock, MapPin, Save, Users, X } from "lucide-react";
 import {
+  DEFAULT_MEETING_LIST_FILTERS,
   canManageMeetingAttendance,
+  filterMeetingsByFilters,
   getUniqueAreaRecords,
   isMeetingLockedFromEdits,
+  type MeetingListFilters,
 } from "@/lib/portalHelpers";
 import type {
   MeetingRecord,
@@ -17,10 +20,12 @@ import type {
 import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
+import { MeetingFilters } from "@/components/meetings/MeetingFilters";
 import { meetingService } from "@/services/meeting.service";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 export default function AdminMeetingsPage() {
   const { activeAdmin, areas, meetings, updateMeeting, refreshMeetings } =
@@ -30,6 +35,9 @@ export default function AdminMeetingsPage() {
     null
   );
   const [previewPosterId, setPreviewPosterId] = useState<string | null>(null);
+  const [meetingFilters, setMeetingFilters] = useState<MeetingListFilters>(
+    DEFAULT_MEETING_LIST_FILTERS
+  );
 
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
@@ -80,6 +88,7 @@ export default function AdminMeetingsPage() {
         (m) =>
           m.area === activeAdmin?.assignedArea || m.area === "All Tamil Nadu"
       );
+  const filteredMeetings = filterMeetingsByFilters(visibleMeetings, meetingFilters);
 
   const openEdit = (m: MeetingRecord) => {
     if (!isSuper && isMeetingLockedFromEdits(m, activeAdmin?.id)) return;
@@ -162,7 +171,7 @@ export default function AdminMeetingsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-6">
           <div>
             <h2 className="font-heading text-lg font-extrabold text-[#101E32]">
-              Scheduled Meetings ({visibleMeetings.length})
+              Scheduled Meetings ({filteredMeetings.length} of {visibleMeetings.length})
             </h2>
             <p className="text-xs text-[#687586]">
               Edit meeting details or generate downloadable PNG/PDF posters.
@@ -175,6 +184,13 @@ export default function AdminMeetingsPage() {
             </Link>
           </Button>
         </div>
+
+        <MeetingFilters
+          meetings={visibleMeetings}
+          filters={meetingFilters}
+          onChange={setMeetingFilters}
+          showAudience
+        />
 
         {/* Inline Edit Drawer */}
         {editingMeeting && (
@@ -434,8 +450,16 @@ export default function AdminMeetingsPage() {
         )}
 
         {/* Meetings List */}
-        <div className="space-y-5">
-          {visibleMeetings.map((m) => {
+        {filteredMeetings.length === 0 ? (
+          <EmptyState
+            title={visibleMeetings.length ? "No meetings match these filters" : "No meetings scheduled yet"}
+            description={visibleMeetings.length
+              ? "Adjust or clear the filters to see more meetings."
+              : "Create a meeting to add it to the association schedule."}
+          />
+        ) : (
+          <div className="space-y-5">
+          {filteredMeetings.map((m) => {
             const isPreview = previewPosterId === m.id;
             const canEdit = isSuper || !isMeetingLockedFromEdits(m, activeAdmin?.id);
             return (
@@ -561,7 +585,8 @@ export default function AdminMeetingsPage() {
               </div>
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
     </AdminShell>
   );

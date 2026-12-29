@@ -16,7 +16,10 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MeetingPosterCanvas } from "@/components/meetings/MeetingPosterCanvas";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
-import { meetingService } from "@/services/meeting.service";
+import {
+  meetingService,
+  meetingTimeLabel,
+} from "@/services/meeting.service";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -38,6 +41,8 @@ export default function AdminCreateMeetingPage() {
   const [targetAudience, setTargetAudience] = useState<MeetingTargetAudience>(
     "ALL_MEMBERS_AND_EXECUTIVES"
   );
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const areasInitialized = useRef(false);
 
@@ -98,6 +103,18 @@ export default function AdminCreateMeetingPage() {
   }, [activeAdmin, isStatewide, meetingAreaOptions, getValues, setValue]);
 
   const watched = useWatch({ control });
+
+  const updateMeetingTimes = (nextStartTime: string, nextEndTime: string) => {
+    setStartTime(nextStartTime);
+    setEndTime(nextEndTime);
+    setValue(
+      "time",
+      nextStartTime && nextEndTime
+        ? `${meetingTimeLabel(nextStartTime)} – ${meetingTimeLabel(nextEndTime)}`
+        : "",
+      { shouldDirty: true, shouldValidate: true }
+    );
+  };
 
   const posterAgenda = (watched.agendaText ?? "")
     .split("\n")
@@ -190,17 +207,42 @@ export default function AdminCreateMeetingPage() {
                   <p className="mt-1 text-xs text-red-600">{errors.date.message}</p>
                 )}
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
-                  Time *
-                </label>
-                <Input
-                  {...register("time")}
-                  placeholder="10:00 AM - 12:00 PM"
-                  aria-invalid={Boolean(errors.time)}
-                />
+              <input type="hidden" {...register("time")} />
+              <div className="sm:col-span-2">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
+                      Start Time *
+                    </label>
+                    <Input
+                      type="time"
+                      value={startTime}
+                      onChange={(event) =>
+                        updateMeetingTimes(event.target.value, endTime)
+                      }
+                      aria-invalid={Boolean(errors.time)}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold uppercase text-[#101E32]">
+                      End Time *
+                    </label>
+                    <Input
+                      type="time"
+                      value={endTime}
+                      onChange={(event) =>
+                        updateMeetingTimes(startTime, event.target.value)
+                      }
+                      aria-invalid={Boolean(errors.time)}
+                      required
+                    />
+                  </div>
+                </div>
                 {errors.time && (
-                  <p className="mt-1 text-xs text-red-600">{errors.time.message}</p>
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    {errors.time.message}
+                  </p>
                 )}
               </div>
             </div>

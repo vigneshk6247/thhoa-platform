@@ -18,9 +18,9 @@ export function SafeImage({
   fallbackClassName,
   ...props
 }: SafeImageProps) {
-  const [hasError, setHasError] = useState(false);
+  const [failedSource, setFailedSource] = useState<ImageProps["src"] | null>(null);
 
-  if (hasError || !src) {
+  if (failedSource === src || !src) {
     return (
       <div
         role="img"
@@ -43,7 +43,7 @@ export function SafeImage({
       src={src}
       alt={alt}
       className={className}
-      onError={() => setHasError(true)}
+      onError={() => setFailedSource(src)}
       unoptimized={
         typeof src === "string" &&
         /^(https?:\/\/|blob:|data:)/i.test(src)

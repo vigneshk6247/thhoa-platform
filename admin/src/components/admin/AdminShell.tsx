@@ -34,7 +34,6 @@ import { AdminProfileAvatar } from "@/components/admin/AdminProfileAvatar";
 import { computeMemberLicenseStats } from "@/lib/licenseHelpers";
 import {
   filterMembersByAreas,
-  formatAdminAssignedAreas,
   getAdminAssignedAreas,
   getScopedAdminNotifications,
 } from "@/lib/portalHelpers";
@@ -86,7 +85,6 @@ export function AdminShell({
   const unreadNotifCount = scopedNotifs.filter((n) => !n.read).length;
 
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
-  const assignedAreaLabel = formatAdminAssignedAreas(activeAdmin);
   const statewideLicenseStats = computeMemberLicenseStats(members);
   const pendingAreaDocsCount = areaAdminDocuments.filter(
     (d) => computeAreaDocEffectiveStatus(d) === "PENDING",

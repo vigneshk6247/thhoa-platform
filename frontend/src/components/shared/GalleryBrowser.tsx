@@ -14,20 +14,25 @@ import { EmptyState } from "@/components/shared/EmptyState";
 interface GalleryBrowserProps {
   photos: GalleryPhoto[];
   limit?: number;
+  albumDetail?: boolean;
 }
 
-export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
+export function GalleryBrowser({ photos, limit, albumDetail = false }: GalleryBrowserProps) {
   const lenis = useLenis();
   const [items, setItems] = useState<GalleryPhoto[]>(photos);
+  const albumSlug = albumDetail ? photos[0]?.slug : undefined;
   useEffect(() => {
     let active = true;
     void tnhoaService.getGallery().then((latest) => {
-      if (active) setItems(latest.photos);
+      if (!active) return;
+      setItems(albumSlug
+        ? latest.photos.filter((photo) => photo.slug === albumSlug)
+        : latest.photos);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [albumSlug]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -45,6 +50,10 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
   }, [items, selectedCategory, limit]);
   const activePhoto = lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
   const activeImages = activePhoto?.images?.length ? activePhoto.images : activePhoto ? [activePhoto.image] : [];
+  const selectedAlbum = filteredPhotos[0];
+  const albumImages = albumDetail && selectedAlbum
+    ? (selectedAlbum.images?.length ? selectedAlbum.images : [selectedAlbum.image])
+    : [];
 
   const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
@@ -76,35 +85,37 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
   return (
     <div>
       {/* Category Filters */}
-      <div
-        role="tablist"
-        aria-label="Filter gallery photos by category"
-        className="flex flex-wrap gap-2.5"
-      >
-        {galleryCategories.map((category) => {
-          const isActive = selectedCategory === category;
-          return (
-            <button
-              key={category}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => {
-                setSelectedCategory(category);
-                setLightboxIndex(null);
-              }}
-              className={cn(
-                "rounded-full px-4 py-2 text-xs font-semibold transition-all sm:text-sm cursor-pointer",
-                isActive
-                  ? "bg-[#101E32] text-white shadow-sm"
-                  : "border border-[#E5E7EB] bg-white text-[#687586] hover:border-[#147D78]/40 hover:text-[#101E32]"
-              )}
-            >
-              {category}
-            </button>
-          );
-        })}
-      </div>
+      {!albumDetail && (
+        <div
+          role="tablist"
+          aria-label="Filter gallery photos by category"
+          className="flex flex-wrap gap-2.5"
+        >
+          {galleryCategories.map((category) => {
+            const isActive = selectedCategory === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => {
+                  setSelectedCategory(category);
+                  setLightboxIndex(null);
+                }}
+                className={cn(
+                  "rounded-full px-4 py-2 text-xs font-semibold transition-all sm:text-sm cursor-pointer",
+                  isActive
+                    ? "bg-[#101E32] text-white shadow-sm"
+                    : "border border-[#E5E7EB] bg-white text-[#687586] hover:border-[#147D78]/40 hover:text-[#101E32]"
+                )}
+              >
+                {category}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Masonry-Style Responsive Composition */}
       {filteredPhotos.length === 0 ? (
@@ -114,65 +125,92 @@ export function GalleryBrowser({ photos, limit }: GalleryBrowserProps) {
             description="New official photographs will appear here when they are published."
           />
         </div>
-      ) : (
-      <div className="mt-8 columns-1 gap-5 space-y-5 sm:columns-2 lg:columns-3">
-        {filteredPhotos.map((photo, index) => (
-          <motion.figure
-            key={photo.id || `${photo.image}-${photo.title}-${index}`}
-            layout
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-            className="group relative break-inside-avoid overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xs"
-          >
-            <button
+      ) : albumDetail && selectedAlbum ? (
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {albumImages.map((image, index) => (
+            <motion.button
+              key={`${image}-${index}`}
               type="button"
-              onClick={() => { setLightboxIndex(index); setSlideIndex(0); }}
-              aria-label={`Open ${photo.title} in lightbox`}
-              className="relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] cursor-pointer"
+              layout
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              onClick={() => { setLightboxIndex(0); setSlideIndex(index); }}
+              aria-label={`Open photo ${index + 1} from ${selectedAlbum.title}`}
+              className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] cursor-pointer"
             >
-              <div
-                className={cn(
-                  "relative w-full overflow-hidden bg-[#182C45]",
-                  photo.aspect === "portrait"
-                    ? "aspect-[3/4]"
-                    : photo.aspect === "square"
-                      ? "aspect-square"
-                      : "aspect-[16/11]"
-                )}
+              <SafeImage
+                src={image}
+                alt={`${selectedAlbum.title} ${index + 1}`}
+                fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                className="object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+              <span className="absolute top-3.5 right-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-transform group-hover:scale-110">
+                <Expand className="h-4 w-4" />
+              </span>
+            </motion.button>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-8 columns-1 gap-5 space-y-5 sm:columns-2 lg:columns-3">
+          {filteredPhotos.map((photo, index) => (
+            <motion.figure
+              key={photo.id || `${photo.image}-${photo.title}-${index}`}
+              layout
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="group relative break-inside-avoid overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xs"
+            >
+              <button
+                type="button"
+                onClick={() => { setLightboxIndex(index); setSlideIndex(0); }}
+                aria-label={`Open ${photo.title} in lightbox`}
+                className="relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] cursor-pointer"
               >
-                <SafeImage
-                  src={photo.image}
-                  alt={photo.title}
-                  fill
-                  loading={
-                    photo.image === "/images/Seetharaman.png"
-                      ? "eager"
-                      : "lazy"
-                  }
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
-                />
                 <div
-                  className="absolute inset-0 bg-gradient-to-t from-[#101E32]/85 via-[#101E32]/15 to-transparent opacity-80 transition-opacity group-hover:opacity-95"
-                  aria-hidden="true"
-                />
-                <span className="absolute top-3.5 right-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-transform group-hover:scale-110">
-                  <Expand className="h-4 w-4" />
-                </span>
-                <div className="absolute right-4 bottom-4 left-4">
-                  <Badge variant="goldSolid" className="mb-2 text-[10px]">
-                    {photo.category}
-                  </Badge>
-                  <figcaption className="font-heading text-sm font-bold text-white sm:text-base">
-                    {photo.title}
-                  </figcaption>
+                  className={cn(
+                    "relative w-full overflow-hidden bg-[#182C45]",
+                    photo.aspect === "portrait"
+                      ? "aspect-[3/4]"
+                      : photo.aspect === "square"
+                        ? "aspect-square"
+                        : "aspect-[16/11]"
+                  )}
+                >
+                  <SafeImage
+                    src={photo.image}
+                    alt={photo.title}
+                    fill
+                    loading={
+                      photo.image === "/images/Seetharaman.png"
+                        ? "eager"
+                        : "lazy"
+                    }
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div
+                    className="absolute inset-0 bg-gradient-to-t from-[#101E32]/85 via-[#101E32]/15 to-transparent opacity-80 transition-opacity group-hover:opacity-95"
+                    aria-hidden="true"
+                  />
+                  <span className="absolute top-3.5 right-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-transform group-hover:scale-110">
+                    <Expand className="h-4 w-4" />
+                  </span>
+                  <div className="absolute right-4 bottom-4 left-4">
+                    <Badge variant="goldSolid" className="mb-2 text-[10px]">
+                      {photo.category}
+                    </Badge>
+                    <figcaption className="font-heading text-sm font-bold text-white sm:text-base">
+                      {photo.title}
+                    </figcaption>
+                  </div>
                 </div>
-              </div>
-            </button>
-          </motion.figure>
-        ))}
-      </div>
+              </button>
+            </motion.figure>
+          ))}
+        </div>
       )}
 
       {/* Accessible Lightbox */}

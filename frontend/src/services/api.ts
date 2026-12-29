@@ -88,6 +88,8 @@ export const tnhoaService = {
         description?: string;
         agenda?: string[];
         coverDocumentId?: string;
+        galleryId?: string;
+        gallerySlug?: string;
       }> };
       const items = payload.items?.map((item, index) => {
         const documentId = item.coverDocumentId;
@@ -106,6 +108,8 @@ export const tnhoaService = {
           coverImage: documentId ? apiUrl(`/public/events/cover/${encodeURIComponent(documentId)}`) : "",
           description: String(item.description ?? ""),
           agenda: Array.isArray(item.agenda) ? item.agenda.map(String) : [],
+          galleryId: typeof item.galleryId === "string" ? item.galleryId : undefined,
+          gallerySlug: typeof item.gallerySlug === "string" ? item.gallerySlug : undefined,
           isSampleData: false,
         } satisfies EventItem;
       });
@@ -172,7 +176,7 @@ export const tnhoaService = {
         reportCmsFailure("gallery", new Error(`HTTP ${response.status} from ${response.url}`));
         return { categories: ["All"], photos: [] };
       }
-      const payload = await response.json() as { items?: Array<{ id: string; title: string; data?: Record<string, unknown> }> };
+      const payload = await response.json() as { items?: Array<{ id: string; slug?: string; title: string; data?: Record<string, unknown> }> };
       const photos = payload.items?.map((item, index) => {
         const data = item.data ?? {};
         const documentId = typeof data.imageDocumentId === "string" ? data.imageDocumentId : undefined;
@@ -189,6 +193,7 @@ export const tnhoaService = {
           : documentIds[primaryImageIndex] ?? documentId;
         return {
           id: String(item.id || `gallery-${index}-${String(item.title || "photo").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
+          slug: item.slug,
           title: item.title,
           caption: String(data.caption ?? ""),
           category: String(data.category ?? "Association Meetings") as GalleryPhoto["category"],

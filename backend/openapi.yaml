@@ -1539,7 +1539,7 @@ paths:
   /api/v1/events:
     get:
       tags: [Events]
-      summary: List published events
+      summary: List published events, including currently published associated galleries
       responses:
         "200": { description: Published event list }
     post:
@@ -1550,7 +1550,15 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                galleryId:
+                  type: string
+                  nullable: true
+                  pattern: "^[a-fA-F0-9]{24}$"
+                  description: MongoDB ID of an existing Gallery content entry; null clears the association.
       responses:
         "201": { description: Event created }
   /api/v1/events/upload:
@@ -1596,7 +1604,15 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                galleryId:
+                  type: string
+                  nullable: true
+                  pattern: "^[a-fA-F0-9]{24}$"
+                  description: MongoDB ID of an existing Gallery content entry; null clears the association.
       responses:
         "200": { description: Event updated }
     delete:
@@ -1655,13 +1671,13 @@ paths:
   /api/v1/public/events:
     get:
       tags: [Public]
-      summary: List published dynamic association events
+      summary: List published events with available Gallery IDs, titles, and slugs
       responses:
         "200": { description: Published event list }
   /api/v1/public/events/{slug}:
     get:
       tags: [Public]
-      summary: Get a published event by slug
+      summary: Get a published event by slug with its available Gallery ID, title, and slug
       parameters:
         - { in: path, name: slug, required: true, schema: { type: string } }
       responses:

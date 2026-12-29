@@ -104,6 +104,8 @@ export interface EventItem {
   coverImage: string;
   description: string;
   agenda: string[];
+  galleryId?: string;
+  gallerySlug?: string;
   isSampleData: boolean;
 }
 
@@ -138,6 +140,7 @@ export type GalleryCategory =
 
 export interface GalleryPhoto {
   id: string;
+  slug?: string;
   title: string;
   caption: string;
   category: GalleryCategory;

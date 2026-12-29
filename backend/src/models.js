@@ -722,6 +722,7 @@ const eventSchema = new Schema(
     description: { type: String, trim: true, maxlength: 3000 },
     agenda: [{ type: String, trim: true, maxlength: 300 }],
     coverDocument: { type: Schema.Types.ObjectId, ref: "Document" },
+    gallery: { type: Schema.Types.ObjectId, ref: "Content" },
     publishAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },

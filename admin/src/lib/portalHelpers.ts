@@ -74,6 +74,63 @@ export function normalizeAreaKey(areaName: string): string {
     .replace(/\s+/g, " ");
 }
 
+export interface MeetingListFilters {
+  status: MeetingRecord["status"] | "ALL";
+  district: string;
+  area: string;
+  fromDate: string;
+  toDate: string;
+  search: string;
+  audience: NonNullable<MeetingRecord["targetAudience"]> | "ALL";
+}
+
+export const DEFAULT_MEETING_LIST_FILTERS: MeetingListFilters = {
+  status: "ALL",
+  district: "ALL",
+  area: "ALL",
+  fromDate: "",
+  toDate: "",
+  search: "",
+  audience: "ALL",
+};
+
+export function filterMeetingsByFilters(
+  meetings: MeetingRecord[],
+  filters: MeetingListFilters
+): MeetingRecord[] {
+  const search = normalizeAreaKey(filters.search);
+  return meetings.filter((meeting) => {
+    if (filters.status !== "ALL" && meeting.status !== filters.status) {
+      return false;
+    }
+    if (
+      filters.district !== "ALL" &&
+      normalizeAreaKey(meeting.district) !== normalizeAreaKey(filters.district)
+    ) {
+      return false;
+    }
+    const areas = meeting.areas?.length ? meeting.areas : [meeting.area];
+    if (
+      filters.area !== "ALL" &&
+      !areas.some((area) => normalizeAreaKey(area) === normalizeAreaKey(filters.area))
+    ) {
+      return false;
+    }
+    if (filters.fromDate && meeting.date < filters.fromDate) return false;
+    if (filters.toDate && meeting.date > filters.toDate) return false;
+    if (
+      filters.audience !== "ALL" &&
+      (meeting.targetAudience ?? "ALL_MEMBERS_AND_EXECUTIVES") !== filters.audience
+    ) {
+      return false;
+    }
+    return (
+      !search ||
+      normalizeAreaKey(`${meeting.title} ${meeting.venue}`).includes(search)
+    );
+  });
+}
+
 export function getUniqueAreaRecords(areas: AreaRecord[]): AreaRecord[] {
   const unique = new Map<string, AreaRecord>();
   for (const area of areas) {

@@ -29,6 +29,7 @@ import {
   formatMemberAssociationRole,
   getScopedMemberNotifications,
   isMemberApproved,
+  meetingMatchesMemberAreas,
   resolveMemberAssociationRole,
 } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
@@ -72,7 +73,7 @@ export default function MemberDashboardPage() {
     ? meetings.filter(
         (m) =>
           m.status === "Upcoming" &&
-          (m.area === activeMember.area || m.area === "All Tamil Nadu")
+          meetingMatchesMemberAreas(m, [activeMember.area])
       )
     : [];
 
