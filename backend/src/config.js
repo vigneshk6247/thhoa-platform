@@ -10,6 +10,18 @@ const config = {
   trustProxyHops: process.env.TRUST_PROXY_HOPS === undefined
     ? nodeEnv === "production" ? 1 : 0
     : Number(process.env.TRUST_PROXY_HOPS),
+  redisUrl: process.env.REDIS_URL || "",
+  redisKeyPrefix: process.env.RATE_LIMIT_REDIS_PREFIX || "tnhoa:rate-limit:",
+  rateLimits: {
+    general: Number(process.env.RATE_LIMIT_GENERAL || 300),
+    login: Number(process.env.RATE_LIMIT_LOGIN || 10),
+    registration: Number(process.env.RATE_LIMIT_REGISTRATION || 10),
+    otp: Number(process.env.RATE_LIMIT_OTP || 5),
+    passwordReset: Number(process.env.RATE_LIMIT_PASSWORD_RESET || 5),
+    payment: Number(process.env.RATE_LIMIT_PAYMENT || 20),
+    refresh: Number(process.env.RATE_LIMIT_REFRESH || 60),
+    currentUser: Number(process.env.RATE_LIMIT_CURRENT_USER || 60),
+  },
   port: Number(process.env.PORT || 4000),
   apiBaseUrl: process.env.API_BASE_URL || "http://192.168.1.14:4000",
   frontendOrigin: process.env.FRONTEND_ORIGIN || "http://192.168.1.14:3000",
@@ -48,6 +60,14 @@ const config = {
 function validateConfig() {
   if (!Number.isInteger(config.trustProxyHops) || config.trustProxyHops < 0) {
     throw new Error("TRUST_PROXY_HOPS must be a non-negative whole number.");
+  }
+  if (config.trustProxyHops > 3) {
+    throw new Error("TRUST_PROXY_HOPS must not exceed 3.");
+  }
+  for (const [name, limit] of Object.entries(config.rateLimits)) {
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new Error(`RATE_LIMIT_${name.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()} must be a positive whole number.`);
+    }
   }
   if (!Number.isInteger(config.maxUploadMb) || config.maxUploadMb < 1) {
     throw new Error("MAX_UPLOAD_MB must be a positive whole number.");

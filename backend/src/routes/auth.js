@@ -20,8 +20,8 @@ const { sendRegistrationOtp, sendPasswordResetOtp } = require("../email");
 const { createApiRateLimiter } = require("../rateLimit");
 
 const router = express.Router();
-const refreshLimiter = createApiRateLimiter(60);
-const currentUserLimiter = createApiRateLimiter(60);
+const refreshLimiter = createApiRateLimiter(config.rateLimits.refresh);
+const currentUserLimiter = createApiRateLimiter(config.rateLimits.currentUser);
 const emailSchema = z.string().email().max(254).transform((v) => v.trim().toLowerCase());
 const registrationSchema = z.object({
   email: emailSchema,

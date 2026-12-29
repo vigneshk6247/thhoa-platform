@@ -60,7 +60,13 @@ Copy `.env.example` to `.env`; `.env` and uploaded files are git-ignored.
 | `UPLOAD_DIR` | Legacy read-only location for existing records without a stored path; new uploads do not use it. |
 | `COOKIE_SECURE` | Set true behind HTTPS in production. |
 
-The API-wide rate limit is 300 requests per 15 minutes per signed-in user, falling back to client IP for requests without a valid signed session. Login, registration, and OTP endpoints retain their stricter IP-based limits. `/auth/me` and `/auth/refresh` also have endpoint-specific limits. Configure `TRUST_PROXY_HOPS` to the exact number of trusted proxies in front of Express; do not enable trust for arbitrary forwarded headers.
+The API-wide default is 300 requests per 15 minutes per signed-in user, falling back to client IP. Sensitive authentication routes use separate IP and email/IP limits: login 10, registration 10, OTP 5, password reset 5, and payment APIs 20. `/auth/me` and `/auth/refresh` also have endpoint-specific limits.
+
+Set `REDIS_URL` to share counters across multiple backend processes or servers. Without Redis, the limiter automatically uses process-local memory. Redis failures use a process-local fallback and log an error.
+
+For MilesWeb, set `TRUST_PROXY_HOPS` to the exact number of proxies in front of Node.js. The default in production is `1`; do not set it higher than the actual topology or trust arbitrary forwarded headers. Verify `req.ip` values under load before production rollout.
+
+Rate-limit responses are JSON `429` responses with `Retry-After` and `retryAfterSeconds`. Violations are logged as structured server warnings and `/health` includes `rateLimitViolations` for the local process.
 
 Production startup requires SMTP, HTTPS cookies, strong secrets, and real Razorpay unless demo payments are explicitly enabled. Files are stored on disk under `UPLOAD_ROOT` in the `profiles/`, `hostels/`, `meetings/`, `documents/`, and `content/` folders; MongoDB stores only document references and metadata. The uploads root is never mounted as a static web directory.
 

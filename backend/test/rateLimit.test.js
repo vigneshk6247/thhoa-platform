@@ -4,7 +4,13 @@ const jwt = require("jsonwebtoken");
 const app = require("../src/app");
 const { config } = require("../src/config");
 const { COOKIE_NAME, issueSession } = require("../src/auth");
-const { getApiRateLimitKey } = require("../src/rateLimit");
+const express = require("express");
+const {
+  getApiRateLimitKey,
+  getSensitiveRateLimitKey,
+  createIpRateLimiter,
+  createSensitiveRateLimiter,
+} = require("../src/rateLimit");
 
 function sessionCookie(userId) {
   const response = {
@@ -105,6 +111,85 @@ test("global API limiter returns standard headers and separates users behind one
       { headers: { cookie: sessionCookie("another-member") } }
     );
     assert.equal(otherUserResponse.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("sensitive limits separate email targets and normalize email bypass attempts", () => {
+  const base = {
+    cookies: {},
+    get: () => undefined,
+    ip: "192.0.2.20",
+  };
+  assert.equal(
+    getSensitiveRateLimitKey({ ...base, body: { email: "User@Example.com " } }),
+    "ip:192.0.2.20:email:user@example.com"
+  );
+  assert.equal(
+    getSensitiveRateLimitKey({ ...base, body: { email: "  user@example.com" } }),
+    "ip:192.0.2.20:email:user@example.com"
+  );
+  assert.equal(
+    getSensitiveRateLimitKey({ ...base, body: { email: "other@example.com" } }),
+    "ip:192.0.2.20:email:other@example.com"
+  );
+});
+
+test("429 responses include Retry-After and JSON retry information", async () => {
+  const serverApp = express();
+  serverApp.set("trust proxy", false);
+  serverApp.use(express.json());
+  serverApp.use("/login", createIpRateLimiter(2));
+  serverApp.post("/login", (req, res) => res.json({ ok: true }));
+  const server = serverApp.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    assert.equal((await fetch(`${origin}/login`, { method: "POST" })).status, 200);
+    assert.equal((await fetch(`${origin}/login`, { method: "POST" })).status, 200);
+    const limited = await fetch(`${origin}/login`, { method: "POST" });
+    assert.equal(limited.status, 429);
+    assert.ok(limited.headers.get("retry-after"));
+    assert.ok(limited.headers.get("ratelimit"));
+    const body = await limited.json();
+    assert.equal(body.code, "RATE_LIMITED");
+    assert.ok(Number.isInteger(body.retryAfterSeconds));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("changing an email does not bypass an IP limit on repeated sensitive attempts", async () => {
+  const serverApp = express();
+  serverApp.set("trust proxy", false);
+  serverApp.use(express.json());
+  serverApp.use(
+    "/login",
+    createIpRateLimiter(2),
+    createSensitiveRateLimiter(100)
+  );
+  serverApp.post("/login", (req, res) => res.json({ ok: true }));
+  const server = serverApp.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await fetch(`${origin}/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: `account${attempt}@example.com` }),
+      });
+      assert.equal(response.status, 200);
+    }
+    const bypassAttempt = await fetch(`${origin}/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "different@example.com" }),
+    });
+    assert.equal(bypassAttempt.status, 429);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

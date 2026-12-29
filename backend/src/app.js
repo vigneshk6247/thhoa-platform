@@ -9,7 +9,12 @@ const YAML = require("yaml");
 const mongoose = require("mongoose");
 const { config } = require("./config");
 const { HttpError } = require("./http");
-const { createApiRateLimiter, createIpRateLimiter } = require("./rateLimit");
+const {
+  createApiRateLimiter,
+  createIpRateLimiter,
+  createSensitiveRateLimiter,
+  getRateLimitViolations,
+} = require("./rateLimit");
 const authRoutes = require("./routes/auth");
 const applicationRoutes = require("./routes/applications");
 const { router: paymentRoutes, handleWebhook } = require("./routes/payments");
@@ -88,6 +93,7 @@ app.get("/health", (req, res) => {
   res.status(connected ? 200 : 503).json({
     status: connected ? "ok" : "degraded",
     database: connected ? "connected" : "disconnected",
+    rateLimitViolations: getRateLimitViolations().reduce((total, item) => total + item.count, 0),
     timestamp: new Date().toISOString(),
   });
 });
@@ -102,27 +108,31 @@ app.use("/api/v1/auth/me", (req, res, next) => {
   next();
 });
 
-const generalLimiter = createApiRateLimiter(300);
-const registrationLimiter = createIpRateLimiter(10);
-const otpVerificationLimiter = createIpRateLimiter(30);
-const otpResendLimiter = createIpRateLimiter(10);
-const loginLimiter = createIpRateLimiter(10);
-const emailChangeRequestLimiter = createIpRateLimiter(10);
-const emailChangeVerificationLimiter = createIpRateLimiter(30);
-const passwordResetRequestLimiter = createIpRateLimiter(10);
-const passwordResetVerificationLimiter = createIpRateLimiter(30);
+const generalLimiter = createApiRateLimiter(config.rateLimits.general);
+const registrationIpLimiter = createIpRateLimiter(config.rateLimits.registration);
+const registrationLimiter = createSensitiveRateLimiter(config.rateLimits.registration);
+const otpIpLimiter = createIpRateLimiter(config.rateLimits.otp);
+const otpLimiter = createSensitiveRateLimiter(config.rateLimits.otp);
+const loginIpLimiter = createIpRateLimiter(config.rateLimits.login);
+const loginLimiter = createSensitiveRateLimiter(config.rateLimits.login);
+const emailChangeRequestLimiter = createSensitiveRateLimiter(config.rateLimits.otp);
+const emailChangeVerificationLimiter = createSensitiveRateLimiter(config.rateLimits.otp);
+const passwordResetIpLimiter = createIpRateLimiter(config.rateLimits.passwordReset);
+const passwordResetLimiter = createSensitiveRateLimiter(config.rateLimits.passwordReset);
+const paymentLimiter = createApiRateLimiter(config.rateLimits.payment);
+
 app.use("/api/v1", generalLimiter);
-api.use("/auth/register", registrationLimiter);
-api.use("/auth/verify-otp", otpVerificationLimiter);
-api.use("/auth/resend-otp", otpResendLimiter);
+api.use("/auth/register", registrationIpLimiter, registrationLimiter);
+api.use("/auth/verify-otp", otpIpLimiter, otpLimiter);
+api.use("/auth/resend-otp", otpIpLimiter, otpLimiter);
 api.use("/auth/email-change/request", emailChangeRequestLimiter);
 api.use("/auth/email-change/verify", emailChangeVerificationLimiter);
-api.use("/auth/forgot-password", passwordResetRequestLimiter);
-api.use("/auth/reset-password", passwordResetVerificationLimiter);
-api.use("/auth/login", loginLimiter);
+api.use("/auth/forgot-password", passwordResetIpLimiter, passwordResetLimiter);
+api.use("/auth/reset-password", passwordResetIpLimiter, passwordResetLimiter);
+api.use("/auth/login", loginIpLimiter, loginLimiter);
 api.use("/auth", authRoutes);
 api.use("/applications", applicationRoutes);
-api.use("/payments", paymentRoutes);
+api.use("/payments", paymentLimiter, paymentRoutes);
 api.use("/hostels", hostelRoutes);
 api.use("/meetings", meetingRoutes);
 api.use("/events", eventRoutes);
