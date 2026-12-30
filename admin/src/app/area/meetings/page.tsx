@@ -40,6 +40,7 @@ import {
   meetingTimeLabel,
 } from "@/services/meeting.service";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,8 @@ export default function AreaAdminMeetingsPage() {
   const [meetingFilters, setMeetingFilters] = useState<MeetingListFilters>(
     DEFAULT_MEETING_LIST_FILTERS
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const assignedAreas = getAdminAssignedAreas(activeAdmin);
   const assignedArea = formatAdminAssignedAreas(activeAdmin) || "Unassigned";
   const areaMeetings = meetings.filter(
@@ -67,6 +70,7 @@ export default function AreaAdminMeetingsPage() {
       )
   );
   const filteredAreaMeetings = filterMeetingsByFilters(areaMeetings, meetingFilters);
+  const pageMeetings = filteredAreaMeetings.slice((page - 1) * pageSize, page * pageSize);
   const approvedAreaCount = filterMembersByAreas(members, assignedAreas).filter(
     isMemberApproved
   ).length;
@@ -300,7 +304,10 @@ export default function AreaAdminMeetingsPage() {
         <MeetingFilters
           meetings={areaMeetings}
           filters={meetingFilters}
-          onChange={setMeetingFilters}
+          onChange={(filters) => {
+            setMeetingFilters(filters);
+            setPage(1);
+          }}
         />
 
         {/* Create / Edit Meeting Form */}
@@ -570,7 +577,7 @@ export default function AreaAdminMeetingsPage() {
           />
         ) : (
           <div className="space-y-5">
-            {filteredAreaMeetings.map((m) => {
+            {pageMeetings.map((m) => {
               const showPoster = posterId === m.id;
               return (
                 <article
@@ -706,6 +713,18 @@ export default function AreaAdminMeetingsPage() {
               );
             })}
           </div>
+        )}
+        {filteredAreaMeetings.length > 0 && (
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={filteredAreaMeetings.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

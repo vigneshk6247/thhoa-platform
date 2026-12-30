@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 
 export default function AdminMeetingsPage() {
   const { activeAdmin, areas, meetings, updateMeeting, refreshMeetings } =
@@ -38,6 +39,8 @@ export default function AdminMeetingsPage() {
   const [meetingFilters, setMeetingFilters] = useState<MeetingListFilters>(
     DEFAULT_MEETING_LIST_FILTERS
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
@@ -89,6 +92,7 @@ export default function AdminMeetingsPage() {
           m.area === activeAdmin?.assignedArea || m.area === "All Tamil Nadu"
       );
   const filteredMeetings = filterMeetingsByFilters(visibleMeetings, meetingFilters);
+  const pageMeetings = filteredMeetings.slice((page - 1) * pageSize, page * pageSize);
 
   const openEdit = (m: MeetingRecord) => {
     if (!isSuper && isMeetingLockedFromEdits(m, activeAdmin?.id)) return;
@@ -188,7 +192,10 @@ export default function AdminMeetingsPage() {
         <MeetingFilters
           meetings={visibleMeetings}
           filters={meetingFilters}
-          onChange={setMeetingFilters}
+          onChange={(filters) => {
+            setMeetingFilters(filters);
+            setPage(1);
+          }}
           showAudience
         />
 
@@ -459,7 +466,7 @@ export default function AdminMeetingsPage() {
           />
         ) : (
           <div className="space-y-5">
-          {filteredMeetings.map((m) => {
+          {pageMeetings.map((m) => {
             const isPreview = previewPosterId === m.id;
             const canEdit = isSuper || !isMeetingLockedFromEdits(m, activeAdmin?.id);
             return (
@@ -586,6 +593,18 @@ export default function AdminMeetingsPage() {
             );
           })}
           </div>
+        )}
+        {filteredMeetings.length > 0 && (
+          <PaginationControls
+           page={page}
+           pageSize={pageSize}
+           total={filteredMeetings.length}
+           onPageChange={setPage}
+           onPageSizeChange={(size) => {
+             setPageSize(size);
+             setPage(1);
+           }}
+          />
         )}
       </div>
     </AdminShell>

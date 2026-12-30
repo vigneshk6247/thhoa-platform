@@ -19,6 +19,7 @@ import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { AreaMemberDocuments } from "@/components/portal/AreaMemberDocuments";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,8 @@ export default function AreaAdminMembersPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [inspectMember, setInspectMember] = useState<MemberAccount | null>(
     null
   );
@@ -62,6 +65,7 @@ export default function AreaAdminMembersPage() {
       return matchStatus && matchQ;
     });
   }, [areaMembers, statusFilter, search]);
+  const pageMembers = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -86,7 +90,10 @@ export default function AreaAdminMembersPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search owner, centre, ID, phone..."
               className="pl-10"
             />
@@ -94,7 +101,10 @@ export default function AreaAdminMembersPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter area members by status"
             className="h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
           >
@@ -114,6 +124,7 @@ export default function AreaAdminMembersPage() {
             onAction={() => {
               setSearch("");
               setStatusFilter("All");
+              setPage(1);
             }}
           />
         ) : (
@@ -141,7 +152,7 @@ export default function AreaAdminMembersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {filtered.map((m) => {
+                {pageMembers.map((m) => {
                   const totalHostels = getMemberAllHostels(m, hostels).length;
                   return (
                   <tr key={m.id} className="hover:bg-[#F4F2ED]/50">
@@ -197,6 +208,18 @@ export default function AreaAdminMembersPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {filtered.length > 0 && (
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

@@ -18,14 +18,14 @@ export function AttendanceQrScanner({
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const pinchDistanceRef = useRef<number | null>(null);
   const pinchZoomRef = useRef(1);
-  const zoomRangeRef = useRef({ min: 1, max: 3, step: 0.1 });
+  const [zoomRange, setZoomRange] = useState({ min: 1, max: 3, step: 0.1 });
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [nativeZoomSupported, setNativeZoomSupported] = useState(false);
 
   const applyZoom = useCallback(async (nextZoom: number) => {
-    const { min, max, step } = zoomRangeRef.current;
+    const { min, max, step } = zoomRange;
     const stepped = Math.min(
       max,
       Math.max(min, Math.round(nextZoom / step) * step)
@@ -45,7 +45,7 @@ export function AttendanceQrScanner({
 
     pinchZoomRef.current = stepped;
     setZoom(stepped);
-  }, [nativeZoomSupported]);
+  }, [nativeZoomSupported, zoomRange]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -121,20 +121,20 @@ export function AttendanceQrScanner({
               | undefined;
             const zoomCapability = capabilities?.zoom;
             if (typeof zoomCapability === "object") {
-              zoomRangeRef.current = {
+              setZoomRange({
                 min: zoomCapability.min,
                 max: zoomCapability.max,
                 step: zoomCapability.step ?? 0.1,
-              };
+              });
               setNativeZoomSupported(true);
               pinchZoomRef.current = zoomCapability.min;
               setZoom(zoomCapability.min);
             } else if (typeof zoomCapability === "number") {
-              zoomRangeRef.current = {
+              setZoomRange({
                 min: 1,
                 max: zoomCapability,
                 step: 0.1,
-              };
+              });
               setNativeZoomSupported(true);
               pinchZoomRef.current = 1;
               setZoom(1);
@@ -244,8 +244,8 @@ export function AttendanceQrScanner({
             <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full border border-white/20 bg-black/75 p-1 shadow-lg">
               <button
                 type="button"
-                onClick={() => void applyZoom(zoom - zoomRangeRef.current.step)}
-                disabled={zoom <= zoomRangeRef.current.min}
+                onClick={() => void applyZoom(zoom - zoomRange.step)}
+                disabled={zoom <= zoomRange.min}
                 className="grid h-9 w-9 place-items-center rounded-full text-xl font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Zoom out"
               >
@@ -256,8 +256,8 @@ export function AttendanceQrScanner({
               </span>
               <button
                 type="button"
-                onClick={() => void applyZoom(zoom + zoomRangeRef.current.step)}
-                disabled={zoom >= zoomRangeRef.current.max}
+                onClick={() => void applyZoom(zoom + zoomRange.step)}
+                disabled={zoom >= zoomRange.max}
                 className="grid h-9 w-9 place-items-center rounded-full text-xl font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Zoom in"
               >

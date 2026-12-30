@@ -13,7 +13,15 @@ export const metadata: Metadata = {
 };
 
 export default async function EventsPage() {
-  const events = await tnhoaService.getEvents();
+  let initialPage;
+  let initialError: string | undefined;
+  try {
+    initialPage = await tnhoaService.getEventsPage({ page: 1, pageSize: 25 });
+  } catch (error) {
+    initialError = error instanceof Error ? error.message : "Could not load events.";
+    console.error("Failed to render the initial events page.", error);
+    initialPage = { items: [], total: 0, page: 1, limit: 25, pages: 0 };
+  }
 
   return (
     <>
@@ -27,7 +35,7 @@ export default async function EventsPage() {
 
       <section className="bg-[#F4F2ED] py-16 sm:py-20">
         <Container>
-          <EventsBrowser events={events} />
+          <EventsBrowser initialPage={initialPage} initialError={initialError} />
         </Container>
       </section>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, FileText, Search } from "lucide-react";
 import type { NewsArticle } from "@/types";
@@ -9,54 +9,102 @@ import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { tnhoaService } from "@/services/api";
+import type { CmsPage } from "@/services/api";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 
-export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
+export function NewsBrowser({
+  initialPage,
+  initialError,
+}: {
+  initialPage: CmsPage<NewsArticle>;
+  initialError?: string;
+}) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [sort, setSort] = useState("newest");
   const [query, setQuery] = useState("");
-  const [items, setItems] = useState<NewsArticle[]>(articles);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(initialPage.page);
+  const [pageSize, setPageSize] = useState(initialPage.limit);
+  const [items, setItems] = useState(initialPage.items);
+  const [total, setTotal] = useState(initialPage.total);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
+  const [retry, setRetry] = useState(0);
+  const [categories, setCategories] = useState<string[]>([]);
+  const lastRequestKey = useRef("");
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [query]);
 
   useEffect(() => {
     let active = true;
-    void tnhoaService.getNews().then((latest) => {
-      if (active) setItems(latest);
+    void tnhoaService.getPublicCategories("NEWS").then((latest) => {
+      if (active) setCategories(latest);
+    }).catch((reason: unknown) => {
+      if (active) console.error("Could not load news categories.", reason);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
-  const categories = useMemo(
-    () => ["All", ...Array.from(new Set(items.map((a) => a.category)))],
-    [items]
+  const requestKey = JSON.stringify([page, pageSize, debouncedQuery, selectedCategory, sort, retry]);
+  useEffect(() => {
+    if (lastRequestKey.current === requestKey) return;
+    if (!lastRequestKey.current) {
+      lastRequestKey.current = requestKey;
+      if (!initialError) return;
+    } else {
+      lastRequestKey.current = requestKey;
+    }
+    let active = true;
+    setLoading(true);
+    setError(undefined);
+    void tnhoaService.getNewsPage({
+      page,
+      pageSize,
+      query: debouncedQuery,
+      category: selectedCategory,
+      sort,
+    }).then((result) => {
+      if (!active) return;
+      setItems(result.items);
+      setTotal(result.total);
+      if (result.items.length === 0 && result.total > 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / pageSize)));
+      }
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Could not load news.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [requestKey, page, pageSize, debouncedQuery, selectedCategory, sort, initialError]);
+
+  const categoryOptions = useMemo(
+    () => ["All", ...categories],
+    [categories]
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((article) => {
-      const matchesCat =
-        selectedCategory === "All" || article.category === selectedCategory;
-      const matchesQuery =
-        !q ||
-        article.title.toLowerCase().includes(q) ||
-        article.excerpt.toLowerCase().includes(q) ||
-        article.category.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
-    });
-  }, [items, selectedCategory, query]);
-
-  const featured = filtered.find((a) => a.featured) ?? filtered[0];
-  const rest = filtered.filter((a) => a.id !== featured?.id);
+  const featured = page === 1 ? items.find((article) => article.featured) ?? items[0] : undefined;
+  const rest = featured ? items.filter((article) => article.id !== featured.id) : items;
 
   return (
     <div>
       {/* Category & Search */}
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E5E7EB] bg-white p-5 md:flex-row md:items-center">
         <div className="flex flex-wrap gap-2">
-          {categories.map((cat) => (
+          {categoryOptions.map((cat) => (
             <button
               key={cat}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => {
+                setSelectedCategory(cat);
+                setPage(1);
+              }}
               className={cn(
                 "rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer",
                 selectedCategory === cat
@@ -69,29 +117,57 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
           ))}
         </div>
 
+        <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
+        <select
+          value={sort}
+          onChange={(event) => {
+            setSort(event.target.value);
+            setPage(1);
+          }}
+          aria-label="Sort news articles"
+          className="h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="title">Title A–Z</option>
+        </select>
         <div className="relative w-full md:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
           <Input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+            }}
             placeholder="Search circulars & news..."
             aria-label="Search news articles"
             className="pl-10"
           />
         </div>
+        </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {error ? (
+        <div role="alert" className="mt-8 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={() => setRetry((value) => value + 1)} className="font-semibold underline">
+            Retry
+          </button>
+        </div>
+      ) : loading && items.length === 0 ? (
+        <p role="status" className="mt-8 text-center text-sm text-[#687586]">Loading news…</p>
+      ) : items.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title={items.length === 0 ? "No published news" : "No matching articles"}
-            description={items.length === 0
+            title={total === 0 ? "No published news" : "No matching articles"}
+            description={total === 0
               ? "New official bulletins will appear here when they are published."
               : "No bulletins match your current search or category filter."}
             actionLabel="Show All News"
             onAction={() => {
               setSelectedCategory("All");
+              setSort("newest");
               setQuery("");
+              setPage(1);
             }}
           />
         </div>
@@ -207,6 +283,21 @@ export function NewsBrowser({ articles }: { articles: NewsArticle[] }) {
                   </div>
                 </article>
               ))}
+            </div>
+          )}
+          {loading && items.length > 0 && <p role="status" className="mt-4 text-center text-sm text-[#687586]">Updating news…</p>}
+          {!error && total > 0 && (
+            <div className="mt-8">
+              <PaginationControls
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
             </div>
           )}
         </div>

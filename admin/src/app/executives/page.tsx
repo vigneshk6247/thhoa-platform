@@ -34,6 +34,7 @@ import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { MembershipStatusBadge } from "@/components/portal/MembershipStatusBadge";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -97,6 +98,10 @@ export default function AdminExecutivesPage() {
       ""
   );
   const [memberSearch, setMemberSearch] = useState("");
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberPageSize, setMemberPageSize] = useState(25);
+  const [executivePage, setExecutivePage] = useState(1);
+  const [executivePageSize, setExecutivePageSize] = useState(25);
   const [assignTarget, setAssignTarget] = useState<MemberAccount | null>(null);
   const [assignSelectedAreas, setAssignSelectedAreas] = useState<string[]>([]);
 
@@ -128,6 +133,22 @@ export default function AdminExecutivesPage() {
         (m.membershipNumber ?? m.applicationRef).toLowerCase().includes(q)
     );
   }, [areaMembers, memberSearch]);
+  const currentMemberPage = Math.min(
+    memberPage,
+    Math.max(1, Math.ceil(filteredAreaMembers.length / memberPageSize))
+  );
+  const pageAreaMembers = filteredAreaMembers.slice(
+    (currentMemberPage - 1) * memberPageSize,
+    currentMemberPage * memberPageSize
+  );
+  const currentExecutivePage = Math.min(
+    executivePage,
+    Math.max(1, Math.ceil(areaAdmins.length / executivePageSize))
+  );
+  const pageExecutives = areaAdmins.slice(
+    (currentExecutivePage - 1) * executivePageSize,
+    currentExecutivePage * executivePageSize
+  );
 
   const currentAreaExecutives = useMemo(
     () =>
@@ -404,6 +425,7 @@ export default function AdminExecutivesPage() {
                 onChange={(e) => {
                   setSelectedArea(e.target.value);
                   setMemberSearch("");
+                  setMemberPage(1);
                 }}
                 className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#172B43]"
               >
@@ -433,7 +455,10 @@ export default function AdminExecutivesPage() {
                 <Input
                   id="executive-member-search"
                   value={memberSearch}
-                  onChange={(e) => setMemberSearch(e.target.value)}
+                  onChange={(e) => {
+                    setMemberSearch(e.target.value);
+                    setMemberPage(1);
+                  }}
                   placeholder="Search owner name, hostel, email, phone..."
                   className="pl-10"
                 />
@@ -480,8 +505,9 @@ export default function AdminExecutivesPage() {
               </p>
             </div>
           ) : (
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              {filteredAreaMembers.map((member) => {
+            <>
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                {pageAreaMembers.map((member) => {
                 const matchingExec = areaAdmins.find(
                   (exec) =>
                     (exec.memberId && exec.memberId === member.id) ||
@@ -565,8 +591,19 @@ export default function AdminExecutivesPage() {
                     </div>
                   </div>
                 );
-              })}
-            </div>
+                })}
+              </div>
+              <PaginationControls
+                page={currentMemberPage}
+                pageSize={memberPageSize}
+                total={filteredAreaMembers.length}
+                onPageChange={setMemberPage}
+                onPageSizeChange={(size) => {
+                  setMemberPageSize(size);
+                  setMemberPage(1);
+                }}
+              />
+            </>
           )}
         </div>
 
@@ -657,7 +694,7 @@ export default function AdminExecutivesPage() {
 
         {/* Executive Admins Grid */}
         <div className="grid gap-5 md:grid-cols-2">
-          {areaAdmins.map((exec) => {
+          {pageExecutives.map((exec) => {
             const execAreas = getAdminAssignedAreas(exec);
             const execDistrictLabel =
               exec.assignedDistricts && exec.assignedDistricts.length > 0
@@ -789,6 +826,18 @@ export default function AdminExecutivesPage() {
             );
           })}
         </div>
+        {areaAdmins.length > 0 && (
+          <PaginationControls
+            page={currentExecutivePage}
+            pageSize={executivePageSize}
+            total={areaAdmins.length}
+            onPageChange={setExecutivePage}
+            onPageSizeChange={(size) => {
+              setExecutivePageSize(size);
+              setExecutivePage(1);
+            }}
+          />
+        )}
       </div>
 
       {/* Multi-Area Assign Executive Modal */}

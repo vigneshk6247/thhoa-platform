@@ -19,6 +19,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { MemberShell } from "@/components/member/MemberShell";
 import { NotificationDetails } from "@/components/portal/NotificationDetails";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -33,6 +34,8 @@ export default function MemberNotificationsPage() {
     refreshNotifications,
   } = usePortal();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const activeMemberId = activeMember?.id;
 
   useEffect(() => {
@@ -63,6 +66,12 @@ export default function MemberNotificationsPage() {
     filter === "unread"
       ? memberNotifications.filter((n) => !n.read)
       : memberNotifications;
+  const pageCount = Math.max(1, Math.ceil(displayed.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageNotifications = displayed.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   return (
     <MemberShell
@@ -98,7 +107,10 @@ export default function MemberNotificationsPage() {
                 type="button"
                 variant={filter === "all" ? "default" : "outline"}
                 size="sm"
-                onClick={() => setFilter("all")}
+                onClick={() => {
+                  setFilter("all");
+                  setPage(1);
+                }}
               >
                 All ({memberNotifications.length})
               </Button>
@@ -106,7 +118,10 @@ export default function MemberNotificationsPage() {
                 type="button"
                 variant={filter === "unread" ? "default" : "outline"}
                 size="sm"
-                onClick={() => setFilter("unread")}
+                onClick={() => {
+                  setFilter("unread");
+                  setPage(1);
+                }}
               >
                 Unread ({unreadCount})
               </Button>
@@ -138,12 +153,17 @@ export default function MemberNotificationsPage() {
               }
               actionLabel={filter === "unread" ? "View History" : undefined}
               onAction={
-                filter === "unread" ? () => setFilter("all") : undefined
+                filter === "unread"
+                  ? () => {
+                      setFilter("all");
+                      setPage(1);
+                    }
+                  : undefined
               }
             />
           ) : (
             <div className="space-y-4">
-              {displayed.map((item) => (
+              {pageNotifications.map((item) => (
                 <article
                   key={item.id}
                   className={`rounded-3xl border p-6 transition-all ${
@@ -258,6 +278,18 @@ export default function MemberNotificationsPage() {
                 </article>
               ))}
             </div>
+          )}
+          {displayed.length > 0 && (
+            <PaginationControls
+              page={currentPage}
+              pageSize={pageSize}
+              total={displayed.length}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
           )}
         </div>
       )}

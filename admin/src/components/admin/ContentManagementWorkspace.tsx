@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronUp, Eye, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 
 type ContentType = "NEWS" | "EVENT" | "GALLERY";
 type ContentStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -222,7 +223,13 @@ export function ContentManagementWorkspace() {
   const galleryPreviewUrlsRef = useRef(new Set<string>());
   const [previewUrl, setPreviewUrl] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ContentStatus>("ALL");
+  const [sort, setSort] = useState("updated");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ total: 0, published: 0, draft: 0, archived: 0 });
   const [categories, setCategories] = useState<string[]>([]);
   const [categoryDraft, setCategoryDraft] = useState("");
   const [categoryError, setCategoryError] = useState("");
@@ -233,11 +240,24 @@ export function ContentManagementWorkspace() {
   const [saving, setSaving] = useState(false);
   const [galleryProcessing, setGalleryProcessing] = useState(false);
 
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(pageSize),
+        sort,
+      });
+      if (debouncedSearch) params.set("q", debouncedSearch);
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (activeType === "EVENT") {
-        const response = await apiRequest<{ items: Array<{
+        const response = await apiRequest<{
+          items: Array<{
             id: string;
             slug: string;
             title: string;
@@ -257,18 +277,10 @@ export function ContentManagementWorkspace() {
             galleryTitle?: string;
             publishAt?: string;
             showOnHomepage?: boolean;
-          }> }>("/events/admin");
-        try {
-          const galleryResponse = await apiRequest<{ items: GalleryOption[] }>("/admin/content/type/GALLERY");
-          setGalleryOptions(galleryResponse.items.map((item) => ({
-            id: String(item.id),
-            title: item.title,
-            status: item.status,
-          })));
-        } catch (error) {
-          setGalleryOptions([]);
-          toast.error(error instanceof Error ? error.message : "Could not load gallery entries.");
-        }
+          }>;
+          total: number;
+          counts: { total: number; published: number; draft: number; archived: number };
+        }>(`/events/admin?${params.toString()}`);
         setItems(response.items.map((item, index) => ({
           id: String(item.id || `event-${index}`),
           slug: item.slug,
@@ -294,9 +306,15 @@ export function ContentManagementWorkspace() {
           },
           showOnHomepage: Boolean(item.showOnHomepage),
         })));
+        setTotal(response.total);
+        setCounts(response.counts);
       } else {
         setGalleryOptions([]);
-        const response = await apiRequest<{ items: ContentItem[] }>(`/admin/content/type/${activeType}`);
+        const response = await apiRequest<{
+          items: ContentItem[];
+          total: number;
+          counts: { total: number; published: number; draft: number; archived: number };
+        }>(`/admin/content/type/${activeType}?${params.toString()}`);
         setItems(
           response.items.map((item, index) => ({
             ...item,
@@ -307,13 +325,15 @@ export function ContentManagementWorkspace() {
             ),
           }))
         );
+        setTotal(response.total);
+        setCounts(response.counts);
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load content.");
     } finally {
       setLoading(false);
     }
-  }, [activeType]);
+  }, [activeType, page, pageSize, debouncedSearch, statusFilter, sort]);
 
   useEffect(() => {
     if (!canManage) return;
@@ -331,6 +351,30 @@ export function ContentManagementWorkspace() {
         setCategories([]);
         toast.error(error instanceof Error ? error.message : "Could not load content categories.");
       });
+  }, [canManage, activeType]);
+
+  useEffect(() => {
+    if (!canManage || activeType !== "EVENT") return;
+    let active = true;
+    void apiRequest<{ items: GalleryOption[] }>("/admin/content/type/GALLERY")
+      .then((response) => {
+        if (active) {
+          setGalleryOptions(response.items.map((item) => ({
+            id: String(item.id),
+            title: item.title,
+            status: item.status,
+          })));
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setGalleryOptions([]);
+          toast.error(error instanceof Error ? error.message : "Could not load gallery entries.");
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [canManage, activeType]);
 
   useEffect(() => {
@@ -752,17 +796,7 @@ export function ContentManagementWorkspace() {
           : "";
       })()
     : "";
-  const visibleItems = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return items.filter((item) => {
-      const matchesStatus = statusFilter === "ALL" || item.status === statusFilter;
-      const matchesSearch =
-        !query ||
-        item.title.toLowerCase().includes(query) ||
-        (item.slug ?? "").toLowerCase().includes(query);
-      return matchesStatus && matchesSearch;
-    });
-  }, [items, search, statusFilter]);
+  const visibleItems = items;
   const selectedGalleryId = String(data.galleryId ?? "");
   const filteredGalleryOptions = galleryOptions.filter((gallery) =>
     gallery.title.toLowerCase().includes(gallerySearch.trim().toLowerCase())
@@ -788,15 +822,15 @@ export function ContentManagementWorkspace() {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#687586]">Total</p>
-            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{items.length}</p>
+            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{counts.total}</p>
           </div>
           <div className="rounded-2xl border border-[#147D78]/20 bg-[#147D78]/5 p-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#147D78]">Published</p>
-            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{items.filter((item) => item.status === "PUBLISHED").length}</p>
+            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{counts.published}</p>
           </div>
           <div className="rounded-2xl border border-[#D6A94F]/30 bg-[#D6A94F]/10 p-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#936c1f]">Draft</p>
-            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{items.filter((item) => item.status === "DRAFT").length}</p>
+            <p className="mt-1 font-heading text-2xl font-extrabold text-[#101E32]">{counts.draft}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
@@ -805,7 +839,11 @@ export function ContentManagementWorkspace() {
               <button
                 key={type}
                 type="button"
-                onClick={() => setActiveType(type)}
+                onClick={() => {
+                  setActiveType(type);
+                  setPage(1);
+                  if (type !== "EVENT") setGalleryOptions([]);
+                }}
                 className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
                   activeType === type
                     ? "bg-[#101E32] text-white"
@@ -826,17 +864,46 @@ export function ContentManagementWorkspace() {
           <div className="relative min-w-0 flex-1">
             <Input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
               placeholder={`Search ${TYPE_LABELS[activeType].toLowerCase()}...`}
               aria-label="Search content"
             />
           </div>
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Sort content"
+            className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172B43]"
+          >
+            {activeType === "EVENT" ? (
+              <>
+                <option value="updated">Recently updated</option>
+                <option value="date">Event date</option>
+                <option value="title">Title A–Z</option>
+              </>
+            ) : (
+              <>
+                <option value="updated">Recently updated</option>
+                <option value="newest">Newest published</option>
+                <option value="title">Title A–Z</option>
+              </>
+            )}
+          </select>
           <div className="flex flex-wrap gap-2">
             {(["ALL", "PUBLISHED", "DRAFT", "ARCHIVED"] as const).map((filter) => (
               <button
                 key={filter}
                 type="button"
-                onClick={() => setStatusFilter(filter)}
+                onClick={() => {
+                  setStatusFilter(filter);
+                  setPage(1);
+                }}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold ${
                   statusFilter === filter
                     ? "bg-[#147D78] text-white"
@@ -930,6 +997,18 @@ export function ContentManagementWorkspace() {
               </article>
             ))}
           </div>
+        )}
+        {!loading && total > 0 && (
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

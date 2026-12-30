@@ -37,6 +37,7 @@ import { HostelMediaGallery } from "@/components/portal/HostelMediaGallery";
 import { buildHostelPhotoItem } from "@/components/portal/HostelPhotosUploader";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +92,8 @@ export default function AdminHostelsDirectoryPage() {
   >("ALL");
   const [ownerRoleFilter, setOwnerRoleFilter] =
     useState<OwnerRoleFilter>("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [reviewingHostelId, setReviewingHostelId] = useState<string | null>(null);
   const [rejectingHostel, setRejectingHostel] = useState<HostelRecord | null>(null);
@@ -260,6 +263,14 @@ export default function AdminHostelsDirectoryPage() {
     ownerRoleFilter,
     search,
   ]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredEntries.length / pageSize))
+  );
+  const pageEntries = filteredEntries.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const selectedEntry = useMemo(
     () =>
@@ -340,7 +351,10 @@ export default function AdminHostelsDirectoryPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search hostel, owner, ID..."
               className="pl-10"
             />
@@ -351,6 +365,7 @@ export default function AdminHostelsDirectoryPage() {
             onChange={(e) => {
               setDistrictFilter(e.target.value);
               setAreaFilter("All");
+              setPage(1);
             }}
             aria-label="Filter hostels by district"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
@@ -365,7 +380,10 @@ export default function AdminHostelsDirectoryPage() {
 
           <select
             value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
+            onChange={(e) => {
+              setAreaFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter hostels by area"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -379,11 +397,12 @@ export default function AdminHostelsDirectoryPage() {
 
           <select
             value={branchFilter}
-            onChange={(e) =>
+            onChange={(e) => {
               setBranchFilter(
                 e.target.value as "ALL" | "PRIMARY" | "ADDITIONAL"
-              )
-            }
+              );
+              setPage(1);
+            }}
             aria-label="Filter by branch type"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -394,9 +413,10 @@ export default function AdminHostelsDirectoryPage() {
 
           <select
             value={ownerRoleFilter}
-            onChange={(event) =>
-              setOwnerRoleFilter(event.target.value as OwnerRoleFilter)
-            }
+            onChange={(event) => {
+              setOwnerRoleFilter(event.target.value as OwnerRoleFilter);
+              setPage(1);
+            }}
             aria-label="Filter hostels by owner role"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -427,11 +447,12 @@ export default function AdminHostelsDirectoryPage() {
               setAreaFilter("All");
               setBranchFilter("ALL");
               setOwnerRoleFilter("ALL");
+              setPage(1);
             }}
           />
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {filteredEntries.map(
+            {pageEntries.map(
               ({ hostel, ownerName, ownerEmail, ownerIdentifier, ownerRole, district, isPrimaryHostel }) => (
               <article
                 key={hostel.id}
@@ -559,6 +580,18 @@ export default function AdminHostelsDirectoryPage() {
               )
             )}
           </div>
+        )}
+        {filteredEntries.length > 0 && (
+          <PaginationControls
+            page={currentPage}
+            pageSize={pageSize}
+            total={filteredEntries.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

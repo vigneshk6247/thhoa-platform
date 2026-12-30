@@ -1100,9 +1100,40 @@ router.get("/admin/content-media/:documentId", allowRoles("SUPER_ADMIN", "ADMIN"
 
 router.get("/admin/content/type/:type", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
   const type = z.enum(["NEWS", "EVENT", "GALLERY", "REGULATION"]).parse(req.params.type.toUpperCase());
-  const items = await Content.find({ type }).sort({ updatedAt: -1 });
-  res.json({
-    items: items.map((item) => ({
+  const filter = { type };
+  if (req.query.status && req.query.status !== "ALL") {
+    filter.status = z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).parse(req.query.status);
+  }
+  if (req.query.q) {
+    const search = new RegExp(String(req.query.q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [
+      { title: search },
+      { slug: search },
+      { "data.category": search },
+      { "data.caption": search },
+      { "data.excerpt": search },
+    ];
+  }
+  const paged = req.query.page !== undefined || req.query.limit !== undefined ||
+    req.query.q !== undefined || req.query.status !== undefined || req.query.sort !== undefined;
+  const { page, limit, skip } = pagination(req.query);
+  const sort = z.enum(["updated", "newest", "title"]).parse(req.query.sort ?? "updated");
+  const contentSorts = {
+    updated: { updatedAt: -1 },
+    newest: { publishAt: -1, createdAt: -1 },
+    title: { title: 1, _id: 1 },
+  };
+  const [items, total, counts] = await Promise.all([
+    Content.find(filter).sort(contentSorts[sort]).skip(paged ? skip : 0).limit(paged ? limit : 0),
+    paged ? Content.countDocuments(filter) : Promise.resolve(undefined),
+    paged ? Promise.all([
+      Content.countDocuments({ type }),
+      Content.countDocuments({ type, status: "PUBLISHED" }),
+      Content.countDocuments({ type, status: "DRAFT" }),
+      Content.countDocuments({ type, status: "ARCHIVED" }),
+    ]) : Promise.resolve(undefined),
+  ]);
+  const mapped = items.map((item) => ({
       id: item.id,
       slug: item.slug,
       title: item.title,
@@ -1113,8 +1144,18 @@ router.get("/admin/content/type/:type", allowRoles("SUPER_ADMIN", "ADMIN"), asyn
       data: item.data,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
-    })),
-  });
+    }));
+  res.json(paged
+    ? {
+        ...pageResult(mapped, total, page, limit),
+        counts: {
+          total: counts[0],
+          published: counts[1],
+          draft: counts[2],
+          archived: counts[3],
+        },
+      }
+    : { items: mapped });
 }));
 
 const contentImageTypes = ["image/jpeg", "image/png", "image/webp"];

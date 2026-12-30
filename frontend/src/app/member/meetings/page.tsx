@@ -36,6 +36,7 @@ import {
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { DocumentDropzone } from "@/components/membership/DocumentDropzone";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -65,6 +66,8 @@ export default function MemberMeetingsPage() {
   const [meetingFilters, setMeetingFilters] = useState<MeetingListFilters>(
     DEFAULT_MEETING_LIST_FILTERS
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -133,6 +136,14 @@ export default function MemberMeetingsPage() {
       })
     : [];
   const filteredMeetings = filterMeetingsByFilters(visibleMeetings, meetingFilters);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredMeetings.length / pageSize))
+  );
+  const pageMeetings = filteredMeetings.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const posterMeeting =
     visibleMeetings.find((m) => m.id === selectedMeetingId) ?? null;
@@ -337,7 +348,10 @@ export default function MemberMeetingsPage() {
         <MeetingFilters
           meetings={visibleMeetings}
           filters={meetingFilters}
-          onChange={setMeetingFilters}
+          onChange={(filters) => {
+            setMeetingFilters(filters);
+            setPage(1);
+          }}
         />
 
         {/* Create / Edit Meeting Form (Area Executive Only) */}
@@ -580,7 +594,8 @@ export default function MemberMeetingsPage() {
         )}
 
         <p className="text-xs text-[#687586]">
-          Showing {filteredMeetings.length} of {visibleMeetings.length} meetings.
+          Showing {pageMeetings.length} of {filteredMeetings.length} filtered meetings
+          ({visibleMeetings.length} total in your area).
         </p>
 
         {filteredMeetings.length === 0 ? (
@@ -592,7 +607,7 @@ export default function MemberMeetingsPage() {
           />
         ) : (
           <div className="space-y-6">
-            {filteredMeetings.map((meeting) => {
+            {pageMeetings.map((meeting) => {
               const memberAttendance = activeMember
                 ? attendance.find(
                     (a) =>
@@ -761,6 +776,18 @@ export default function MemberMeetingsPage() {
               );
             })}
           </div>
+        )}
+        {filteredMeetings.length > 0 && (
+          <PaginationControls
+            page={currentPage}
+            pageSize={pageSize}
+            total={filteredMeetings.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

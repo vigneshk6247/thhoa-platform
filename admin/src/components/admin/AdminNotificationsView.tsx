@@ -27,6 +27,7 @@ import { SafeImage } from "@/components/shared/SafeImage";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { NotificationDetails } from "@/components/portal/NotificationDetails";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -55,6 +56,8 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
   const [areaFilter, setAreaFilter] = useState("All");
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
     void refreshNotifications().catch((error: unknown) => {
@@ -86,6 +89,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
       return true;
     });
   }, [scopedNotifications, mode, areaFilter, readFilter, categoryFilter]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(displayed.length / pageSize))
+  );
+  const pageNotifications = displayed.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const handleOpenNotificationTarget = (n: MemberNotification) => {
     if (!n.read) {
@@ -163,7 +174,10 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             type="button"
             variant={readFilter === "all" ? "default" : "outline"}
             size="sm"
-            onClick={() => setReadFilter("all")}
+            onClick={() => {
+              setReadFilter("all");
+              setPage(1);
+            }}
           >
             All ({scopedNotifications.length})
           </Button>
@@ -171,7 +185,10 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             type="button"
             variant={readFilter === "unread" ? "default" : "outline"}
             size="sm"
-            onClick={() => setReadFilter("unread")}
+            onClick={() => {
+              setReadFilter("unread");
+              setPage(1);
+            }}
           >
             Unread ({unreadCount})
           </Button>
@@ -210,7 +227,10 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             <button
               key={cat.id}
               type="button"
-              onClick={() => setCategoryFilter(cat.id)}
+              onClick={() => {
+                setCategoryFilter(cat.id);
+                setPage(1);
+              }}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 categoryFilter === cat.id
                   ? "bg-[#101E32] text-white"
@@ -225,7 +245,10 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
         {mode === "SUPER_ADMIN" && (
           <select
             value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
+            onChange={(e) => {
+              setAreaFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter notifications by area"
             className="h-9 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32] sm:w-auto"
           >
@@ -249,13 +272,14 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
               : "Notifications will appear here when members register, submit licenses/renewals, or approach license expiry."
           }
           actionLabel={readFilter === "unread" ? "Show All" : undefined}
-          onAction={
-            readFilter === "unread" ? () => setReadFilter("all") : undefined
-          }
+          onAction={readFilter === "unread" ? () => {
+            setReadFilter("all");
+            setPage(1);
+          } : undefined}
         />
       ) : (
         <div className="space-y-4">
-          {displayed.map((n) => {
+          {pageNotifications.map((n) => {
             const matchedMember = n.memberId
               ? members.find((m) => m.id === n.memberId)
               : undefined;
@@ -413,7 +437,6 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
                     )}
                   </div>
                 )}
-
                 {/* Structured Area Admin License / Document Details */}
                 {(isAreaDoc || (n.areaAdminName && n.documentName)) && (
                   <dl className="mt-4 grid gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4 text-xs sm:grid-cols-4">
@@ -535,6 +558,18 @@ export function AdminNotificationsView({ mode }: AdminNotificationsViewProps) {
             );
           })}
         </div>
+      )}
+      {displayed.length > 0 && (
+        <PaginationControls
+          page={currentPage}
+          pageSize={pageSize}
+          total={displayed.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
     </div>
   );

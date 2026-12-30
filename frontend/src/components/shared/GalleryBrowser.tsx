@@ -1,53 +1,109 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLenis } from "lenis/react";
-import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Expand, Search, X } from "lucide-react";
 import type { GalleryPhoto } from "@/types";
 import { cn } from "@/lib/utils";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { Badge } from "@/components/ui/badge";
 import { tnhoaService } from "@/services/api";
 import { EmptyState } from "@/components/shared/EmptyState";
+import type { CmsPage } from "@/services/api";
+import { PaginationControls } from "@/components/shared/PaginationControls";
+import { Input } from "@/components/ui/input";
 
 interface GalleryBrowserProps {
   photos: GalleryPhoto[];
+  initialPage?: CmsPage<GalleryPhoto>;
+  initialError?: string;
   limit?: number;
   albumDetail?: boolean;
 }
 
-export function GalleryBrowser({ photos, limit, albumDetail = false }: GalleryBrowserProps) {
+export function GalleryBrowser({
+  photos,
+  initialPage,
+  initialError,
+  limit,
+  albumDetail = false,
+}: GalleryBrowserProps) {
   const lenis = useLenis();
   const [items, setItems] = useState<GalleryPhoto[]>(photos);
-  const albumSlug = albumDetail ? photos[0]?.slug : undefined;
-  useEffect(() => {
-    let active = true;
-    void tnhoaService.getGallery().then((latest) => {
-      if (!active) return;
-      setItems(albumSlug
-        ? latest.photos.filter((photo) => photo.slug === albumSlug)
-        : latest.photos);
-    });
-    return () => {
-      active = false;
-    };
-  }, [albumSlug]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(initialPage?.page ?? 1);
+  const [pageSize, setPageSize] = useState(initialPage?.limit ?? 25);
+  const [total, setTotal] = useState(initialPage?.total ?? photos.length);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
+  const [retry, setRetry] = useState(0);
+  const [categories, setCategories] = useState<string[]>([]);
+  const lastRequestKey = useRef("");
+
+  useEffect(() => {
+    if (albumDetail) return;
+    let active = true;
+    void tnhoaService.getPublicCategories("GALLERY").then((latest) => {
+      if (active) setCategories(latest);
+    }).catch((reason: unknown) => {
+      if (active) console.error("Could not load gallery categories.", reason);
+    });
+    return () => { active = false; };
+  }, [albumDetail]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [query]);
+
+  const requestKey = JSON.stringify([page, pageSize, selectedCategory, debouncedQuery, sort, retry]);
+  useEffect(() => {
+    if (albumDetail || !initialPage) return;
+    if (lastRequestKey.current === requestKey) return;
+    if (!lastRequestKey.current) {
+      lastRequestKey.current = requestKey;
+      if (!initialError) return;
+    } else {
+      lastRequestKey.current = requestKey;
+    }
+    let active = true;
+    setLoading(true);
+    setError(undefined);
+    void tnhoaService.getGalleryPage({
+      page,
+      pageSize,
+      category: selectedCategory,
+      query: debouncedQuery,
+      sort,
+    }).then((result) => {
+      if (!active) return;
+      setItems(result.items);
+      setTotal(result.total);
+      if (result.items.length === 0 && result.total > 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / pageSize)));
+      }
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Could not load the gallery.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [requestKey, page, pageSize, selectedCategory, debouncedQuery, sort, albumDetail, initialPage, initialError]);
+
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
-  const galleryCategories = [
-    "All",
-    ...Array.from(new Set(items.map((photo) => photo.category))),
-  ];
+  const galleryCategories = useMemo(() => ["All", ...categories], [categories]);
 
   const filteredPhotos = useMemo(() => {
-    const matches =
-      selectedCategory === "All"
-        ? items
-        : items.filter((p) => p.category === selectedCategory);
-    return limit ? matches.slice(0, limit) : matches;
-  }, [items, selectedCategory, limit]);
+    return limit ? items.slice(0, limit) : items;
+  }, [items, limit]);
   const activePhoto = lightboxIndex !== null ? filteredPhotos[lightboxIndex] : null;
   const activeImages = activePhoto?.images?.length ? activePhoto.images : activePhoto ? [activePhoto.image] : [];
   const selectedAlbum = filteredPhotos[0];
@@ -101,6 +157,7 @@ export function GalleryBrowser({ photos, limit, albumDetail = false }: GalleryBr
                 aria-selected={isActive}
                 onClick={() => {
                   setSelectedCategory(category);
+                  setPage(1);
                   setLightboxIndex(null);
                 }}
                 className={cn(
@@ -117,8 +174,45 @@ export function GalleryBrowser({ photos, limit, albumDetail = false }: GalleryBr
         </div>
       )}
 
+      {!albumDetail && (
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search gallery albums..."
+              aria-label="Search gallery"
+              className="pl-10"
+            />
+          </div>
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Sort gallery"
+            className="h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </div>
+      )}
+
       {/* Masonry-Style Responsive Composition */}
-      {filteredPhotos.length === 0 ? (
+      {error ? (
+        <div role="alert" className="mt-8 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={() => setRetry((value) => value + 1)} className="font-semibold underline">
+            Retry
+          </button>
+        </div>
+      ) : loading && filteredPhotos.length === 0 ? (
+        <p role="status" className="mt-8 text-center text-sm text-[#687586]">Loading gallery…</p>
+      ) : filteredPhotos.length === 0 ? (
         <div className="mt-8">
           <EmptyState
             title="No published gallery items"
@@ -210,6 +304,22 @@ export function GalleryBrowser({ photos, limit, albumDetail = false }: GalleryBr
               </button>
             </motion.figure>
           ))}
+        </div>
+      )}
+
+      {loading && filteredPhotos.length > 0 && !albumDetail && <p role="status" className="mt-4 text-center text-sm text-[#687586]">Updating gallery…</p>}
+      {!error && !albumDetail && initialPage && total > 0 && (
+        <div className="mt-8">
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

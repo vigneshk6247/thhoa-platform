@@ -39,9 +39,21 @@ export interface AttendanceReport {
     absent: number;
     totalEligible: number;
   };
+  areas: string[];
   items: AttendanceReportItem[];
+  page?: number;
+  limit?: number;
+  total?: number;
+  pages?: number;
 }
 
+export interface AttendanceReportOptions {
+  page?: number;
+  pageSize?: number;
+  query?: string;
+  area?: string;
+  all?: boolean;
+}
 
 export function parseMemberIdFromQr(value: string): string {
   const raw = value.trim();
@@ -80,8 +92,17 @@ const meetingPath = (meetingId: string) =>
   `/meetings/${encodeURIComponent(meetingId)}/attendance`;
 
 export const attendanceService = {
-  getReport(meetingId: string) {
-    return apiRequest<AttendanceReport>(`${meetingPath(meetingId)}/report`);
+  getReport(meetingId: string, options?: AttendanceReportOptions) {
+    const params = new URLSearchParams();
+    if (options?.page !== undefined) params.set("page", String(options.page));
+    if (options?.pageSize !== undefined) params.set("limit", String(options.pageSize));
+    if (options?.query?.trim()) params.set("q", options.query.trim());
+    if (options?.area && options.area !== "ALL") params.set("area", options.area);
+    if (options?.all) params.set("all", "true");
+    const query = params.toString();
+    return apiRequest<AttendanceReport>(
+      `${meetingPath(meetingId)}/report${query ? `?${query}` : ""}`
+    );
   },
 
   start(meetingId: string) {

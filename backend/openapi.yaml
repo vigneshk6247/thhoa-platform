@@ -769,8 +769,13 @@ paths:
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: meetingId, required: true, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: area, schema: { type: string } }
+        - { in: query, name: all, schema: { type: boolean, default: false } }
       responses:
-        "200": { description: Audience- and area-scoped roster with verification details and attendance counts }
+        "200": { description: Audience- and area-scoped roster with pagination metadata when page or limit is supplied; omit page and limit to return all filtered records for exports }
         "403": { description: Caller is not authorized for this meeting }
   /api/v1/meetings/{meetingId}/attendance/start:
     post:
@@ -1386,7 +1391,7 @@ paths:
       parameters:
         - { in: query, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY] } }
       responses:
-        "200": { description: Shared category list }
+        "200": { description: Categories currently used by published content of the requested type }
     post:
       tags: [Content management]
       summary: Add a category for a content module
@@ -1416,12 +1421,17 @@ paths:
   /api/v1/admin/content/type/{type}:
     get:
       tags: [Content management]
-      summary: List all content entries of a type (Admin)
+      summary: List content entries of a type (Admin)
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: path, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] } }
+        - { in: query, name: sort, schema: { type: string, enum: [updated, newest, title], default: updated } }
       responses:
-        "200": { description: Content list }
+        "200": { description: Content list and pagination metadata when query parameters are supplied }
   /api/v1/admin/content:
     post:
       tags: [Content management]
@@ -1522,10 +1532,16 @@ paths:
   /api/v1/events/admin:
     get:
       tags: [Events]
-      summary: List all events for admins
+      summary: List events for admins
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] } }
+        - { in: query, name: sort, schema: { type: string, enum: [updated, date, title], default: updated } }
       responses:
-        "200": { description: Event list }
+        "200": { description: Event list and pagination metadata when query parameters are supplied }
   /api/v1/events/admin/cover/{documentId}:
     get:
       tags: [Events]
@@ -1671,9 +1687,16 @@ paths:
   /api/v1/public/events:
     get:
       tags: [Public]
-      summary: List published events with available Gallery IDs, titles, and slugs
+      summary: List published events with pagination and filters
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [UPCOMING, COMPLETED, DATES_TBA] } }
+        - { in: query, name: sort, schema: { type: string, enum: [date_asc, date_desc, newest], default: date_asc } }
       responses:
-        "200": { description: Published event list }
+        "200": { description: Published events and page metadata when pagination parameters are supplied }
   /api/v1/public/events/{slug}:
     get:
       tags: [Public]
@@ -1713,8 +1736,13 @@ paths:
       summary: List published news, events, gallery or regulations
       parameters:
         - { in: path, name: type, required: true, schema: { type: string, enum: [NEWS, EVENT, GALLERY, REGULATION] } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: sort, schema: { type: string, enum: [newest, oldest, title], default: newest } }
       responses:
-        "200": { description: Published content }
+        "200": { description: Published content and page metadata when pagination parameters are supplied }
   /api/v1/public/content/{type}/{slug}:
     get:
       tags: [Public]

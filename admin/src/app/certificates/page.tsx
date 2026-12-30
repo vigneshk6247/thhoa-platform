@@ -15,6 +15,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSection";
 import { DigitalIdCard } from "@/components/portal/DigitalIdCard";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
@@ -30,6 +31,12 @@ export default function AdminIdCardsPage() {
   const [search, setSearch] = useState("");
   const [selectedOfficialId, setSelectedOfficialId] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [memberPage, setMemberPage] = useState(1);
+  const [memberPageSize, setMemberPageSize] = useState(25);
+  const [areaDocsPage, setAreaDocsPage] = useState(1);
+  const [areaDocsPageSize, setAreaDocsPageSize] = useState(25);
+  const [myDocumentsPage, setMyDocumentsPage] = useState(1);
+  const [myDocumentsPageSize, setMyDocumentsPageSize] = useState(10);
 
   const activeOfficial =
     (activeAdmin?.role === "AREA_ADMIN" ? activeAdmin : undefined) ??
@@ -61,8 +68,33 @@ export default function AdminIdCardsPage() {
     );
   }, [approvedMembers, search]);
 
+  const currentMemberPage = Math.min(
+    memberPage,
+    Math.max(1, Math.ceil(filtered.length / memberPageSize))
+  );
+  const pageMembers = filtered.slice(
+    (currentMemberPage - 1) * memberPageSize,
+    currentMemberPage * memberPageSize
+  );
+  const currentAreaDocsPage = Math.min(
+    areaDocsPage,
+    Math.max(1, Math.ceil(areaAdminDocuments.length / areaDocsPageSize))
+  );
+  const pageAreaDocuments = areaAdminDocuments.slice(
+    (currentAreaDocsPage - 1) * areaDocsPageSize,
+    currentAreaDocsPage * areaDocsPageSize
+  );
+  const currentMyDocumentsPage = Math.min(
+    myDocumentsPage,
+    Math.max(1, Math.ceil(areaAdminDocuments.length / myDocumentsPageSize))
+  );
+  const pageMyDocuments = areaAdminDocuments.slice(
+    (currentMyDocumentsPage - 1) * myDocumentsPageSize,
+    currentMyDocumentsPage * myDocumentsPageSize
+  );
+
   const activeMember =
-    filtered.find((m) => m.id === selectedMemberId) ?? filtered[0] ?? null;
+    pageMembers.find((m) => m.id === selectedMemberId) ?? pageMembers[0] ?? null;
 
   return (
     <AdminShell
@@ -88,7 +120,7 @@ export default function AdminIdCardsPage() {
               </h2>
             </div>
             <div className="grid gap-3 md:hidden">
-              {areaAdminDocuments.map((document) => (
+              {pageMyDocuments.map((document) => (
                 <article
                   key={document.id}
                   className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-4"
@@ -130,6 +162,20 @@ export default function AdminIdCardsPage() {
                 </article>
               ))}
             </div>
+            {areaAdminDocuments.length > 0 && (
+              <div className="mt-4">
+                <PaginationControls
+                  page={currentMyDocumentsPage}
+                  pageSize={myDocumentsPageSize}
+                  total={areaAdminDocuments.length}
+                  onPageChange={setMyDocumentsPage}
+                  onPageSizeChange={(size) => {
+                    setMyDocumentsPageSize(size);
+                    setMyDocumentsPage(1);
+                  }}
+                />
+              </div>
+            )}
             <div className="min-w-0 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F4F2ED]/50 p-2 sm:rounded-3xl sm:p-6">
               <DigitalIdCard admin={activeAdmin} />
             </div>
@@ -271,7 +317,7 @@ export default function AdminIdCardsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E7EB]">
-                  {areaAdminDocuments.map((document) => (
+                  {pageAreaDocuments.map((document) => (
                     <tr key={document.id}>
                       <td className="px-4 py-3 font-semibold text-[#101E32]">
                         {document.documentName}
@@ -299,7 +345,7 @@ export default function AdminIdCardsPage() {
               </table>
             </div>
             <div className="grid min-w-0 gap-3 md:hidden">
-              {areaAdminDocuments.map((document) => (
+              {pageAreaDocuments.map((document) => (
                 <article
                   key={document.id}
                   className="min-w-0 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F4] p-3.5"
@@ -344,6 +390,18 @@ export default function AdminIdCardsPage() {
             </>
           )}
         </section>
+        {areaAdminDocuments.length > 0 && (
+          <PaginationControls
+            page={currentAreaDocsPage}
+            pageSize={areaDocsPageSize}
+            total={areaAdminDocuments.length}
+            onPageChange={setAreaDocsPage}
+            onPageSizeChange={(size) => {
+              setAreaDocsPageSize(size);
+              setAreaDocsPage(1);
+            }}
+          />
+        )}
 
         {/* Approved Members Common ID Cards */}
         <div className="space-y-4">
@@ -364,7 +422,11 @@ export default function AdminIdCardsPage() {
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setMemberPage(1);
+                  setSelectedMemberId(null);
+                }}
                 placeholder="Search approved members..."
                 className="pl-10"
               />
@@ -379,7 +441,7 @@ export default function AdminIdCardsPage() {
           ) : (
             <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:gap-6">
               <div className="min-w-0 space-y-2.5 lg:col-span-4">
-                {filtered.map((m) => {
+                {pageMembers.map((m) => {
                   const isSelected = activeMember?.id === m.id;
                   const memberHostels = hostels.filter(
                     (h) => h.ownerId === (m.backendUserId ?? m.id)
@@ -440,6 +502,22 @@ export default function AdminIdCardsPage() {
                 </div>
               )}
             </div>
+          )}
+          {filtered.length > 0 && (
+            <PaginationControls
+              page={currentMemberPage}
+              pageSize={memberPageSize}
+              total={filtered.length}
+              onPageChange={(nextPage) => {
+                setMemberPage(nextPage);
+                setSelectedMemberId(null);
+              }}
+              onPageSizeChange={(size) => {
+                setMemberPageSize(size);
+                setMemberPage(1);
+                setSelectedMemberId(null);
+              }}
+            />
           )}
         </div>
       </div>

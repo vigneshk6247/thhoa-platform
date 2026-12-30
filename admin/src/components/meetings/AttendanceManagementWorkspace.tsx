@@ -21,6 +21,7 @@ import { AttendanceQrScanner } from "@/components/meetings/AttendanceQrScanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { canManageMeetingAttendance } from "@/lib/portalHelpers";
 import { usePortal } from "@/components/providers/PortalProvider";
 import { apiUrl } from "@/services/api-client";
@@ -54,6 +55,7 @@ export default function AttendanceManagementWorkspace() {
     : new URLSearchParams(window.location.search).get("meetingId") ?? "";
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [report, setReport] = useState<AttendanceReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(true);
   const [reportError, setReportError] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannedMember, setScannedMember] = useState<AttendanceMemberSummary | null>(null);
@@ -61,7 +63,10 @@ export default function AttendanceManagementWorkspace() {
   const [manualIdentifier, setManualIdentifier] = useState("");
   const [manualReason, setManualReason] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [areaFilter, setAreaFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [correctionTarget, setCorrectionTarget] = useState<AttendanceReportItem | null>(null);
   const [correctionStatus, setCorrectionStatus] = useState<AttendanceStatus>("EXPECTED");
   const [correctionReason, setCorrectionReason] = useState("");
@@ -76,16 +81,29 @@ export default function AttendanceManagementWorkspace() {
     ...(activeMeeting?.areas ?? (activeMeeting?.area ? [activeMeeting.area] : [])),
   ].join("|");
 
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
   const refreshReport = useCallback(async () => {
     if (!activeMeetingId) return;
     try {
-      const current = await attendanceService.getReport(activeMeetingId);
+      const current = await attendanceService.getReport(activeMeetingId, {
+        page,
+        pageSize,
+        query: debouncedSearch,
+        area: areaFilter,
+      });
       setReport(current);
       setReportError(null);
     } catch (error) {
       setReportError(messageOf(error, "Could not load this meeting's attendance."));
     }
-  }, [activeMeetingId]);
+  }, [activeMeetingId, page, pageSize, debouncedSearch, areaFilter]);
 
   const refreshMeetingSummary = async (): Promise<boolean> => {
     try {
@@ -105,17 +123,34 @@ export default function AttendanceManagementWorkspace() {
   useEffect(() => {
     if (!activeMeetingId) return;
     let active = true;
-    void attendanceService.getReport(activeMeetingId).then((current) => {
+    void attendanceService.getReport(activeMeetingId, {
+      page,
+      pageSize,
+      query: debouncedSearch,
+      area: areaFilter,
+    }).then((current) => {
       if (!active) return;
       setReport(current);
       setReportError(null);
+      if (current.items.length === 0 && (current.total ?? 0) > 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil((current.total ?? 0) / pageSize)));
+      }
     }).catch((error: unknown) => {
       if (active) setReportError(messageOf(error, "Could not load this meeting's attendance."));
+    }).finally(() => {
+      if (active) setReportLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [activeMeetingId, activeMeetingScopeKey]);
+  }, [
+    activeMeetingId,
+    activeMeetingScopeKey,
+    page,
+    pageSize,
+    debouncedSearch,
+    areaFilter,
+  ]);
 
   useEffect(() => {
     if (!activeMeetingId || report?.session.status !== "OPEN") return;
@@ -125,26 +160,10 @@ export default function AttendanceManagementWorkspace() {
     return () => window.clearInterval(intervalId);
   }, [activeMeetingId, refreshReport, report?.session.status]);
 
-  const areas = useMemo(
-    () => [...new Set(report?.items.flatMap((item) => item.member.areas) ?? [])]
-      .sort((left, right) => left.localeCompare(right)),
-    [report]
-  );
-  const visibleItems = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    return (report?.items ?? []).filter(({ member, status }) => {
-      const matchesArea = areaFilter === "ALL" || member.areas.includes(areaFilter);
-      const matchesQuery = !query || [
-        member.ownerName,
-        member.memberIdNumber,
-        member.membershipNumber,
-        member.hostelName,
-        ...member.areas,
-        statusLabels[status],
-      ].some((value) => value?.toLocaleLowerCase().includes(query));
-      return matchesArea && matchesQuery;
-    });
-  }, [areaFilter, report, search]);
+  const areas = report?.areas ?? [];
+  const visibleItems = report?.items ?? [];
+  const totalVisibleItems = report?.total ?? visibleItems.length;
+  const currentPage = report?.page ?? page;
 
   const handleScan = useCallback(async (rawValue: string) => {
     setScannerOpen(false);
@@ -232,25 +251,34 @@ export default function AttendanceManagementWorkspace() {
     }
   };
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     if (!activeMeeting || !report) return;
-    const rows = visibleItems.map(({ member, status, checkedInAt, verificationMethod, recordedBy, manualReason }) => ({
-      "Member ID": member.memberIdNumber ?? "",
-      "Member name": member.ownerName,
-      Role: member.role === "AREA_ADMIN" ? "Area Executive" : "Member",
-      Area: member.areas.join(", "),
-      Hostel: member.hostelName,
-      "Membership status": member.role === "AREA_ADMIN" ? "Area Executive" : member.membershipStatus,
-      Attendance: statusLabels[status],
-      "Checked in at": checkedInAt ? new Date(checkedInAt).toLocaleString() : "",
-      "Verification method": verificationMethod ?? "",
-      Organizer: recordedBy?.name ?? "",
-      "Manual reason": manualReason ?? "",
-    }));
-    const sheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, sheet, "Attendance");
-    XLSX.writeFile(workbook, `${activeMeeting.title.replace(/[^\w-]+/g, "-")}-attendance.xlsx`);
+    try {
+      const exportReport = await attendanceService.getReport(activeMeeting.id, {
+        query: debouncedSearch,
+        area: areaFilter,
+        all: true,
+      });
+      const rows = exportReport.items.map(({ member, status, checkedInAt, verificationMethod, recordedBy, manualReason }) => ({
+        "Member ID": member.memberIdNumber ?? "",
+        "Member name": member.ownerName,
+        Role: member.role === "AREA_ADMIN" ? "Area Executive" : "Member",
+        Area: member.areas.join(", "),
+        Hostel: member.hostelName,
+        "Membership status": member.role === "AREA_ADMIN" ? "Area Executive" : member.membershipStatus,
+        Attendance: statusLabels[status],
+        "Checked in at": checkedInAt ? new Date(checkedInAt).toLocaleString() : "",
+        "Verification method": verificationMethod ?? "",
+        Organizer: recordedBy?.name ?? "",
+        "Manual reason": manualReason ?? "",
+      }));
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, sheet, "Attendance");
+      XLSX.writeFile(workbook, `${activeMeeting.title.replace(/[^\w-]+/g, "-")}-attendance.xlsx`);
+    } catch (error) {
+      toast.error(messageOf(error, "Could not export the attendance report."));
+    }
   };
 
   const attendanceStatus = report?.session.status ?? "NOT_STARTED";
@@ -288,6 +316,8 @@ export default function AttendanceManagementWorkspace() {
                   onChange={(event) => {
                     setSelectedMeetingId(event.target.value);
                     setReport(null);
+                    setReportLoading(true);
+                    setPage(1);
                     setScannedMember(null);
                     setScannerOpen(false);
                     setCorrectionTarget(null);
@@ -488,7 +518,7 @@ export default function AttendanceManagementWorkspace() {
                 <div>
                   <h2 className="font-heading text-lg font-extrabold text-[#101E32]">Eligible attendee roster</h2>
                   <p className="mt-1 text-xs text-[#687586]">
-                    {!report ? "Loading attendance…" : `${visibleItems.length} shown · status updates refresh every 5 seconds while attendance is open`}
+                    {!report ? "Loading attendance…" : `Showing ${visibleItems.length} of ${totalVisibleItems} matching eligible members · status updates refresh every 5 seconds while attendance is open`}
                   </p>
                 </div>
                 <div className="flex w-full flex-wrap gap-2 print:hidden sm:w-auto">
@@ -496,7 +526,10 @@ export default function AttendanceManagementWorkspace() {
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#687586]" />
                     <Input
                       value={search}
-                      onChange={(event) => setSearch(event.target.value)}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setReportLoading(true);
+                      }}
                       placeholder="Search name or ID"
                       className="pl-9"
                     />
@@ -504,7 +537,11 @@ export default function AttendanceManagementWorkspace() {
                   <select
                     aria-label="Filter by area"
                     value={areaFilter}
-                    onChange={(event) => setAreaFilter(event.target.value)}
+                    onChange={(event) => {
+                      setAreaFilter(event.target.value);
+                      setPage(1);
+                      setReportLoading(true);
+                    }}
                     className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm sm:w-auto"
                   >
                     <option value="ALL">All areas</option>
@@ -607,13 +644,33 @@ export default function AttendanceManagementWorkspace() {
                     {!visibleItems.length && (
                       <tr>
                         <td colSpan={5} className="px-4 py-10 text-center text-sm text-[#687586]">
-                          {!report ? "Loading eligible members…" : "No eligible members match this filter."}
+                          {!report || reportLoading
+                            ? "Loading eligible members…"
+                            : "No eligible members match this filter."}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {totalVisibleItems > 0 && (
+                <div className="border-t border-[#E5E7EB] p-4">
+                  <PaginationControls
+                    page={currentPage}
+                    pageSize={pageSize}
+                    total={totalVisibleItems}
+                    onPageChange={(nextPage) => {
+                      setPage(nextPage);
+                      setReportLoading(true);
+                    }}
+                    onPageSizeChange={(size) => {
+                      setPageSize(size);
+                      setPage(1);
+                      setReportLoading(true);
+                    }}
+                  />
+                </div>
+              )}
             </section>
           </>
         )}

@@ -43,6 +43,7 @@ import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSecti
 import { MemberHostelsList } from "@/components/portal/MemberHostelsList";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,8 @@ export default function AdminApprovalsPage() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [selectedMember, setSelectedMember] = useState<MemberAccount | null>(
     null
   );
@@ -219,6 +222,7 @@ export default function AdminApprovalsPage() {
       return matchesStatus && matchesQuery;
     });
   }, [members, statusFilter, search]);
+  const pageMembers = filteredMembers.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -266,7 +270,10 @@ export default function AdminApprovalsPage() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => setStatusFilter(tab)}
+                onClick={() => {
+                  setStatusFilter(tab);
+                  setPage(1);
+                }}
                 className={cn(
                   "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                   statusFilter === tab
@@ -283,7 +290,10 @@ export default function AdminApprovalsPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search name, hostel, ID, area..."
               aria-label="Search membership applications"
               className="pl-10"
@@ -300,12 +310,13 @@ export default function AdminApprovalsPage() {
             onAction={() => {
               setStatusFilter("All");
               setSearch("");
+              setPage(1);
             }}
           />
         ) : (
           <>
             <div className="space-y-3 2xl:hidden">
-            {filteredMembers.map((member) => {
+            {pageMembers.map((member) => {
               const approved = isMemberApproved(member);
               return (
                 <article
@@ -427,7 +438,7 @@ export default function AdminApprovalsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {filteredMembers.map((member) => {
+                {pageMembers.map((member) => {
                   const approved = isMemberApproved(member);
                   return (
                     <tr
@@ -521,6 +532,16 @@ export default function AdminApprovalsPage() {
               </tbody>
             </table>
             </div>
+            <PaginationControls
+              page={page}
+              pageSize={pageSize}
+              total={filteredMembers.length}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
           </>
         )}
       </div>

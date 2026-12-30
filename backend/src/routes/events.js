@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const { z } = require("zod");
 const { protect, allowRoles } = require("../auth");
 const { Event, Document, Content } = require("../models");
-const { HttpError, asyncHandler, parse, audit } = require("../http");
+const { HttpError, asyncHandler, parse, audit, pagination, pageResult } = require("../http");
 const { eventGalleryFields, publicGalleryPopulateOptions } = require("../eventGallery");
 const {
   singleUpload,
@@ -136,12 +136,47 @@ router.get("/admin/cover/:documentId", allowRoles("SUPER_ADMIN", "ADMIN"), async
 }));
 
 router.get("/admin", allowRoles("SUPER_ADMIN", "ADMIN"), asyncHandler(async (req, res) => {
-  const items = await Event.find()
+  const filter = {};
+  if (req.query.status) {
+    filter.publicationStatus = z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).parse(req.query.status);
+  }
+  if (req.query.q) {
+    const search = new RegExp(String(req.query.q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [
+      { title: search },
+      { slug: search },
+      { category: search },
+      { location: search },
+      { description: search },
+    ];
+  }
+  const paged = req.query.page !== undefined || req.query.limit !== undefined ||
+    req.query.q !== undefined || req.query.status !== undefined || req.query.sort !== undefined;
+  const { page, limit, skip } = pagination(req.query);
+  const sort = z.enum(["updated", "date", "title"]).parse(req.query.sort ?? "updated");
+  const eventSorts = {
+    updated: { updatedAt: -1 },
+    date: { eventDate: 1, updatedAt: -1 },
+    title: { title: 1, _id: 1 },
+  };
+  const query = Event.find(filter)
     .populate("coverDocument", "_id")
     .populate("gallery", "_id title slug type status")
-    .sort({ updatedAt: -1 })
-    .limit(200);
-  res.json({ items: items.map(eventDto) });
+    .sort(eventSorts[sort]);
+  const [items, total, counts] = await Promise.all([
+    query.skip(paged ? skip : 0).limit(paged ? limit : 200),
+    paged ? Event.countDocuments(filter) : Promise.resolve(undefined),
+    paged ? Promise.all([
+      Event.countDocuments(),
+      Event.countDocuments({ publicationStatus: "PUBLISHED" }),
+      Event.countDocuments({ publicationStatus: "DRAFT" }),
+      Event.countDocuments({ publicationStatus: "ARCHIVED" }),
+    ]) : Promise.resolve(undefined),
+  ]);
+  const mapped = items.map(eventDto);
+  res.json(paged
+    ? { ...pageResult(mapped, total, page, limit), counts: { total: counts[0], published: counts[1], draft: counts[2], archived: counts[3] } }
+    : { items: mapped });
 }));
 
 const eventImageTypes = ["image/jpeg", "image/png", "image/webp"];

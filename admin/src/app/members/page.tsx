@@ -21,6 +21,7 @@ import { AreaCredentialsSection } from "@/components/portal/AreaCredentialsSecti
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { MemberProfilePhoto } from "@/components/portal/MemberProfilePhoto";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MemberAccount } from "@/types/portal";
@@ -43,6 +44,8 @@ export default function AdminAllMembersPage() {
   const [areaFilter, setAreaFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [planFilter, setPlanFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [viewTarget, setViewTarget] = useState<MemberAccount | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<MemberAccount | null>(
     null
@@ -83,6 +86,7 @@ export default function AdminAllMembersPage() {
       return matchDist && matchArea && matchStatus && matchPlan && matchQ;
     });
   }, [members, hostels, districtFilter, areaFilter, statusFilter, planFilter, search]);
+  const pageMembers = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <AdminShell
@@ -96,7 +100,10 @@ export default function AdminAllMembersPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search owner, hostel, ID..."
               className="pl-10"
             />
@@ -104,7 +111,10 @@ export default function AdminAllMembersPage() {
 
           <select
             value={districtFilter}
-            onChange={(e) => setDistrictFilter(e.target.value)}
+            onChange={(e) => {
+              setDistrictFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by district"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -118,7 +128,10 @@ export default function AdminAllMembersPage() {
 
           <select
             value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
+            onChange={(e) => {
+              setAreaFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by area"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -132,7 +145,10 @@ export default function AdminAllMembersPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by status"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -145,7 +161,10 @@ export default function AdminAllMembersPage() {
 
           <select
             value={planFilter}
-            onChange={(e) => setPlanFilter(e.target.value)}
+            onChange={(e) => {
+              setPlanFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by membership plan"
             className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
           >
@@ -166,11 +185,12 @@ export default function AdminAllMembersPage() {
               setAreaFilter("All");
               setStatusFilter("All");
               setPlanFilter("All");
+              setPage(1);
             }}
           />
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            {filtered.map((member) => (
+            {pageMembers.map((member) => (
               <MemberProfileCard
                 key={member.id}
                 member={member}
@@ -216,6 +236,18 @@ export default function AdminAllMembersPage() {
               />
             ))}
           </div>
+        )}
+        {filtered.length > 0 && (
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 

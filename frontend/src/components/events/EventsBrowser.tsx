@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Calendar, CheckCircle2, Clock, MapPin, Search } from "lucide-react";
 import type { EventItem } from "@/types";
@@ -9,45 +9,95 @@ import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/shared/SafeImage";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { tnhoaService } from "@/services/api";
+import type { CmsPage } from "@/services/api";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 
 const statusTabs = ["All", "Dates to Be Announced", "Past (Archive)",] as const;
 
-export function EventsBrowser({ events }: { events: EventItem[] }) {
+export function EventsBrowser({
+  initialPage,
+  initialError,
+}: {
+  initialPage: CmsPage<EventItem>;
+  initialError?: string;
+}) {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [sort, setSort] = useState("date_asc");
   const [query, setQuery] = useState("");
-  const [items, setItems] = useState<EventItem[]>(events);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [page, setPage] = useState(initialPage.page);
+  const [pageSize, setPageSize] = useState(initialPage.limit);
+  const [items, setItems] = useState(initialPage.items);
+  const [total, setTotal] = useState(initialPage.total);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(initialError);
+  const [retry, setRetry] = useState(0);
+  const [categories, setCategories] = useState<string[]>([]);
+  const lastRequestKey = useRef("");
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [query]);
 
   useEffect(() => {
     let active = true;
-    void tnhoaService.getEvents().then((latest) => {
-      if (active) setItems(latest);
+    void tnhoaService.getPublicCategories("EVENT").then((latest) => {
+      if (active) setCategories(latest);
+    }).catch((reason: unknown) => {
+      if (active) console.error("Could not load event categories.", reason);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
-  const categories = useMemo(
-    () => ["All", ...Array.from(new Set(items.map((e) => e.category)))],
-    [items]
-  );
+  const statusQuery = statusFilter === "Past (Archive)"
+    ? "COMPLETED"
+    : statusFilter === "Dates to Be Announced"
+      ? "DATES_TBA"
+      : "All";
+  const requestKey = JSON.stringify([page, pageSize, debouncedQuery, categoryFilter, statusQuery, sort, retry]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((item) => {
-      const matchesStatus =
-        statusFilter === "All" || item.status === statusFilter;
-      const matchesCategory =
-        categoryFilter === "All" || item.category === categoryFilter;
-      const matchesQuery =
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q) ||
-        item.location.toLowerCase().includes(q);
-      return matchesStatus && matchesCategory && matchesQuery;
+  useEffect(() => {
+    if (lastRequestKey.current === requestKey) return;
+    if (!lastRequestKey.current) {
+      lastRequestKey.current = requestKey;
+      if (!initialError) return;
+    } else {
+      lastRequestKey.current = requestKey;
+    }
+    let active = true;
+    setLoading(true);
+    setError(undefined);
+    void tnhoaService.getEventsPage({
+      page,
+      pageSize,
+      query: debouncedQuery,
+      category: categoryFilter,
+      status: statusQuery,
+      sort,
+    }).then((result) => {
+      if (!active) return;
+      setItems(result.items);
+      setTotal(result.total);
+      if (result.items.length === 0 && result.total > 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / pageSize)));
+      }
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Could not load events.");
+    }).finally(() => {
+      if (active) setLoading(false);
     });
-  }, [items, statusFilter, categoryFilter, query]);
+    return () => { active = false; };
+  }, [requestKey, page, pageSize, debouncedQuery, categoryFilter, statusQuery, sort, initialError]);
+
+  const listedCategories = useMemo(
+    () => ["All", ...categories],
+    [categories]
+  );
 
   return (
     <div>
@@ -77,7 +127,10 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
                 type="button"
                 role="tab"
                 aria-selected={statusFilter === tab}
-                onClick={() => setStatusFilter(tab)}
+                onClick={() => {
+                  setStatusFilter(tab);
+                  setPage(1);
+                }}
                 className={cn(
                   "rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer",
                   statusFilter === tab
@@ -90,15 +143,32 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
             ))}
           </div>
 
+          <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Sort events"
+            className="h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+          >
+            <option value="date_asc">Date: earliest first</option>
+            <option value="date_desc">Date: latest first</option>
+            <option value="newest">Recently added</option>
+          </select>
           <div className="relative w-full md:w-72">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
               placeholder="Search events or locations..."
               aria-label="Search events"
               className="pl-10"
             />
+          </div>
           </div>
         </div>
 
@@ -106,11 +176,14 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
           <span className="mr-1 text-xs font-bold uppercase tracking-wider text-[#687586]">
             Category:
           </span>
-          {categories.map((cat) => (
+          {listedCategories.map((cat) => (
             <button
               key={cat}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => {
+                setCategoryFilter(cat);
+                setPage(1);
+              }}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 categoryFilter === cat
@@ -125,24 +198,35 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
       </div>
 
       {/* Results */}
-      {filtered.length === 0 ? (
+      {error ? (
+        <div role="alert" className="mt-8 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={() => setRetry((value) => value + 1)} className="font-semibold underline">
+            Retry
+          </button>
+        </div>
+      ) : loading && items.length === 0 ? (
+        <p role="status" className="mt-8 text-center text-sm text-[#687586]">Loading events…</p>
+      ) : items.length === 0 ? (
         <div className="mt-10">
           <EmptyState
-            title={items.length === 0 ? "No published meetings or events" : "No matching events found"}
-            description={items.length === 0
+            title={total === 0 ? "No published meetings or events" : "No matching events found"}
+            description={total === 0
               ? "Upcoming meetings and events will appear here when they are published."
               : "Try clearing your search term or switching event status and category filters."}
             actionLabel="Reset Filters"
             onAction={() => {
               setStatusFilter("All");
               setCategoryFilter("All");
+              setSort("date_asc");
               setQuery("");
+              setPage(1);
             }}
           />
         </div>
       ) : (
         <div className="mt-10 grid gap-8 lg:grid-cols-2">
-          {filtered.map((event, index) => (
+          {items.map((event, index) => (
             <article
               key={event.id || `event-${index}-${event.slug}`}
               className="flex flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-xs transition-all hover:shadow-lg"
@@ -207,6 +291,21 @@ export function EventsBrowser({ events }: { events: EventItem[] }) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+      {loading && items.length > 0 && <p role="status" className="mt-4 text-center text-sm text-[#687586]">Updating events…</p>}
+      {!error && total > 0 && (
+        <div className="mt-8">
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
     </div>

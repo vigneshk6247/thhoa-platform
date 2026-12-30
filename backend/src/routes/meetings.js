@@ -782,19 +782,68 @@ router.get("/:meetingId/attendance/report", allowRoles("SUPER_ADMIN", "ADMIN", "
   const meeting = await getAttendanceMeeting(req);
   const members = await findEligibleAttendanceMembers(meeting);
   const memberIds = members.map((member) => member.id);
-  const records = memberIds.length
+  const statusRecords = memberIds.length
     ? await Attendance.find({
         meeting: meeting._id,
         member: { $in: memberIds },
+      }).select("member status").lean()
+    : [];
+  const statusByMember = new Map(
+    statusRecords.map((record) => [String(record.member), record.status])
+  );
+  const eligibleItems = members.map((member) => {
+    const status = statusByMember.get(member.id) ?? "EXPECTED";
+    return { member, status };
+  });
+  const presentCount = eligibleItems.filter((item) => item.status === "PRESENT").length;
+  const absentCount = meeting.attendanceStatus === "CLOSED"
+    ? members.length - presentCount
+    : eligibleItems.filter((item) => item.status === "ABSENT").length;
+  const areas = [...new Set(members.flatMap((member) => member.areas))].sort((left, right) =>
+    left.localeCompare(right)
+  );
+  const areaFilter = typeof req.query.area === "string" ? req.query.area : "";
+  const query = typeof req.query.q === "string"
+    ? req.query.q.trim().toLocaleLowerCase()
+    : "";
+  const filteredItems = eligibleItems
+    .filter(({ member, status }) => {
+      if (areaFilter && !member.areas.includes(areaFilter)) return false;
+      if (!query) return true;
+      return [
+        member.ownerName,
+        member.memberIdNumber,
+        member.membershipNumber,
+        member.hostelName,
+        ...member.areas,
+        status,
+      ].some((value) => value?.toLocaleLowerCase().includes(query));
+    })
+    .sort((left, right) =>
+      left.member.ownerName.localeCompare(right.member.ownerName) ||
+      left.member.id.localeCompare(right.member.id)
+    );
+  const paged = req.query.all !== "true" &&
+    (req.query.page !== undefined || req.query.limit !== undefined);
+  const { page, limit, skip } = pagination(req.query);
+  const total = filteredItems.length;
+  const selectedItems = paged
+    ? filteredItems.slice(skip, skip + limit)
+    : filteredItems;
+  const selectedMemberIds = selectedItems.map(({ member }) => member.id);
+  const records = selectedMemberIds.length
+    ? await Attendance.find({
+        meeting: meeting._id,
+        member: { $in: selectedMemberIds },
       }).populate("recordedBy", "ownerName role").populate("updatedBy", "ownerName role").lean()
     : [];
   const byMember = new Map(records.map((record) => [String(record.member), record]));
-  const items = members.map((member) => {
+  const items = selectedItems.map(({ member, status }) => {
     const record = byMember.get(member.id);
     return {
       member,
       attendanceId: record ? String(record._id) : undefined,
-      status: record?.status ?? "EXPECTED",
+      status,
       checkedInAt: record?.checkedInAt,
       verificationMethod: record?.verificationMethod,
       recordedBy: record?.recordedBy
@@ -806,8 +855,7 @@ router.get("/:meetingId/attendance/report", allowRoles("SUPER_ADMIN", "ADMIN", "
       manualReason: record?.manualReason,
     };
   });
-  const presentCount = items.filter((item) => item.status === "PRESENT").length;
-  res.json({
+  const payload = {
     session: {
       status: meeting.attendanceStatus,
       startedAt: meeting.attendanceStartedAt,
@@ -815,13 +863,15 @@ router.get("/:meetingId/attendance/report", allowRoles("SUPER_ADMIN", "ADMIN", "
     },
     counts: {
       present: presentCount,
-      absent: meeting.attendanceStatus === "CLOSED"
-        ? members.length - presentCount
-        : items.filter((item) => item.status === "ABSENT").length,
+      absent: absentCount,
       totalEligible: members.length,
     },
+    areas,
     items,
-  });
+  };
+  res.json(paged
+    ? { ...payload, ...pageResult(items, total, page, limit) }
+    : payload);
 }));
 
 router.get("/:meetingId/attendance", allowRoles("SUPER_ADMIN", "ADMIN", "AREA_ADMIN"), asyncHandler(async (req, res) => {

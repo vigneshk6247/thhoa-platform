@@ -45,6 +45,7 @@ import {
   openLicenseInNewTab,
 } from "@/components/licenses/LicensePreviewModal";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,8 @@ export function AreaAdminMyDocumentsWorkspace() {
     "ALL" | AreaAdminDocumentEffectiveStatus
   >("ALL");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [expandedHistory, setExpandedHistory] = useState<
     Record<string, boolean>
   >({});
@@ -194,6 +197,14 @@ export function AreaAdminMyDocumentsWorkspace() {
       );
     });
   }, [myDocuments, statusFilter, search]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredDocs.length / pageSize))
+  );
+  const pageDocuments = filteredDocs.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const openNewUploadForm = () => {
     setRenewingDoc(null);
@@ -710,7 +721,10 @@ export function AreaAdminMyDocumentsWorkspace() {
             <button
               key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={cn(
                 "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 statusFilter === st
@@ -736,7 +750,10 @@ export function AreaAdminMyDocumentsWorkspace() {
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search document or number..."
             className="pl-10"
           />
@@ -753,6 +770,7 @@ export function AreaAdminMyDocumentsWorkspace() {
             if (statusFilter !== "ALL" || search) {
               setStatusFilter("ALL");
               setSearch("");
+              setPage(1);
             } else {
               openNewUploadForm();
             }
@@ -760,7 +778,7 @@ export function AreaAdminMyDocumentsWorkspace() {
         />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {filteredDocs.map((doc) => {
+          {pageDocuments.map((doc) => {
             const effective = computeAreaDocEffectiveStatus(doc);
             const previewAdapter = toPreviewableLicenseRecord(doc, effective);
             const isHistoryOpen = Boolean(expandedHistory[doc.id]);
@@ -976,6 +994,18 @@ export function AreaAdminMyDocumentsWorkspace() {
             );
           })}
         </div>
+      )}
+      {filteredDocs.length > 0 && (
+        <PaginationControls
+          page={currentPage}
+          pageSize={pageSize}
+          total={filteredDocs.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
 
       <LicensePreviewModal

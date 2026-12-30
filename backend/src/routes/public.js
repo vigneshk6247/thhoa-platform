@@ -2,13 +2,17 @@ const express = require("express");
 const fs = require("node:fs/promises");
 const { z } = require("zod");
 const { config } = require("../config");
-const { Area, ContactEnquiry, Content, Category, ensureContentCategories, District, Document, Hostel, Meeting, Event } = require("../models");
-const { HttpError, asyncHandler, parse } = require("../http");
+const { Area, ContactEnquiry, Content, District, Document, Hostel, Meeting, Event } = require("../models");
+const { HttpError, asyncHandler, parse, pagination, pageResult } = require("../http");
 const { getAmountForTier } = require("../payments");
 const { getDocumentFilePath } = require("../uploadStorage");
 const { eventGalleryFields, publicGalleryPopulateOptions } = require("../eventGallery");
 
 const router = express.Router();
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 router.get("/areas", asyncHandler(async (req, res) => {
   const items = await Area.find({ active: true }).select("district name code").sort({ district: 1, name: 1 });
@@ -17,9 +21,38 @@ router.get("/areas", asyncHandler(async (req, res) => {
 
 router.get("/categories", asyncHandler(async (req, res) => {
   const type = z.enum(["NEWS", "EVENT", "GALLERY"]).parse(req.query.type);
-  await ensureContentCategories(type);
-  const items = await Category.find({ type }).sort({ name: 1 });
-  res.json({ items: items.map((item) => ({ id: item.id, name: item.name, type: item.type })) });
+  const now = new Date();
+  const filter = type === "EVENT"
+    ? {
+        publicationStatus: "PUBLISHED",
+        $or: [
+          { publishAt: { $exists: false } },
+          { publishAt: null },
+          { publishAt: { $lte: now } },
+        ],
+      }
+    : {
+        type,
+        status: "PUBLISHED",
+        $or: [
+          { publishAt: { $exists: false } },
+          { publishAt: null },
+          { publishAt: { $lte: now } },
+        ],
+      };
+  const categoryPath = type === "EVENT" ? "category" : "data.category";
+  const categoryNames = await (type === "EVENT" ? Event : Content).distinct(
+    categoryPath,
+    filter
+  );
+  const items = [...new Set(
+    categoryNames
+      .filter((name) => typeof name === "string" && name.trim())
+      .map((name) => name.trim())
+  )]
+    .sort((left, right) => left.localeCompare(right))
+    .map((name) => ({ name, type }));
+  res.json({ items });
 }));
 
 router.get("/districts", asyncHandler(async (req, res) => {
@@ -126,12 +159,35 @@ router.get("/events", asyncHandler(async (req, res) => {
   if (req.query.homepage === "true") {
     filter.showOnHomepage = true;
   }
-  const items = await Event.find(filter)
+  if (req.query.category) filter.category = String(req.query.category);
+  if (req.query.status === "DATES_TBA") {
+    filter.eventStatus = { $in: ["UPCOMING", "DATES_TBA"] };
+  } else if (["UPCOMING", "COMPLETED"].includes(req.query.status)) {
+    filter.eventStatus = req.query.status;
+  }
+  if (req.query.q) {
+    const search = new RegExp(escapeRegex(req.query.q), "i");
+    filter.$and = [{ $or: [{ title: search }, { description: search }, { location: search }] }];
+  }
+  const paged = req.query.page !== undefined || req.query.limit !== undefined ||
+    req.query.q !== undefined || req.query.category !== undefined || req.query.status !== undefined ||
+    req.query.sort !== undefined;
+  const { page, limit, skip } = pagination(req.query);
+  const eventSort = z.enum(["date_asc", "date_desc", "newest"]).parse(req.query.sort ?? "date_asc");
+  const eventSorts = {
+    date_asc: { eventDate: 1, publishAt: -1, createdAt: -1 },
+    date_desc: { eventDate: -1, publishAt: -1, createdAt: -1 },
+    newest: { createdAt: -1, eventDate: 1 },
+  };
+  const query = Event.find(filter)
     .populate("coverDocument", "_id")
     .populate(publicGalleryPopulateOptions(now))
-    .sort({ eventDate: 1, publishAt: -1, createdAt: -1 })
-    .limit(req.query.homepage === "true" ? 3 : 100);
-  res.json({
+    .sort(eventSorts[eventSort]);
+  const [items, total] = await Promise.all([
+    query.skip(paged ? skip : 0).limit(req.query.homepage === "true" ? 3 : paged ? limit : 100),
+    paged ? Event.countDocuments(filter) : Promise.resolve(undefined),
+  ]);
+  const payload = {
     items: items.map((item) => ({
       id: item.id,
       slug: item.slug,
@@ -152,7 +208,8 @@ router.get("/events", asyncHandler(async (req, res) => {
       publishAt: item.publishAt,
       showOnHomepage: item.showOnHomepage,
     })),
-  });
+  };
+  res.json(paged ? pageResult(payload.items, total, page, limit) : payload);
 }));
 
 router.get("/events/cover/:documentId", asyncHandler(async (req, res) => {
@@ -269,9 +326,38 @@ router.get("/content/:type", asyncHandler(async (req, res) => {
   if (req.query.homepage === "true") {
     filter.showOnHomepage = true;
   }
-  const limit = req.query.homepage === "true" ? (type === "NEWS" ? 4 : type === "GALLERY" ? 6 : 100) : 100;
-  const items = await Content.find(filter).sort({ publishAt: -1, createdAt: -1 }).limit(limit);
-  res.json({
+  if (req.query.category) filter["data.category"] = String(req.query.category);
+  if (req.query.q) {
+    const search = new RegExp(escapeRegex(req.query.q), "i");
+    filter.$and = [{
+      $or: [
+        { title: search },
+        { "data.excerpt": search },
+        { "data.caption": search },
+        { "data.category": search },
+      ],
+    }];
+  }
+  const paged = req.query.page !== undefined || req.query.limit !== undefined ||
+    req.query.q !== undefined || req.query.category !== undefined || req.query.sort !== undefined;
+  const { page, limit, skip } = pagination(req.query);
+  const contentSort = z.enum(["newest", "oldest", "title"]).parse(req.query.sort ?? "newest");
+  const contentSorts = {
+    newest: { publishAt: -1, createdAt: -1 },
+    oldest: { publishAt: 1, createdAt: 1 },
+    title: { title: 1, _id: 1 },
+  };
+  const homepageLimit = req.query.homepage === "true"
+    ? (type === "NEWS" ? 4 : type === "GALLERY" ? 6 : 100)
+    : 100;
+  const [items, total] = await Promise.all([
+    Content.find(filter)
+      .sort(contentSorts[contentSort])
+      .skip(paged ? skip : 0)
+      .limit(paged ? limit : homepageLimit),
+    paged ? Content.countDocuments(filter) : Promise.resolve(undefined),
+  ]);
+  const payload = {
     items: items.map((item) => ({
       id: item.id,
       slug: item.slug,
@@ -284,7 +370,8 @@ router.get("/content/:type", asyncHandler(async (req, res) => {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })),
-  });
+  };
+  res.json(paged ? pageResult(payload.items, total, page, limit) : payload);
 }));
 
 router.get("/content-media/:documentId", asyncHandler(async (req, res) => {

@@ -58,6 +58,7 @@ import {
 } from "@/components/licenses/LicensePreviewModal";
 import { ConfirmActionDialog } from "@/components/portal/ConfirmActionDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -172,6 +173,8 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | LicenseEffectiveStatus
   >("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [previewLicense, setPreviewLicense] =
@@ -209,6 +212,14 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
       statusFilter,
     ]
   );
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredMembers.length / pageSize))
+  );
+  const pageMembers = filteredMembers.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const selectedMember = useMemo(
     () =>
@@ -243,6 +254,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
   };
 
   const resetFilters = () => {
+    setPage(1);
     setSearch("");
     setDistrictFilter("All");
     setAreaFilter("All");
@@ -379,7 +391,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search member ID, owner, hostel, phone, area..."
               className="pl-10"
             />
@@ -392,6 +407,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
                 onChange={(e) => {
                   setDistrictFilter(e.target.value);
                   setAreaFilter("All");
+                  setPage(1);
                 }}
                 aria-label="Filter by district"
                 className="flex h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
@@ -406,7 +422,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
 
               <select
                 value={areaFilter}
-                onChange={(e) => setAreaFilter(e.target.value)}
+                onChange={(e) => {
+                  setAreaFilter(e.target.value);
+                  setPage(1);
+                }}
                 aria-label="Filter by area"
                 className="flex h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
               >
@@ -422,9 +441,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
 
           <select
             value={categoryFilter}
-            onChange={(e) =>
-              setCategoryFilter(e.target.value as "ALL" | HostelCategory)
-            }
+            onChange={(e) => {
+              setCategoryFilter(e.target.value as "ALL" | HostelCategory);
+              setPage(1);
+            }}
             aria-label="Filter by hostel category"
             className="flex h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
           >
@@ -435,9 +455,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
 
           <select
             value={licenseTypeFilter}
-            onChange={(e) =>
-              setLicenseTypeFilter(e.target.value as "ALL" | LicenseType)
-            }
+            onChange={(e) => {
+              setLicenseTypeFilter(e.target.value as "ALL" | LicenseType);
+              setPage(1);
+            }}
             aria-label="Filter by license type"
             className="flex h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
           >
@@ -455,11 +476,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
 
           <select
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(
-                e.target.value as "ALL" | LicenseEffectiveStatus
-              )
-            }
+            onChange={(e) => {
+              setStatusFilter(e.target.value as "ALL" | LicenseEffectiveStatus);
+              setPage(1);
+            }}
             aria-label="Filter by license status"
             className="flex h-11 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
           >
@@ -491,7 +511,10 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
             <button
               key={opt.value}
               type="button"
-              onClick={() => setStatusFilter(opt.value)}
+              onClick={() => {
+                setStatusFilter(opt.value);
+                setPage(1);
+              }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 statusFilter === opt.value
                   ? "bg-[#101E32] text-white"
@@ -544,7 +567,7 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E7EB]">
-              {filteredMembers.map((member) => {
+              {pageMembers.map((member) => {
                 const category = inferHostelCategory(member);
                 const membershipId =
                   member.membershipNumber ?? member.applicationRef;
@@ -632,6 +655,18 @@ export function AdminLicenseWorkspace({ mode }: AdminLicenseWorkspaceProps) {
             </tbody>
           </table>
         </div>
+      )}
+      {filteredMembers.length > 0 && (
+        <PaginationControls
+          page={currentPage}
+          pageSize={pageSize}
+          total={filteredMembers.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
 
       {/* Inspect Member Licenses & Approval Modal */}

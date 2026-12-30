@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
@@ -14,6 +14,7 @@ import {
   MapPin,
   Phone,
   Plus,
+  Search,
   ShieldCheck,
   Users,
   X,
@@ -52,6 +53,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 
 interface HostelManagementWorkspaceProps {
   actor?: "MEMBER" | "AREA_ADMIN";
@@ -107,8 +109,58 @@ export function HostelManagementWorkspace({
   const [editingHostel, setEditingHostel] = useState<HostelRecord | null>(null);
   const [viewingHostelId, setViewingHostelId] = useState<string | null>(null);
   const [areaTab, setAreaTab] = useState<"mine" | "area">("mine");
+  const [hostelSearch, setHostelSearch] = useState("");
+  const [hostelAreaFilter, setHostelAreaFilter] = useState("ALL");
+  const [hostelStatusFilter, setHostelStatusFilter] = useState("ALL");
+  const [hostelSort, setHostelSort] = useState("recent");
+  const [hostelPage, setHostelPage] = useState(1);
+  const [hostelPageSize, setHostelPageSize] = useState(25);
   const [logoValue, setLogoValue] = useState<HostelLogoValue | undefined>();
   const [photoItems, setPhotoItems] = useState<HostelPhotoItem[]>([]);
+  const hostelAreaFilters = useMemo(
+    () => [...new Set(ownedHostels.map((hostel) => hostel.area))].sort((a, b) => a.localeCompare(b)),
+    [ownedHostels]
+  );
+  const filteredOwnedHostels = useMemo(() => {
+    const query = hostelSearch.trim().toLocaleLowerCase();
+    return ownedHostels
+      .filter((hostel) => {
+        const status = hostel.registrationStatus ?? "APPROVED";
+        const district = hostel.district ?? resolveDistrictForArea(hostel.area, areas, linkedMember?.district);
+        const matchesQuery = !query || [
+          hostel.name,
+          hostel.area,
+          district,
+          hostel.address,
+          hostel.contactNumber,
+          hostel.pinCode,
+          hostel.category,
+          status,
+        ].some((value) => value?.toLocaleLowerCase().includes(query));
+        return matchesQuery &&
+          (hostelAreaFilter === "ALL" || hostel.area === hostelAreaFilter) &&
+          (hostelStatusFilter === "ALL" || status === hostelStatusFilter);
+      })
+      .sort((left, right) => hostelSort === "name"
+        ? left.name.localeCompare(right.name)
+        : new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime());
+  }, [
+    ownedHostels,
+    hostelSearch,
+    hostelAreaFilter,
+    hostelStatusFilter,
+    hostelSort,
+    areas,
+    linkedMember?.district,
+  ]);
+  const currentHostelPage = Math.min(
+    hostelPage,
+    Math.max(1, Math.ceil(filteredOwnedHostels.length / hostelPageSize))
+  );
+  const pageOwnedHostels = filteredOwnedHostels.slice(
+    (currentHostelPage - 1) * hostelPageSize,
+    currentHostelPage * hostelPageSize
+  );
 
   // An additional area branch must be paid through the backend payment flow.
   const [pendingSubmitData, setPendingSubmitData] =
@@ -742,6 +794,71 @@ export function HostelManagementWorkspace({
         </div>
       )}
 
+      {(!isAreaAdminActor || areaTab === "mine") && ownedHostels.length > 0 && (
+        <div className="space-y-3 rounded-3xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative sm:col-span-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
+              <Input
+                value={hostelSearch}
+                onChange={(event) => {
+                  setHostelSearch(event.target.value);
+                  setHostelPage(1);
+                }}
+                placeholder="Search hostel, area, address, or contact..."
+                aria-label="Search my hostels"
+                className="pl-10"
+              />
+            </div>
+            <select
+              value={hostelAreaFilter}
+              onChange={(event) => {
+                setHostelAreaFilter(event.target.value);
+                setHostelPage(1);
+              }}
+              aria-label="Filter my hostels by area"
+              className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+            >
+              <option value="ALL">All areas</option>
+              {hostelAreaFilters.map((area) => (
+                <option key={area} value={area}>{area}</option>
+              ))}
+            </select>
+            <select
+              value={hostelStatusFilter}
+              onChange={(event) => {
+                setHostelStatusFilter(event.target.value);
+                setHostelPage(1);
+              }}
+              aria-label="Filter my hostels by registration status"
+              className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="APPROVED">Approved</option>
+              <option value="ACTIVE">Active</option>
+              <option value="PENDING_VERIFICATION">Pending verification</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+            <select
+              value={hostelSort}
+              onChange={(event) => {
+                setHostelSort(event.target.value);
+                setHostelPage(1);
+              }}
+              aria-label="Sort my hostels"
+              className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#172B43]"
+            >
+              <option value="recent">Recently updated</option>
+              <option value="name">Hostel name A–Z</option>
+            </select>
+          </div>
+          <p className="text-xs text-[#687586]" aria-live="polite">
+            Showing {filteredOwnedHostels.length} matching hostel(s) of {ownedHostels.length}
+          </p>
+        </div>
+      )}
+
       {/* Area Hostels Directory (Read-Only) */}
       {isAreaAdminActor && areaTab === "area" ? (
         (() => {
@@ -855,9 +972,31 @@ export function HostelManagementWorkspace({
             hostel or PG branch.
           </p>
         </div>
+      ) : filteredOwnedHostels.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center">
+          <Building2 className="mx-auto h-9 w-9 text-[#687586]/60" />
+          <p className="mt-3 font-heading text-sm font-bold text-[#101E32]">
+            No hostels match these filters
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => {
+              setHostelSearch("");
+              setHostelAreaFilter("ALL");
+              setHostelStatusFilter("ALL");
+              setHostelSort("recent");
+              setHostelPage(1);
+            }}
+          >
+            Reset filters
+          </Button>
+        </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {ownedHostels.map((hostel) => {
+          {pageOwnedHostels.map((hostel) => {
             const district =
               hostel.district ??
               resolveDistrictForArea(
@@ -956,6 +1095,19 @@ export function HostelManagementWorkspace({
             );
           })}
         </div>
+      )}
+
+      {(!isAreaAdminActor || areaTab === "mine") && filteredOwnedHostels.length > 0 && (
+        <PaginationControls
+          page={currentHostelPage}
+          pageSize={hostelPageSize}
+          total={filteredOwnedHostels.length}
+          onPageChange={setHostelPage}
+          onPageSizeChange={(size) => {
+            setHostelPageSize(size);
+            setHostelPage(1);
+          }}
+        />
       )}
 
       {isAreaAdminActor && areaTab === "mine" && linkedMember && (

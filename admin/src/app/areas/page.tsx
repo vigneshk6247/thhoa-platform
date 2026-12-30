@@ -10,6 +10,7 @@ import { usePortal } from "@/components/providers/PortalProvider";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MemberProfileCard } from "@/components/portal/MemberProfileCard";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationControls } from "@/components/shared/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,8 @@ export default function AdminDistrictAreaPage() {
 
   const [districtFilter, setDistrictFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [editingArea, setEditingArea] = useState<AreaRecord | null>(null);
   const [editName, setEditName] = useState("");
@@ -35,6 +38,8 @@ export default function AdminDistrictAreaPage() {
   const [editDesc, setEditDesc] = useState("");
 
   const [inspectArea, setInspectArea] = useState<AreaRecord | null>(null);
+  const [inspectPage, setInspectPage] = useState(1);
+  const [inspectPageSize, setInspectPageSize] = useState(10);
 
   const handleAddDistrict = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +127,14 @@ export default function AdminDistrictAreaPage() {
       return matchDist && matchQ;
     });
   }, [areas, districtFilter, search]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredAreas.length / pageSize))
+  );
+  const pageAreas = filteredAreas.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
 
   const duplicateAreaNames = useMemo(() => {
     const names = new Map<string, { name: string; count: number }>();
@@ -136,6 +149,14 @@ export default function AdminDistrictAreaPage() {
   const inspectAreaMembers = inspectArea
     ? filterMembersByArea(members, inspectArea.name, hostels)
     : [];
+  const currentInspectPage = Math.min(
+    inspectPage,
+    Math.max(1, Math.ceil(inspectAreaMembers.length / inspectPageSize))
+  );
+  const pageInspectMembers = inspectAreaMembers.slice(
+    (currentInspectPage - 1) * inspectPageSize,
+    currentInspectPage * inspectPageSize
+  );
 
   return (
     <AdminShell
@@ -186,11 +207,12 @@ export default function AdminDistrictAreaPage() {
                 <button
                   key={dist.id}
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setDistrictFilter((prev) =>
                       prev === dist.name ? "All" : dist.name
-                    )
-                  }
+                    );
+                    setPage(1);
+                  }}
                   className={`rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
                     districtFilter === dist.name
                       ? "border-[#147D78] bg-[#147D78]/10"
@@ -264,7 +286,10 @@ export default function AdminDistrictAreaPage() {
             </span>
             <select
               value={districtFilter}
-              onChange={(e) => setDistrictFilter(e.target.value)}
+              onChange={(e) => {
+                setDistrictFilter(e.target.value);
+                setPage(1);
+              }}
               aria-label="Filter areas by district"
               className="h-10 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#101E32]"
             >
@@ -281,7 +306,10 @@ export default function AdminDistrictAreaPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#687586]" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search area name or code..."
               className="pl-10"
             />
@@ -362,11 +390,12 @@ export default function AdminDistrictAreaPage() {
             onAction={() => {
               setDistrictFilter("All");
               setSearch("");
+              setPage(1);
             }}
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {filteredAreas.map((area) => {
+            {pageAreas.map((area) => {
               const areaMembers = filterMembersByArea(members, area.name, hostels);
               return (
                 <div
@@ -417,7 +446,10 @@ export default function AdminDistrictAreaPage() {
                         type="button"
                         variant="default"
                         size="sm"
-                        onClick={() => setInspectArea(area)}
+                        onClick={() => {
+                          setInspectArea(area);
+                          setInspectPage(1);
+                        }}
                       >
                         <MapPin className="h-3.5 w-3.5" />
                         <span>View Members</span>
@@ -428,6 +460,18 @@ export default function AdminDistrictAreaPage() {
               );
             })}
           </div>
+        )}
+        {filteredAreas.length > 0 && (
+          <PaginationControls
+            page={currentPage}
+            pageSize={pageSize}
+            total={filteredAreas.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
 
@@ -466,10 +510,22 @@ export default function AdminDistrictAreaPage() {
                   />
                 ) : (
                   <div className="grid gap-4 md:grid-cols-2">
-                    {inspectAreaMembers.map((m) => (
+                    {pageInspectMembers.map((m) => (
                       <MemberProfileCard key={m.id} member={m} />
                     ))}
                   </div>
+                )}
+                {inspectAreaMembers.length > 0 && (
+                  <PaginationControls
+                    page={currentInspectPage}
+                    pageSize={inspectPageSize}
+                    total={inspectAreaMembers.length}
+                    onPageChange={setInspectPage}
+                    onPageSizeChange={(size) => {
+                      setInspectPageSize(size);
+                      setInspectPage(1);
+                    }}
+                  />
                 )}
               </div>
             )}
