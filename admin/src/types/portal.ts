@@ -182,6 +182,7 @@ export interface AreaRecord {
   districtName: string;
   name: string;
   code: string;
+  pincode?: string;
   description?: string;
   active?: boolean;
 }

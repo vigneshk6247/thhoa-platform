@@ -26,6 +26,10 @@ test("Swagger document parses and includes the primary workflows", () => {
   ]) {
     assert.ok(spec.paths[endpoint], `Swagger missing ${endpoint}`);
   }
+  const createArea = spec.paths["/api/v1/admin/areas"].post.requestBody.content["application/json"].schema;
+  const updateArea = spec.paths["/api/v1/admin/areas/{areaId}"].patch.requestBody.content["application/json"].schema;
+  assert.equal(createArea.properties.pincode.pattern, "^[1-9][0-9]{5}$");
+  assert.equal(updateArea.properties.pincode.pattern, "^[1-9][0-9]{5}$");
   for (const [route, pathItem] of Object.entries(spec.paths)) {
     for (const [method, operation] of Object.entries(pathItem)) {
       if (!["get", "post", "put", "patch", "delete"].includes(method)) continue;

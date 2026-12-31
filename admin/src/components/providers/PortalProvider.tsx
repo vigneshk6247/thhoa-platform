@@ -141,11 +141,12 @@ interface PortalContextValue {
     districtId: string,
     name: string,
     code: string,
-    description?: string
+    description?: string,
+    pincode?: string
   ) => Promise<AreaRecord>;
   updateArea: (
     areaId: string,
-    updates: { name: string; code: string; description?: string }
+    updates: { name: string; code: string; description?: string; pincode?: string }
   ) => Promise<void>;
   addAreaAdmin: (
     email: string,
@@ -1033,7 +1034,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, [activeAdmin?.role]);
 
   const addArea = useCallback(
-    async (districtId: string, name: string, code: string, description?: string) => {
+    async (districtId: string, name: string, code: string, description?: string, pincode?: string) => {
       if (activeAdmin?.role !== "SUPER_ADMIN") {
         throw new Error("Only a Super Admin can create areas.");
       }
@@ -1049,6 +1050,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           district: string;
           name: string;
           code: string;
+          pincode?: string;
           description?: string;
         };
       }>("/admin/areas", {
@@ -1058,6 +1060,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           name: formattedName,
           code: code.trim().toUpperCase(),
           description: description?.trim(),
+          ...(pincode?.trim() ? { pincode: pincode.trim() } : {}),
         }),
       });
       const id = area.id ?? area._id;
@@ -1068,6 +1071,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         districtName: area.district,
         name: area.name,
         code: area.code,
+        pincode: area.pincode,
         description: area.description,
       };
       setAreas((prev) => [record, ...prev]);
@@ -1079,7 +1083,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const updateArea = useCallback(
     async (
       areaId: string,
-      updates: { name: string; code: string; description?: string }
+      updates: { name: string; code: string; description?: string; pincode?: string }
     ) => {
       if (activeAdmin?.role !== "SUPER_ADMIN") {
         throw new Error("Only a Super Admin can update areas.");
@@ -1090,6 +1094,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           name: updates.name.trim(),
           code: updates.code.trim().toUpperCase(),
           description: updates.description?.trim(),
+          ...(updates.pincode?.trim() ? { pincode: updates.pincode.trim() } : {}),
         }),
       });
       await refreshCurrentSession();

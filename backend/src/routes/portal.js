@@ -457,17 +457,19 @@ router.post("/admin/areas", allowRoles("SUPER_ADMIN"), asyncHandler(async (req, 
     district: z.string().trim().min(2).max(80),
     name: z.string().trim().min(2).max(120),
     code: z.string().trim().min(2).max(20),
+    pincode: z.string().regex(/^[1-9]\d{5}$/).optional(),
     description: z.string().trim().max(500).optional(),
   }), req.body);
   if (!(await District.exists({ name: input.district, active: true }))) {
     throw new HttpError(400, "Select an active district before creating an area.");
   }
-  const existingNames = await Area.find().select("name").lean();
-  if (hasAreaNameConflict(input.name, existingNames)) {
-    throw new HttpError(409, "An area with this name already exists. Area names must be unique.");
+  const existingAreas = await Area.find().select("district name").lean();
+  if (hasAreaNameConflict(input.name, input.district, existingAreas)) {
+    throw new HttpError(409, "An area with this name already exists in this district.");
   }
   const area = await Area.create({
     ...input,
+    districtKey: normalizeAreaName(input.district),
     nameKey: normalizeAreaName(input.name),
   });
   await audit(req, "AREA_CREATED", "Area", area.id);
@@ -479,20 +481,27 @@ router.patch("/admin/areas/:areaId", allowRoles("SUPER_ADMIN"), asyncHandler(asy
     district: z.string().trim().min(2).max(80).optional(),
     name: z.string().trim().min(2).max(120).optional(),
     code: z.string().trim().min(2).max(20).optional(),
+    pincode: z.string().regex(/^[1-9]\d{5}$/).optional(),
     description: z.string().trim().max(500).optional(),
     active: z.boolean().optional(),
   }), req.body);
   if (input.district && !(await District.exists({ name: input.district, active: true }))) {
     throw new HttpError(400, "Select an active district.");
   }
-  if (input.name !== undefined) {
-    const existingNames = await Area.find().select("name").lean();
-    if (hasAreaNameConflict(input.name, existingNames, req.params.areaId)) {
-      throw new HttpError(409, "An area with this name already exists. Area names must be unique.");
+  let currentArea;
+  if (input.name !== undefined || input.district !== undefined) {
+    currentArea = await Area.findById(req.params.areaId).select("district name").lean();
+    if (!currentArea) throw new HttpError(404, "Area not found.");
+    const district = input.district ?? currentArea.district;
+    const name = input.name ?? currentArea.name;
+    const existingAreas = await Area.find().select("district name").lean();
+    if (hasAreaNameConflict(name, district, existingAreas, req.params.areaId)) {
+      throw new HttpError(409, "An area with this name already exists in this district.");
     }
   }
   const update = {
     ...input,
+    ...(input.district !== undefined ? { districtKey: normalizeAreaName(input.district) } : {}),
     ...(input.name !== undefined ? { nameKey: normalizeAreaName(input.name) } : {}),
   };
   const area = await Area.findByIdAndUpdate(req.params.areaId, { $set: update }, { returnDocument: "after", runValidators: true });

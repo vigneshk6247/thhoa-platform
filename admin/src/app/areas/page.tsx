@@ -25,6 +25,7 @@ export default function AdminDistrictAreaPage() {
   const selectedDistrictId = selectedDistrictOverride || districts[0]?.id || "";
   const [newAreaName, setNewAreaName] = useState("");
   const [newAreaCode, setNewAreaCode] = useState("");
+  const [newAreaPincode, setNewAreaPincode] = useState("");
   const [newAreaDesc, setNewAreaDesc] = useState("");
 
   const [districtFilter, setDistrictFilter] = useState("All");
@@ -35,6 +36,7 @@ export default function AdminDistrictAreaPage() {
   const [editingArea, setEditingArea] = useState<AreaRecord | null>(null);
   const [editName, setEditName] = useState("");
   const [editCode, setEditCode] = useState("");
+  const [editPincode, setEditPincode] = useState("");
   const [editDesc, setEditDesc] = useState("");
 
   const [inspectArea, setInspectArea] = useState<AreaRecord | null>(null);
@@ -75,16 +77,22 @@ export default function AdminDistrictAreaPage() {
       toast.error("Enter an area code.");
       return;
     }
+    if (newAreaPincode.trim() && !/^[1-9]\d{5}$/.test(newAreaPincode.trim())) {
+      toast.error("Enter a valid six-digit Indian PIN code.");
+      return;
+    }
     try {
       const created = await addArea(
         selectedDistrictId,
         newAreaName,
         newAreaCode,
-        newAreaDesc
+        newAreaDesc,
+        newAreaPincode
       );
       toast.success(`Added area: ${created.name}`);
       setNewAreaName("");
       setNewAreaCode("");
+      setNewAreaPincode("");
       setNewAreaDesc("");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not add area.");
@@ -95,17 +103,23 @@ export default function AdminDistrictAreaPage() {
     setEditingArea(area);
     setEditName(area.name);
     setEditCode(area.code);
+    setEditPincode(area.pincode ?? "");
     setEditDesc(area.description ?? "");
   };
 
   const handleSaveAreaEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingArea || editName.trim().length < 2) return;
+    if (editPincode.trim() && !/^[1-9]\d{5}$/.test(editPincode.trim())) {
+      toast.error("Enter a valid six-digit Indian PIN code.");
+      return;
+    }
     try {
       await updateArea(editingArea.id, {
         name: editName,
         code: editCode,
         description: editDesc,
+        pincode: editPincode.trim() || undefined,
       });
       toast.success(`Updated area: ${editName}`);
       setEditingArea(null);
@@ -239,7 +253,7 @@ export default function AdminDistrictAreaPage() {
             </h2>
             <form
               onSubmit={handleAddArea}
-              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
             >
               <select
                 value={selectedDistrictId}
@@ -261,13 +275,20 @@ export default function AdminDistrictAreaPage() {
               <Input
                 value={newAreaCode}
                 onChange={(e) => setNewAreaCode(e.target.value)}
-                placeholder="Code (e.g., CHN-GND)"
+                placeholder="Code (e.g., GND)"
+              />
+              <Input
+                value={newAreaPincode}
+                onChange={(e) => setNewAreaPincode(e.target.value)}
+                placeholder="Optional six-digit PIN"
+                inputMode="numeric"
+                maxLength={6}
               />
               <Button type="submit" variant="gold">
                 <Plus className="h-4 w-4" />
                 <span>Add Area</span>
               </Button>
-              <div className="sm:col-span-2 lg:col-span-4">
+              <div className="sm:col-span-2 lg:col-span-5">
                 <Input
                   value={newAreaDesc}
                   onChange={(e) => setNewAreaDesc(e.target.value)}
@@ -334,7 +355,7 @@ export default function AdminDistrictAreaPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Input
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -346,6 +367,13 @@ export default function AdminDistrictAreaPage() {
                 onChange={(e) => setEditCode(e.target.value)}
                 placeholder="Area Code"
                 required
+              />
+              <Input
+                value={editPincode}
+                onChange={(e) => setEditPincode(e.target.value)}
+                placeholder="Optional six-digit PIN"
+                inputMode="numeric"
+                maxLength={6}
               />
               <Input
                 value={editDesc}
@@ -420,6 +448,11 @@ export default function AdminDistrictAreaPage() {
                     {area.description && (
                       <p className="mt-2 text-xs leading-relaxed text-[#687586]">
                         {area.description}
+                      </p>
+                    )}
+                    {area.pincode && (
+                      <p className="mt-2 text-xs font-semibold text-[#687586]">
+                        PIN code: {area.pincode}
                       </p>
                     )}
                   </div>

@@ -441,24 +441,28 @@ const licenseSchema = new Schema(
 const areaSchema = new Schema(
   {
     district: { type: String, required: true, trim: true },
+    districtKey: { type: String, select: false },
     name: { type: String, required: true, trim: true },
     nameKey: { type: String, select: false },
     code: { type: String, required: true, uppercase: true, trim: true },
+    pincode: { type: String, match: /^[1-9]\d{5}$/ },
     description: String,
     active: { type: Boolean, default: true },
   },
   opts,
 );
 areaSchema.pre("validate", function setAreaNameKey() {
+  this.districtKey = normalizeAreaName(this.district);
   this.nameKey = normalizeAreaName(this.name);
 });
 areaSchema.index({ district: 1, code: 1 }, { unique: true });
-areaSchema.index({ nameKey: 1 }, { unique: true, sparse: true });
+areaSchema.index({ districtKey: 1, nameKey: 1 }, { unique: true, sparse: true });
 
 const districtSchema = new Schema(
   {
     name: { type: String, required: true, unique: true, trim: true },
     state: { type: String, required: true, default: "Tamil Nadu", trim: true },
+    pincode: { type: String, match: /^[1-9]\d{5}$/ },
     active: { type: Boolean, default: true },
   },
   opts,

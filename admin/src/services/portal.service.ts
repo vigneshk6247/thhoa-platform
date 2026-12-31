@@ -44,6 +44,7 @@ interface ApiArea {
   district: string;
   name: string;
   code: string;
+  pincode?: string;
   description?: string;
   active?: boolean;
 }
@@ -297,6 +298,7 @@ function mapArea(item: ApiArea): AreaRecord {
     districtName: district,
     name: item.name,
     code: item.code,
+    pincode: item.pincode,
     description: item.description,
     active: item.active,
   };

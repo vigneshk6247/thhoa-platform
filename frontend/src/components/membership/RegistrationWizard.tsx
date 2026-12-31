@@ -180,6 +180,7 @@ export function RegistrationWizard() {
     (area) => area.districtName.toLocaleLowerCase() === (selectedDistrict ?? "").toLocaleLowerCase()
   );
   const districtField = hostelForm.register("district");
+  const areaField = hostelForm.register("area");
 
   const handleStep1Submit = ownerForm.handleSubmit((values) => {
     setOwnerData(values);
@@ -724,6 +725,7 @@ export function RegistrationWizard() {
                 onChange={(event) => {
                   districtField.onChange(event);
                   hostelForm.setValue("area", "", { shouldDirty: true });
+                  hostelForm.setValue("pinCode", "", { shouldDirty: true });
                 }}
               >
                 <option value="">
@@ -762,7 +764,17 @@ export function RegistrationWizard() {
                 id="reg-area"
                 className="flex h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-4 py-2 text-sm text-[#172B43] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147D78] disabled:cursor-not-allowed disabled:bg-[#F4F2ED]"
                 disabled={!selectedDistrict || locationsLoading || districtAreas.length === 0}
-                {...hostelForm.register("area")}
+                {...areaField}
+                onChange={(event) => {
+                  areaField.onChange(event);
+                  const selectedArea = districtAreas.find(
+                    (area) => area.name === event.target.value,
+                  );
+                  hostelForm.setValue("pinCode", selectedArea?.pincode ?? "", {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                }}
               >
                 <option value="">
                   {!selectedDistrict
@@ -813,9 +825,15 @@ export function RegistrationWizard() {
               <Input
                 id="reg-pincode"
                 placeholder="600097"
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
                 maxLength={6}
                 {...hostelForm.register("pinCode")}
               />
+              <p className="mt-1 text-xs text-[#687586]">
+                Auto-filled from the selected area; you can edit it.
+              </p>
               {hostelForm.formState.errors.pinCode && (
                 <p className="mt-1 text-xs font-medium text-red-600">
                   {hostelForm.formState.errors.pinCode.message}

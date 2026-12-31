@@ -1159,6 +1159,7 @@ paths:
                 district: { type: string }
                 name: { type: string }
                 code: { type: string }
+                pincode: { type: string, pattern: "^[1-9][0-9]{5}$" }
                 description: { type: string }
       responses:
         "201": { description: Area created }
@@ -1174,7 +1175,15 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: true }
+            schema:
+              type: object
+              properties:
+                district: { type: string }
+                name: { type: string }
+                code: { type: string }
+                pincode: { type: string, pattern: "^[1-9][0-9]{5}$" }
+                description: { type: string }
+                active: { type: boolean }
       responses:
         "200": { description: Area updated }
         "409": { description: An area with this normalized name already exists }
@@ -1642,15 +1651,15 @@ paths:
   /api/v1/public/areas:
     get:
       tags: [Public]
-      summary: List active areas
+      summary: List active areas with optional PIN codes
       responses:
-        "200": { description: Active area list }
+        "200": { description: Active area list including district, area name, code, and optional pincode }
   /api/v1/public/districts:
     get:
       tags: [Public]
-      summary: List active districts
+      summary: List active districts with optional PIN codes
       responses:
-        "200": { description: Active district list }
+        "200": { description: Active district list including state and optional pincode }
   /api/v1/public/meeting-logos/{documentId}:
     get:
       tags: [Public]

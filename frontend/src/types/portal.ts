@@ -173,6 +173,7 @@ export interface DistrictRecord {
   id: string;
   name: string;
   state: string;
+  pincode?: string;
   createdAt: string;
 }
 
@@ -182,6 +183,7 @@ export interface AreaRecord {
   districtName: string;
   name: string;
   code: string;
+  pincode?: string;
   description?: string;
   active?: boolean;
 }

@@ -33,6 +33,7 @@ interface ApiArea {
   district: string;
   name: string;
   code: string;
+  pincode?: string;
   description?: string;
   active?: boolean;
 }
@@ -42,6 +43,7 @@ interface ApiDistrict {
   _id?: string;
   name: string;
   state: string;
+  pincode?: string;
   createdAt: string;
 }
 
@@ -275,6 +277,7 @@ function mapArea(item: ApiArea): AreaRecord {
     districtName: district,
     name: item.name,
     code: item.code,
+    pincode: item.pincode,
     description: item.description,
     active: item.active,
   };
@@ -285,6 +288,7 @@ function mapDistrict(item: ApiDistrict): DistrictRecord {
     id: idOf(item),
     name: item.name,
     state: item.state,
+    pincode: item.pincode,
     createdAt: item.createdAt,
   };
 }

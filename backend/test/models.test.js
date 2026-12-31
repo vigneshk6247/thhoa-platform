@@ -69,18 +69,55 @@ test("events optionally reference gallery content while legacy events remain val
   assert.equal(String(linkedEvent.gallery), String(galleryId));
 });
 
-test("area records maintain a case-insensitive unique name key", async () => {
+test("area records maintain case-insensitive district and name keys", async () => {
   const area = new Area({
     district: "North District",
     name: "  TESTING   AREA ",
     code: "TEST-1",
   });
   await area.validate();
+  assert.equal(area.districtKey, "north district");
   assert.equal(area.nameKey, "testing area");
 
-  const nameIndex = Area.schema.indexes().find(([keys]) => keys.nameKey === 1);
+  const nameIndex = Area.schema.indexes().find(
+    ([keys]) => keys.districtKey === 1 && keys.nameKey === 1
+  );
   assert.ok(nameIndex);
   assert.deepEqual(nameIndex[1], { unique: true, sparse: true });
+  const codeIndex = Area.schema.indexes().find(
+    ([keys]) => keys.district === 1 && keys.code === 1
+  );
+  assert.ok(codeIndex);
+  assert.deepEqual(codeIndex[1], { unique: true });
+});
+
+test("area PIN codes are optional for legacy/manual records and validate when provided", async () => {
+  const legacyArea = new Area({
+    district: "North District",
+    name: "Legacy Locality",
+    code: "LEGACY",
+  });
+  await legacyArea.validate();
+  assert.equal(legacyArea.pincode, undefined);
+
+  const areaWithPincode = new Area({
+    district: "North District",
+    name: "New Locality",
+    code: "NEWLOCALITY",
+    pincode: "600001",
+  });
+  await areaWithPincode.validate();
+  assert.equal(areaWithPincode.pincode, "600001");
+
+  const invalidArea = new Area({
+    district: "North District",
+    name: "Invalid Locality",
+    code: "INVALID",
+    pincode: "012345",
+  });
+  await assert.rejects(invalidArea.validate(), (error) =>
+    Boolean(error.errors.pincode)
+  );
 });
 
 test("notification dedupe keys have a unique sparse MongoDB index", () => {

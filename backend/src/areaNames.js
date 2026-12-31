@@ -6,12 +6,17 @@ function normalizeAreaName(name) {
     .toLowerCase();
 }
 
-function hasAreaNameConflict(name, existingAreas, excludedAreaId) {
+function hasAreaNameConflict(name, district, existingAreas, excludedAreaId) {
   const nameKey = normalizeAreaName(name);
+  const districtKey = normalizeAreaName(district);
   return existingAreas.some((area) =>
     String(area._id ?? area.id ?? "") !== String(excludedAreaId ?? "") &&
+    normalizeAreaName(area.district) === districtKey &&
     normalizeAreaName(area.name) === nameKey
   );
 }
 
-module.exports = { hasAreaNameConflict, normalizeAreaName };
+module.exports = {
+  hasAreaNameConflict,
+  normalizeAreaName,
+};

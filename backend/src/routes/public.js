@@ -15,7 +15,9 @@ function escapeRegex(value) {
 }
 
 router.get("/areas", asyncHandler(async (req, res) => {
-  const items = await Area.find({ active: true }).select("district name code").sort({ district: 1, name: 1 });
+  const items = await Area.find({ active: true })
+    .select("district name code pincode")
+    .sort({ district: 1, name: 1 });
   res.json({ items });
 }));
 

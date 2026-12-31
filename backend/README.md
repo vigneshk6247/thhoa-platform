@@ -130,6 +130,54 @@ npm run admin:create
 
 Remove those bootstrap values afterwards. Assign Area Admin scope to an existing verified account using the Super Admin API. Never use demo/default passwords in a deployed environment.
 
+### Seed Tamil Nadu districts and areas
+
+The district/area seed contains all 38 Tamil Nadu districts and 165 locality candidates, including `Woraiyur` and `Thoraipakkam`. Candidate PIN values are not considered verified from their six-digit format alone. The configured database currently has no `PostalPincode` collection, so the default dry run reports all candidates as unverified and blocks every area insert. Areas remain in the dataset for later verification against authoritative postal records; no verification results or collection are fabricated. India Post's [official Locate Post Office service](https://www.indiapost.gov.in/locate-postoffice) provides the authoritative lookup, but its current CAPTCHA-protected interface is not a bulk verification source. Do not treat the existing candidate PIN values as verified until matched against an authoritative record source.
+
+Area PIN codes remain optional for existing and manually created records. The Super Admin area form and API accept an optional six-digit PIN, preserving prior requests and records that do not have one. Area names are unique by normalized district and locality; codes remain unique per district.
+
+The command defaults to a read-only dry run and reports planned/existing records, duplicates, PIN issues, district-wise area counts, and relationship errors:
+
+```powershell
+npm run districts-areas:seed
+```
+
+Only after reviewing the target database and dry-run output, explicitly apply missing records:
+
+```powershell
+npm run districts-areas:seed -- --apply
+```
+
+The apply mode uses `MONGODB_URI` from `backend/.env`, creates districts through the existing Mongoose model, and inserts areas only after a matching PIN/locality/district/state record is found in the `PostalPincode` collection. It skips existing records without updating them and never deletes data. It does not run automatically at startup or against production.
+
+The area schema now scopes its unique indexes to normalized district keys. Before deploying that behavior to a database that still has the legacy global `nameKey` index, review the read-only migration plan:
+
+```powershell
+npm run districts-areas:migrate-indexes
+```
+
+Only after reviewing data conflicts and the target database should an operator explicitly run:
+
+```powershell
+npm run districts-areas:migrate-indexes -- --apply
+```
+
+This migration only backfills normalized identity keys, creates the replacement compound unique area-name index, then drops the legacy global area-name index. The existing district/code unique index is retained. It is not run by the seed command. Existing area documents are not deleted or otherwise overwritten; the backfill only sets derived `districtKey` and `nameKey` values. The legacy global unique index is broader than the replacement rule and currently prevents same-named areas in different districts.
+
+Rollback is also dry-run by default:
+
+```powershell
+npm run districts-areas:migrate-indexes -- --rollback
+```
+
+The rollback plan reports whether existing normalized names would conflict with the old global uniqueness rule. It refuses to proceed if any normalized area name occurs more than once across all districts. If there are no conflicts, the explicit rollback command recreates the old sparse unique `nameKey` index first and only then drops the district-scoped index:
+
+```powershell
+npm run districts-areas:migrate-indexes -- --rollback --apply
+```
+
+Rollback changes indexes only and does not alter or delete area documents. If the rollback plan reports duplicate names, stop: do not remove the compound index. Resolving those conflicts requires a separate operator decision about the new cross-district records before the legacy constraint can safely be restored.
+
 ## End-to-end workflow
 
 ### 1. Register and verify email
